@@ -41,8 +41,6 @@ test.describe('sign up', () => {
   });
 
   test.describe('new account', () => {
-    // `/onboarding` arrives with T-6 (#9); until then the Continue navigation lands on a 404. Remove in T-6.
-    test.use({allowedConsoleError: /404.*\/onboarding/});
     test('shows the verify-email screen, resends, and continues to onboarding', async ({page}) => {
       await page.goto('/signup');
       await fill(page, 'grace@example.com');
@@ -63,6 +61,7 @@ test.describe('sign up', () => {
 
       await page.getByRole('button', {name: t.continue}).click();
       await expect(page).toHaveURL(/\/onboarding$/);
+      await expect(page.getByRole('heading', {name: en.Onboarding.workspaceTitle})).toBeVisible();
     });
   });
 

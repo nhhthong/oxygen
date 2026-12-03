@@ -53,3 +53,23 @@ export const WorkspaceMembership = z.object({
   role: WorkspaceRole,
 });
 export type WorkspaceMembership = z.infer<typeof WorkspaceMembership>;
+
+/** Turns a workspace name into a slug candidate: "Công ty Mặt Trời" → "cong-ty-mat-troi". */
+export function slugify(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32)
+    .replace(/-+$/, '');
+}
+
+/** Body of `POST /api/workspaces`. */
+export const CreateWorkspaceRequest = z.object({
+  name: z.string().trim().min(1).max(64),
+  slug: WorkspaceSlug,
+});
+export type CreateWorkspaceRequest = z.infer<typeof CreateWorkspaceRequest>;

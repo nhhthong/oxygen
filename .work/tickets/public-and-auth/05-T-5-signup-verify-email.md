@@ -4,7 +4,7 @@
 **Parent:** public-and-auth
 **Requirements:** R5.1, R5.3
 **Blocked by:** T-4
-**Status:** in-review
+**Status:** done
 **Tracker:** #8
 **New infrastructure:** none
 **Files:** packages/shared/src/auth.ts, packages/shared/src/auth.test.ts, apps/web/src/mocks/handlers/auth.ts, apps/web/src/api/auth.ts, apps/web/e2e/login.spec.ts, apps/web/src/app/signup/page.tsx, apps/web/src/components/auth/VerifyEmail.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/signup.spec.ts, apps/web/e2e/smoke.spec.ts
