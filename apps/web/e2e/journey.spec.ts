@@ -39,8 +39,8 @@ for (const [locale, m, sent] of [
 
       await expect(page.getByText(sent).first()).toBeVisible();
       await expect(page).toHaveURL(/\/moon-labs\/home$/);
-      await expect(page.getByRole('heading', {name: 'Moon Labs'})).toBeVisible();
-      await expect(page.getByText('Getting started')).toBeVisible();
+      await expect(page.getByRole('main').getByRole('heading', {name: 'Moon Labs'})).toBeVisible();
+      await expect(page.getByRole('main').getByText('Getting started')).toBeVisible();
     });
   });
 }

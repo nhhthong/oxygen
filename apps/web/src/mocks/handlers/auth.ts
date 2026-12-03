@@ -47,6 +47,10 @@ export const authHandlers = [
     db.sessionUserId = user.id;
     return HttpResponse.json(sessionFor(user.id) satisfies Session);
   }),
+  http.post('*/api/auth/logout', () => {
+    db.sessionUserId = null;
+    return new HttpResponse(null, {status: 204});
+  }),
   http.post('*/api/auth/forgot-password', async ({request}) => {
     const parsed = ForgotPasswordRequest.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return invalidRequest();

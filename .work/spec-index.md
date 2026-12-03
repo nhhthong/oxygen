@@ -50,7 +50,7 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 
 ## Epics
 - public-and-auth: R0.1–R0.6, R4.1, R5.1–R5.3, R11.2. Cut: epic #3, tickets #4–#11. T-1 (#4): monorepo, Astryx hero, i18n, CI smoke. T-2 (#5): forgot-password on zod contract, MSW, TanStack Query. T-3 (#6): workspace home placeholder, slug rules. T-4 (#7): login with login-split, mocked session. T-5 (#8): sign up with verify-email state. T-6 (#9): onboarding step 1 creates the workspace. T-7 (#10): invites, Get started, en/vi journey. T-8 (#11): landing sections, language switch. Done.
-- app-shell-home: R3.1–R3.3, R6.1, R6.2 (+ R11.1, R1.3 first needed by Home). Cut: epic #21, tickets #22–#24.
+- app-shell-home: R3.1–R3.3, R6.1, R6.2 (+ R11.1, R1.3 first needed by Home). Cut: epic #21, tickets #22–#24. T-9 (#22): side-nav shell, ⌘K palette, session guard, logout.
 - work-tracking: R1.1–R1.4, R8.1, R8.2, R9.1–R9.7 (R11.1 seed and R1.3 Task schema arrive with T-10). Not cut.
 - insights: R7.1–R7.3. Not cut.
 - settings: R10.1, R10.2. Not cut.

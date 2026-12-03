@@ -5,6 +5,10 @@ export type MockUser = {id: string; name: string; email: string; password: strin
 export type MockMembership = {userId: string; workspaceId: string; role: WorkspaceRole};
 export type MockProject = Project & {workspaceId: string};
 
+/** Keeps the mock sign-in across reloads in this tab, so deep links work in dev and tests. */
+export const MOCK_SESSION_KEY = 'oxygen.mock.session';
+const storage = () => (typeof sessionStorage === 'undefined' ? null : sessionStorage);
+
 export const db = {
   users: [{id: 'u_ada', name: 'Ada Lovelace', email: 'ada@oxygen.dev', password: 'oxygen-demo'}] as MockUser[],
   workspaces: [{id: 'w_acme', slug: 'acme', name: 'Acme'}] as Workspace[],
@@ -14,8 +18,16 @@ export const db = {
   ] as MockProject[],
   passwordResets: [] as string[],
   invites: [] as {workspaceId: string; email: string}[],
-  /** The signed-in user, set by login and signup. */
-  sessionUserId: null as string | null,
+  /** The signed-in user, set by login and signup, cleared by logout. */
+  get sessionUserId(): string | null {
+    const id = storage()?.getItem(MOCK_SESSION_KEY) ?? null;
+    // A user created by signup is gone after a reload: treat it as signed out.
+    return db.users.some((u) => u.id === id) ? id : null;
+  },
+  set sessionUserId(id: string | null) {
+    if (id) storage()?.setItem(MOCK_SESSION_KEY, id);
+    else storage()?.removeItem(MOCK_SESSION_KEY);
+  },
 };
 
 export function sessionFor(userId: string): Session {

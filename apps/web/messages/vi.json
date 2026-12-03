@@ -135,5 +135,31 @@
   },
   "LocaleSwitcher": {
     "label": "Ngôn ngữ"
+  },
+  "Shell": {
+    "nav": {
+      "label": "Điều hướng chính",
+      "home": "Trang chủ",
+      "dashboard": "Bảng điều khiển",
+      "projects": "Dự án",
+      "tasks": "Công việc",
+      "settings": "Cài đặt"
+    },
+    "switchWorkspace": "Chuyển không gian làm việc",
+    "createWorkspace": "Tạo không gian làm việc",
+    "search": "Tìm kiếm",
+    "paletteLabel": "Đi tới",
+    "paletteEmpty": "Không có kết quả",
+    "accountMenu": "Menu tài khoản",
+    "logOut": "Đăng xuất",
+    "loading": "Đang tải",
+    "loadFailed": "Không tải được phiên đăng nhập."
+  },
+  "Placeholder": {
+    "body": "Trang này sẽ có ở bước sau.",
+    "dashboard": "Bảng điều khiển",
+    "projects": "Dự án",
+    "tasks": "Công việc",
+    "settings": "Cài đặt"
   }
 }
