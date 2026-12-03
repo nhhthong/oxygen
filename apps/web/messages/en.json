@@ -1,0 +1,14 @@
+{
+  "Metadata": {
+    "title": "Oxygen",
+    "description": "Open-source project management, built for humans and AI agents."
+  },
+  "Landing": {
+    "hero": {
+      "title": "Open-source project management, built for humans and AI agents",
+      "subtitle": "Plan projects, track tasks on a Kanban board, and let AI agents work alongside your team through MCP.",
+      "github": "Star on GitHub",
+      "screenshotAlt": "Oxygen product screenshot"
+    }
+  }
+}

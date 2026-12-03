@@ -49,7 +49,7 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 | R11.2 | Phase 1 order, 10 steps, one verifiable commit each | ✅ |
 
 ## Epics
-- public-and-auth: R0.1–R0.6, R4.1, R5.1–R5.3, R11.2. Cut: epic #3, tickets #4–#11.
+- public-and-auth: R0.1–R0.6, R4.1, R5.1–R5.3, R11.2. Cut: epic #3, tickets #4–#11. T-1 (#4): monorepo, Astryx hero, i18n, CI smoke.
 - app-shell-home: R3.1–R3.3, R6.1, R6.2. Not cut.
 - work-tracking: R1.1–R1.4, R8.1, R8.2, R9.1–R9.7, R11.1. Not cut.
 - insights: R7.1–R7.3. Not cut.
@@ -62,9 +62,9 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 ## Infrastructure
 | Component | First needed by | Status |
 |---|---|---|
-| pnpm workspace + Next.js + Astryx | R0.3, R0.4 | not set up |
-| `next-intl` | R0.2 | not set up |
-| GitHub Actions + Playwright | R0.6 | not set up |
+| pnpm workspace + Next.js + Astryx | R0.3, R0.4 | built by T-1 |
+| `next-intl` | R0.2 | built by T-1 |
+| GitHub Actions + Playwright | R0.6 | built by T-1 |
 | zod + TanStack Query + MSW + seeded faker | R0.5, R11.1 | not set up |
 | `@astryxdesign/charts` (canary; Recharts fallback) | R7.2 | to prototype |
 | NestJS, PostgreSQL, Prisma | R0.7 | backend phase |
