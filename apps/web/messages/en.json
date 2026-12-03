@@ -252,5 +252,38 @@
     },
     "unassigned": "Unassigned",
     "noDue": "—"
+  },
+  "TaskDetail": {
+    "loading": "Loading task",
+    "loadFailed": "Could not load this task.",
+    "notFoundTitle": "Task not found",
+    "notFoundBody": "There is no task {key} in this workspace.",
+    "backToTasks": "Back to tasks",
+    "description": "Description",
+    "noDescription": "No description.",
+    "attachments": "Attachments",
+    "attachmentsLabel": "Add attachments",
+    "attachmentsHint": "Files stay in this browser until file storage arrives.",
+    "activity": "Comments and activity",
+    "viaAgent": "via agent",
+    "events": {
+      "created": "created the task",
+      "status_changed": "changed the status",
+      "assigned": "changed the assignee",
+      "commented": "commented"
+    },
+    "details": "Details",
+    "fields": {
+      "status": "Status",
+      "priority": "Priority",
+      "assignee": "Assignee",
+      "creator": "Creator",
+      "project": "Project",
+      "dueDate": "Due date",
+      "labels": "Labels",
+      "created": "Created",
+      "updated": "Updated"
+    },
+    "none": "—"
   }
 }

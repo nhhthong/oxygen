@@ -1,4 +1,4 @@
-import {TaskListQuery, isOpenStatus, type ApiErrorBody, type TaskList} from '@oxygen-pm/shared';
+import {TaskListQuery, isOpenStatus, type ApiErrorBody, type TaskDetail, type TaskList} from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
 import {db} from '../db';
 
@@ -21,5 +21,19 @@ export const taskHandlers = [
     // Nearest due first; tasks without a due date go last.
     if (sort === 'due') tasks = tasks.toSorted((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'));
     return HttpResponse.json({tasks: tasks.slice(0, limit)} satisfies TaskList);
+  }),
+  http.get('*/api/workspaces/:slug/tasks/:key', ({params}) => {
+    if (!db.sessionUserId) return error('unauthenticated', 401);
+    const workspace = db.workspaces.find((w) => w.slug === params.slug);
+    if (!workspace) return error('workspace_not_found', 404);
+    const projectIds = new Set(db.projects.filter((p) => p.workspaceId === workspace.id).map((p) => p.id));
+    const task = db.tasks.find((t) => t.key === params.key && projectIds.has(t.projectId));
+    if (!task) return error('task_not_found', 404);
+    const byDate = <T extends {createdAt: string}>(a: T, b: T) => a.createdAt.localeCompare(b.createdAt);
+    return HttpResponse.json({
+      task,
+      comments: db.comments.filter((c) => c.taskId === task.id).toSorted(byDate),
+      activity: db.activity.filter((a) => a.taskId === task.id).toSorted(byDate),
+    } satisfies TaskDetail);
   }),
 ];

@@ -39,7 +39,7 @@ export default function TasksPage({params}: {params: Promise<{ws: string}>}) {
       </Center>
     );
   } else {
-    content = <TasksTable tasks={tasks.data.tasks} members={members.data.members} projects={home.data.projects} />;
+    content = <TasksTable ws={ws} tasks={tasks.data.tasks} members={members.data.members} projects={home.data.projects} />;
   }
 
   return (

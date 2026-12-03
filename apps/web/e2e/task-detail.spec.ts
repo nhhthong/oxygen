@@ -1,0 +1,48 @@
+import {TaskDetail} from '@oxygen-pm/shared';
+import en from '../messages/en.json' with {type: 'json'};
+import {expect, test} from './fixtures';
+import {signIn} from './helpers';
+
+const t = en.TaskDetail;
+
+test.describe('task detail page', () => {
+  test.beforeEach(({page}) => signIn(page));
+
+  test('direct URL shows description, attachments, activity and properties', async ({page}) => {
+    const response = page.waitForResponse((res) => new URL(res.url()).pathname === '/api/workspaces/acme/tasks/OXY-1');
+    await page.goto('/acme/tasks/OXY-1');
+    const detail = TaskDetail.parse(await (await response).json());
+
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', {level: 1, name: detail.task.title})).toBeVisible();
+    await expect(main.getByRole('heading', {name: t.description})).toBeVisible();
+    await expect(main.getByText(detail.task.description.slice(0, 30))).toBeVisible();
+    await expect(main.getByRole('heading', {name: t.activity})).toBeVisible();
+    await expect(main.getByRole('list').last().getByRole('listitem')).toHaveCount(detail.activity.length);
+    const details = page.getByRole('complementary');
+    await expect(details.getByText(detail.task.status.name, {exact: true})).toBeVisible();
+    await expect(details.getByText(en.Tasks.priority[detail.task.priority])).toBeVisible();
+
+    // Attachments stay in the browser: choosing a file lists it, nothing is sent.
+    await main.locator('input[type=file]').setInputFiles({name: 'spec.txt', mimeType: 'text/plain', buffer: Buffer.from('hi')});
+    await expect(main.getByText('spec.txt')).toBeVisible();
+  });
+
+  test('a task title in the list links to its page', async ({page}) => {
+    await page.goto('/acme/tasks');
+    const link = page.getByRole('main').getByRole('link').first();
+    const title = await link.textContent();
+    await link.click();
+    await expect(page).toHaveURL(/\/acme\/tasks\/[A-Z]+-\d+$/);
+    await expect(page.getByRole('main').getByRole('heading', {level: 1, name: title!})).toBeVisible();
+  });
+
+  test.describe('unknown key', () => {
+    // The browser logs the 404 response.
+    test.use({allowedConsoleError: /404.*\/api\/workspaces\/acme\/tasks\/OXY-9999\)$/});
+    test('shows a not-found state', async ({page}) => {
+      await page.goto('/acme/tasks/OXY-9999');
+      await expect(page.getByRole('main').getByRole('heading', {name: t.notFoundTitle})).toBeVisible();
+    });
+  });
+});
