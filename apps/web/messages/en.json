@@ -298,5 +298,11 @@
       "list": "List",
       "board": "Board"
     }
+  },
+  "Board": {
+    "label": "Board",
+    "cardActions": "Actions for {key}",
+    "moveTo": "Move to {status}",
+    "empty": "No tasks"
   }
 }

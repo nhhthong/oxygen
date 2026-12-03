@@ -298,5 +298,11 @@
       "list": "Danh sách",
       "board": "Bảng"
     }
+  },
+  "Board": {
+    "label": "Bảng",
+    "cardActions": "Thao tác cho {key}",
+    "moveTo": "Chuyển sang {status}",
+    "empty": "Không có công việc"
   }
 }
