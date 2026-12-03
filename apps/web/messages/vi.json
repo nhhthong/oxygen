@@ -251,7 +251,18 @@
       "urgent": "Khẩn cấp"
     },
     "unassigned": "Chưa giao",
-    "noDue": "—"
+    "noDue": "—",
+    "filters": {
+      "search": "Tìm công việc",
+      "status": "Trạng thái",
+      "priority": "Độ ưu tiên",
+      "assignee": "Người phụ trách",
+      "label": "Nhãn",
+      "project": "Dự án",
+      "clause": "{field}: {value}",
+      "noMatch": "Không có công việc nào khớp bộ lọc.",
+      "countFiltered": "{shown} / {count} công việc"
+    }
   },
   "TaskDetail": {
     "loading": "Đang tải công việc",

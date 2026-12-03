@@ -251,7 +251,18 @@
       "urgent": "Urgent"
     },
     "unassigned": "Unassigned",
-    "noDue": "—"
+    "noDue": "—",
+    "filters": {
+      "search": "Search tasks",
+      "status": "Status",
+      "priority": "Priority",
+      "assignee": "Assignee",
+      "label": "Label",
+      "project": "Project",
+      "clause": "{field}: {value}",
+      "noMatch": "No tasks match these filters.",
+      "countFiltered": "{shown} of {count} tasks"
+    }
   },
   "TaskDetail": {
     "loading": "Loading task",

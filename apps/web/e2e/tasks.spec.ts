@@ -35,4 +35,33 @@ test.describe('tasks', () => {
     await expect(rows).toHaveCount(tasks.length);
     await expect(rows.getByText('Ada Lovelace')).toHaveCount(tasks.length);
   });
+
+  test('priority and search narrow the rows and stay in the URL', async ({page}) => {
+    const response = tasksResponse(page);
+    await page.goto('/acme/tasks');
+    const {tasks} = TaskList.parse(await (await response).json());
+    const urgent = tasks.filter((task) => task.priority === 'urgent');
+    const word = urgent[0]!.title.split(' ')[1]!;
+    const expected = urgent.filter((task) => task.title.toLowerCase().includes(word.toLowerCase()));
+
+    const main = page.getByRole('main');
+    const rows = main.getByRole('row').filter({has: page.getByRole('cell')});
+    await page.getByRole('combobox', {name: t.filters.priority}).click();
+    await page.getByRole('option', {name: t.priority.urgent}).click();
+    await expect(page).toHaveURL('/acme/tasks?priority=urgent');
+    await expect(rows).toHaveCount(urgent.length);
+
+    // Key by key: a box that reads its value back from the URL would drop keystrokes.
+    await page.getByRole('textbox', {name: t.filters.search}).pressSequentially(word);
+    await expect(page).toHaveURL(`/acme/tasks?priority=urgent&q=${word}`);
+    await expect(rows).toHaveCount(expected.length);
+    await expect(main.getByText(`${expected.length} of 120 tasks`)).toBeVisible();
+
+    await page.reload();
+    await expect(rows).toHaveCount(expected.length);
+    await expect(page.getByRole('textbox', {name: t.filters.search})).toHaveValue(word);
+
+    await page.getByRole('textbox', {name: t.filters.search}).fill('zzzz-no-such-task');
+    await expect(main.getByText(t.filters.noMatch)).toBeVisible();
+  });
 });
