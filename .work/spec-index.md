@@ -1,0 +1,74 @@
+# Oxygen: spec index
+
+Source: `docs/DECISIONS.md`, kept unchanged. Indexed on 2026-12-03.
+Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
+
+## Requirements
+| ID | Where in the source | Status |
+|---|---|---|
+| R0.1 | Product, name, MIT license, `@oxygen-pm/*` scope | ✅ |
+| R0.2 | Product, UI language en default + vi via `next-intl` | ✅ |
+| R0.3 | Stack, pnpm monorepo `apps/web`, `apps/api`, `packages/shared` | ✅ |
+| R0.4 | Stack, Next.js App Router + Astryx pinned, `theme-neutral`, light/dark by system | ✅ |
+| R0.5 | Stack, contract: zod in `packages/shared`, fetch client + TanStack Query, MSW on same schemas | ✅ |
+| R0.6 | Stack, CI: lint, typecheck, Vitest, Playwright smoke | ✅ |
+| R0.7 | Stack, backend NestJS + PostgreSQL + Prisma + Better Auth (backend phase) | ✅ |
+| R0.8 | Stack, files S3-compatible/MinIO, presigned upload, 25 MB (backend phase) | ✅ |
+| R0.9 | Stack, realtime socket.io gateway (backend phase) | ✅ |
+| R0.10 | Stack, deploy docker-compose (backend phase) | ✅ |
+| R1.1 | Domain, User → Workspace → Project → Task; workspace roles; project-member table | ✅ |
+| R1.2 | Domain, Project fields | ✅ |
+| R1.3 | Domain, Task fields, `OXY-123` key, one assignee | ✅ |
+| R1.4 | Domain, per-project statuses with default set | ✅ |
+| R2.1 | AI, MCP server `/mcp`, read and write tools, "via agent" log (backend phase) | ✅ |
+| R2.2 | AI, in-app assistant on MCP tools, workspace LLM key (backend phase) | ✅ |
+| R3.1 | Routes, full route table | ✅ |
+| R3.2 | Phase 1 UI, shell `shell-side-nav`: sidebar items | ✅ |
+| R3.3 | Phase 1 UI, top bar: ⌘K `CommandPalette`, quick create, avatar | ✅ |
+| R4.1 | Phase 1 UI, Landing sections, no pricing | ✅ |
+| R5.1 | Phase 1 UI, Auth `login-split`, email/password + GitHub/Google buttons | ✅ |
+| R5.2 | Routes, `/forgot-password` | ✅ |
+| R5.3 | Phase 1 UI, sign-up → verify-email screen → 2-step onboarding → Home with sample project | ✅ |
+| R6.1 | Phase 1 UI, Home before chat: `ai-chat-landing`, suggested prompts, my 5 nearest-due tasks | ✅ |
+| R6.2 | Phase 1 UI, Home after first message: `ai-chat` + history sidebar, mocked replies | ✅ |
+| R7.1 | Phase 1 UI, Dashboard 4 stat cards | ✅ |
+| R7.2 | Phase 1 UI, Dashboard charts: by status, per project, per person, activity | ✅ |
+| R7.3 | Phase 1 UI, Dashboard range 7/30/90 days | ✅ |
+| R8.1 | Phase 1 UI, Projects table + grid toggle, columns | ✅ |
+| R8.2 | Phase 1 UI, Projects status filter, "New project" dialog | ✅ |
+| R9.1 | Phase 1 UI, Tasks table columns (project column in workspace view only) | ✅ |
+| R9.2 | Phase 1 UI, Tasks filter, group, sort, search | ✅ |
+| R9.3 | Phase 1 UI, Tasks bulk status/assignee change | ✅ |
+| R9.4 | Routes, `/[ws]/tasks` "My tasks" view | ✅ |
+| R9.5 | Phase 1 UI, Kanban `kanban-board`, UI-only drag and drop, `?view=board` | ✅ |
+| R9.6 | Phase 1 UI, Task detail `work-item-detail`: description, attachments, comments, activity, properties | ✅ |
+| R9.7 | Routes, task detail as drawer from lists, page on direct URL | ✅ |
+| R10.1 | Phase 1 UI, Settings: API tokens, MCP guide, LLM key | ✅ D-1 |
+| R10.2 | Routes, Settings: profile, members | ✅ D-1 |
+| R11.1 | Phase 1 UI, Mock data: seeded set, in-memory MSW state | ✅ |
+| R11.2 | Phase 1 order, 10 steps, one verifiable commit each | ✅ |
+
+## Decisions
+- D-1: Settings phase 1 includes profile and members as UI only (routes vs Phase 1 UI list differed).
+
+## Infrastructure
+| Component | First needed by | Status |
+|---|---|---|
+| pnpm workspace + Next.js + Astryx | R0.3, R0.4 | not set up |
+| `next-intl` | R0.2 | not set up |
+| GitHub Actions + Playwright | R0.6 | not set up |
+| zod + TanStack Query + MSW + seeded faker | R0.5, R11.1 | not set up |
+| `@astryxdesign/charts` (canary; Recharts fallback) | R7.2 | to prototype |
+| NestJS, PostgreSQL, Prisma | R0.7 | backend phase |
+| Better Auth | R0.7, R5.1 | backend phase; prototype NestJS integration first |
+| S3/MinIO | R0.8, R9.6 | backend phase |
+| socket.io gateway | R0.9 | backend phase |
+| docker-compose | R0.10 | backend phase |
+| MCP server | R2.1 | backend phase |
+
+## Out of scope
+- Phase 1: real backend, persistence, realtime, file upload to storage, real LLM replies, MCP server (UI for tokens/guide only).
+- Pricing page; cloud hosting.
+- Task subtasks, estimate, watchers.
+- Private projects and project-level permissions.
+- Coverage target.
