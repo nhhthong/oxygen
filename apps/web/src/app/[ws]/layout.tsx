@@ -11,7 +11,16 @@ import {useSession} from '@/api/auth';
 import {AppFrame} from '@/components/shell/AppFrame';
 
 /** Every workspace page needs a session; without one the user goes to log in. */
-export default function WorkspaceLayout({children, params}: {children: ReactNode; params: Promise<{ws: string}>}) {
+export default function WorkspaceLayout({
+  children,
+  drawer,
+  params,
+}: {
+  children: ReactNode;
+  /** Task detail opened from a list (intercepting route in `@drawer`). */
+  drawer: ReactNode;
+  params: Promise<{ws: string}>;
+}) {
   const {ws} = use(params);
   const t = useTranslations('Shell');
   const router = useRouter();
@@ -36,6 +45,7 @@ export default function WorkspaceLayout({children, params}: {children: ReactNode
   return (
     <AppFrame ws={ws} session={session.data}>
       {children}
+      {drawer}
     </AppFrame>
   );
 }
