@@ -1,0 +1,38 @@
+import {TaskList} from '@oxygen-pm/shared';
+import en from '../messages/en.json' with {type: 'json'};
+import {expect, test} from './fixtures';
+import {signIn} from './helpers';
+
+const t = en.Tasks;
+const tasksResponse = (page: import('@playwright/test').Page) =>
+  page.waitForResponse((res) => new URL(res.url()).pathname === '/api/workspaces/acme/tasks');
+
+test.describe('tasks', () => {
+  test.beforeEach(({page}) => signIn(page));
+
+  test('lists every task with the decided columns', async ({page}) => {
+    const response = tasksResponse(page);
+    await page.goto('/acme/tasks');
+    const {tasks} = TaskList.parse(await (await response).json());
+    expect(tasks).toHaveLength(120);
+
+    const main = page.getByRole('main');
+    await expect(main.getByRole('columnheader')).toHaveText(Object.values(t.columns).map((h) => new RegExp(h)));
+    await expect(main.getByText('120 tasks')).toBeVisible();
+    const first = main.getByRole('row').filter({hasText: tasks.find((task) => task.key === 'API-1')!.title});
+    await expect(first.getByRole('cell').last()).toHaveText('Public API');
+  });
+
+  test('My tasks shows only the signed-in user’s tasks', async ({page}) => {
+    await page.goto('/acme/tasks');
+    const response = page.waitForResponse((res) => res.url().endsWith('/api/workspaces/acme/tasks?assignee=me'));
+    await page.getByRole('tab', {name: t.views.mine}).click();
+    await expect(page).toHaveURL('/acme/tasks?view=mine');
+    const {tasks} = TaskList.parse(await (await response).json());
+    expect(tasks.length).toBeGreaterThan(0);
+    expect(tasks.every((task) => task.assigneeId === 'u_ada')).toBe(true);
+    const rows = page.getByRole('main').getByRole('row').filter({has: page.getByRole('cell')});
+    await expect(rows).toHaveCount(tasks.length);
+    await expect(rows.getByText('Ada Lovelace')).toHaveCount(tasks.length);
+  });
+});

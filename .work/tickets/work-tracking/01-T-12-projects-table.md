@@ -4,7 +4,7 @@
 **Parent:** work-tracking
 **Requirements:** R1.1, R1.2, R8.1
 **Blocked by:** None (can start immediately)
-**Status:** in-review
+**Status:** done
 **Tracker:** #31
 **New infrastructure:** none
 **Files:** packages/shared/src/project.ts, packages/shared/src/project.test.ts, packages/shared/src/workspace.ts, apps/web/src/mocks/seed.ts, apps/web/src/mocks/seed.test.ts, apps/web/src/mocks/db.ts, apps/web/src/mocks/handlers/workspaces.ts, apps/web/src/mocks/handlers/projects.ts, apps/web/src/mocks/handlers/index.ts, apps/web/src/api/projects.ts, apps/web/src/api/members.ts, apps/web/src/app/[ws]/projects/page.tsx, apps/web/src/components/projects/ProjectsTable.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/projects.spec.ts

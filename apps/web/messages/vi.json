@@ -222,5 +222,35 @@
     "noLead": "Chưa có người phụ trách",
     "noDate": "—",
     "progressLabel": "Tiến độ {name}"
+  },
+  "Tasks": {
+    "title": "Công việc",
+    "count": "{count, plural, other {# công việc}}",
+    "loading": "Đang tải công việc",
+    "loadFailed": "Không tải được công việc.",
+    "views": {
+      "label": "Chế độ xem công việc",
+      "all": "Tất cả công việc",
+      "mine": "Việc của tôi"
+    },
+    "columns": {
+      "key": "Mã",
+      "title": "Tiêu đề",
+      "status": "Trạng thái",
+      "priority": "Ưu tiên",
+      "assignee": "Người thực hiện",
+      "labels": "Nhãn",
+      "dueDate": "Hạn",
+      "project": "Dự án"
+    },
+    "priority": {
+      "none": "Không ưu tiên",
+      "low": "Thấp",
+      "medium": "Trung bình",
+      "high": "Cao",
+      "urgent": "Khẩn cấp"
+    },
+    "unassigned": "Chưa giao",
+    "noDue": "—"
   }
 }
