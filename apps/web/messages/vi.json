@@ -10,5 +10,17 @@
       "github": "Gắn sao trên GitHub",
       "screenshotAlt": "Ảnh chụp màn hình sản phẩm Oxygen"
     }
+  },
+  "ForgotPassword": {
+    "title": "Đặt lại mật khẩu",
+    "subtitle": "Nhập email, chúng tôi sẽ gửi cho bạn liên kết đặt lại mật khẩu.",
+    "emailLabel": "Email",
+    "emailPlaceholder": "ten@congty.com",
+    "invalidEmail": "Nhập địa chỉ email hợp lệ.",
+    "submit": "Gửi liên kết đặt lại",
+    "backToLogin": "Quay lại đăng nhập",
+    "sentTitle": "Kiểm tra email của bạn",
+    "sentBody": "Nếu {email} có tài khoản, liên kết đặt lại đang được gửi tới.",
+    "failed": "Đã có lỗi xảy ra. Hãy thử lại."
   }
 }
