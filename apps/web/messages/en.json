@@ -262,6 +262,14 @@
       "clause": "{field}: {value}",
       "noMatch": "No tasks match these filters.",
       "countFiltered": "{shown} of {count} tasks"
+    },
+    "groupHeader": "{label} ({count})",
+    "group": {
+      "label": "Group by",
+      "clause": "Group: {value}",
+      "status": "Status",
+      "assignee": "Assignee",
+      "priority": "Priority"
     }
   },
   "TaskDetail": {

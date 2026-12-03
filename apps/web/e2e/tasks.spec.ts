@@ -64,4 +64,31 @@ test.describe('tasks', () => {
     await page.getByRole('textbox', {name: t.filters.search}).fill('zzzz-no-such-task');
     await expect(main.getByText(t.filters.noMatch)).toBeVisible();
   });
+
+  test('groups by status with counts and sorts by due date, both in the URL', async ({page}) => {
+    const response = tasksResponse(page);
+    await page.goto('/acme/tasks');
+    const {tasks} = TaskList.parse(await (await response).json());
+    const main = page.getByRole('main');
+
+    await page.getByRole('combobox', {name: t.group.label}).click();
+    await page.getByRole('option', {name: t.group.status}).click();
+    await expect(page).toHaveURL('/acme/tasks?group=status');
+    for (const name of ['Backlog', 'Todo', 'In Progress', 'In Review', 'Done', 'Canceled']) {
+      const count = tasks.filter((task) => task.status.name === name).length;
+      await expect(main.getByText(`${name} (${count})`, {exact: true})).toBeVisible();
+    }
+
+    await page.goto('/acme/tasks');
+    const earliest = tasks.reduce((min, task) => (task.dueDate && task.dueDate < min ? task.dueDate : min), '9999');
+    const soonest = new RegExp(`^(${tasks.filter((task) => task.dueDate === earliest).map((task) => task.key).join('|')})$`);
+    const firstKey = main.getByRole('row').filter({has: page.getByRole('cell')}).first().getByRole('cell').first();
+    await main.getByRole('columnheader', {name: t.columns.dueDate}).click();
+    await expect(page).toHaveURL('/acme/tasks?sort=dueDate');
+    await expect(firstKey).toHaveText(soonest);
+    await main.getByRole('columnheader', {name: t.columns.dueDate}).click();
+    await expect(page).toHaveURL('/acme/tasks?sort=-dueDate');
+    await page.reload();
+    await expect(firstKey).not.toHaveText(soonest);
+  });
 });

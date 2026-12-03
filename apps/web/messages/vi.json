@@ -262,6 +262,14 @@
       "clause": "{field}: {value}",
       "noMatch": "Không có công việc nào khớp bộ lọc.",
       "countFiltered": "{shown} / {count} công việc"
+    },
+    "groupHeader": "{label} ({count})",
+    "group": {
+      "label": "Nhóm theo",
+      "clause": "Nhóm: {value}",
+      "status": "Trạng thái",
+      "assignee": "Người phụ trách",
+      "priority": "Độ ưu tiên"
     }
   },
   "TaskDetail": {

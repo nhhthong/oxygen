@@ -3,7 +3,8 @@
 import {use} from 'react';
 import {useSearchParams} from 'next/navigation';
 import {useTranslations} from 'next-intl';
-import {Layout, LayoutContent, LayoutHeader, VStack} from '@astryxdesign/core/Layout';
+import {HStack, Layout, LayoutContent, LayoutHeader, VStack} from '@astryxdesign/core/Layout';
+import {Selector} from '@astryxdesign/core/Selector';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {Center} from '@astryxdesign/core/Center';
 import {Spinner} from '@astryxdesign/core/Spinner';
@@ -14,16 +15,19 @@ import {useWorkspaceHome} from '@/api/workspaces';
 import {TasksTable} from '@/components/tasks/TasksTable';
 import {TaskFilters} from '@/components/tasks/TaskFilters';
 import {filterTasks, parseTaskFilters} from '@/components/tasks/filterTasks';
+import {GROUP_FIELDS, formatSort, parseGroupField, parseSort} from '@/components/tasks/groupTasks';
 
 type View = 'all' | 'mine';
 
-/** All tasks of the workspace; `?view=mine` narrows to the signed-in user's; filters live in the URL too. */
+/** All tasks of the workspace; `?view=mine` narrows to the signed-in user's; filters, grouping and sort live in the URL too. */
 export default function TasksPage({params}: {params: Promise<{ws: string}>}) {
   const {ws} = use(params);
   const t = useTranslations('Tasks');
   const searchParams = useSearchParams();
   const view: View = searchParams.get('view') === 'mine' ? 'mine' : 'all';
   const filters = parseTaskFilters(searchParams);
+  const groupBy = parseGroupField(searchParams.get('group'));
+  const sort = parseSort(searchParams.get('sort'));
   // Native replaceState updates the URL at once and Next syncs useSearchParams to it;
   // router.replace would lose keystrokes typed while its navigation is pending.
   const setParam = (name: string, value: string | null) => {
@@ -61,7 +65,17 @@ export default function TasksPage({params}: {params: Promise<{ws: string}>}) {
       </Center>
     );
   } else {
-    content = <TasksTable ws={ws} tasks={shown} members={members.data.members} projects={home.data.projects} />;
+    content = (
+      <TasksTable
+        ws={ws}
+        tasks={shown}
+        members={members.data.members}
+        projects={home.data.projects}
+        groupBy={groupBy}
+        sort={sort}
+        onSortChange={(next) => setParam('sort', formatSort(next))}
+      />
+    );
   }
 
   return (
@@ -89,13 +103,26 @@ export default function TasksPage({params}: {params: Promise<{ws: string}>}) {
               <Tab value="mine" label={t('views.mine')} />
             </TabList>
             {tasks.data && members.data && home.data && (
-              <TaskFilters
-                tasks={tasks.data.tasks}
-                members={members.data.members}
-                projects={home.data.projects}
-                filters={filters}
-                onChange={setParam}
-              />
+              <HStack gap={2} hAlign="between" vAlign="start">
+                <TaskFilters
+                  tasks={tasks.data.tasks}
+                  members={members.data.members}
+                  projects={home.data.projects}
+                  filters={filters}
+                  onChange={setParam}
+                />
+                <Selector
+                  label={t('group.label')}
+                  isLabelHidden
+                  placeholder={t('group.label')}
+                  size="sm"
+                  hasClear
+                  options={GROUP_FIELDS.map((field) => ({value: field, label: t(`group.${field}`)}))}
+                  value={groupBy}
+                  renderValue={(option) => t('group.clause', {value: option.label ?? option.value})}
+                  onChange={(value) => setParam('group', value)}
+                />
+              </HStack>
             )}
           </VStack>
         </LayoutHeader>
