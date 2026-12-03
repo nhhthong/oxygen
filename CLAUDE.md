@@ -75,6 +75,38 @@ Rules:
 - Report what the experiment showed, including failures.
 - Facts are yours to find. Decisions with product, cost, or irreversible impact go to the user, with your recommendation and the evidence.
 
+## 6. Respect Settled Decisions
+
+**Don't reopen what is decided. Record what you decide.**
+
+- Read `docs/DECISIONS.md` before starting work. Follow it.
+- If evidence shows a decision is wrong, stop and raise it with the evidence. Don't silently diverge.
+- When a new decision is settled, add it to `docs/DECISIONS.md` in the same change.
+
+## 7. Reuse Before Building
+
+**The design system and shared contract come first.**
+
+- UI: use an Astryx component or template before writing a custom one. Check the Astryx docs/CLI for props; don't guess them.
+- Data: `packages/shared` zod schemas are the single source of truth for types, mocks, and validation. Never redefine a shape locally.
+- User-visible strings go through i18n. No hard-coded text in components.
+
+## 8. Prove It Runs
+
+**"Should work" is not done.**
+
+- Run typecheck, lint, and the relevant tests before calling a step done.
+- For UI changes, open the page (Playwright) and check it renders with no console errors. Screenshot when the change is visual.
+- Report the exact command and result. If something was skipped or failed, say so.
+
+## 9. Small, Reversible Steps
+
+**One verifiable step per commit.**
+
+- Each commit does one thing and leaves the build green.
+- Never commit secrets, `.env` files, or generated build output.
+- Pin dependency versions; add a dependency only when it removes real work, and say why.
+
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and open questions settled by evidence before implementation rather than by guesses after mistakes.
