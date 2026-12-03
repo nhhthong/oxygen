@@ -10,6 +10,33 @@
       "github": "Gắn sao trên GitHub",
       "screenshotAlt": "Ảnh chụp màn hình sản phẩm Oxygen",
       "getStarted": "Bắt đầu"
+    },
+    "features": {
+      "title": "Mọi thứ đội của bạn và các agent cần",
+      "kanban": {
+        "title": "Kanban",
+        "body": "Kéo thả task qua các cột do từng project tự định nghĩa."
+      },
+      "tasks": {
+        "title": "Task",
+        "body": "Giao việc, đặt độ ưu tiên, bình luận và đính kèm tệp, kèm bộ lọc giúp danh sách gọn."
+      },
+      "mcp": {
+        "title": "MCP cho agent",
+        "body": "Kết nối Claude, Cursor hay bất kỳ MCP client nào bằng token cá nhân. Mọi thay đổi của agent đều được ghi lại."
+      },
+      "chat": {
+        "title": "AI Chat",
+        "body": "Hỏi về dự án và để trợ lý tạo, cập nhật task giúp bạn."
+      }
+    },
+    "selfHost": {
+      "title": "Tự host bằng Docker",
+      "body": "Chạy Oxygen trên máy chủ của bạn. Dữ liệu ở lại với bạn.",
+      "codeTitle": "Terminal"
+    },
+    "footer": {
+      "license": "Oxygen là mã nguồn mở theo giấy phép MIT."
     }
   },
   "ForgotPassword": {
@@ -105,5 +132,8 @@
     "invitesDuplicate": "Mỗi địa chỉ chỉ được xuất hiện một lần.",
     "sendInvites": "Gửi lời mời",
     "invitesSent": "Đã gửi {count} lời mời"
+  },
+  "LocaleSwitcher": {
+    "label": "Ngôn ngữ"
   }
 }
