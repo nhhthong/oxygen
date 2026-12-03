@@ -222,5 +222,35 @@
     "noLead": "No lead",
     "noDate": "—",
     "progressLabel": "{name} progress"
+  },
+  "Tasks": {
+    "title": "Tasks",
+    "count": "{count, plural, one {# task} other {# tasks}}",
+    "loading": "Loading tasks",
+    "loadFailed": "Could not load tasks.",
+    "views": {
+      "label": "Task views",
+      "all": "All tasks",
+      "mine": "My tasks"
+    },
+    "columns": {
+      "key": "Key",
+      "title": "Title",
+      "status": "Status",
+      "priority": "Priority",
+      "assignee": "Assignee",
+      "labels": "Labels",
+      "dueDate": "Due date",
+      "project": "Project"
+    },
+    "priority": {
+      "none": "No priority",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "urgent": "Urgent"
+    },
+    "unassigned": "Unassigned",
+    "noDue": "—"
   }
 }
