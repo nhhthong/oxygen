@@ -52,11 +52,8 @@
     "failed": "Đã có lỗi xảy ra. Hãy thử lại."
   },
   "WorkspaceHome": {
-    "loading": "Đang tải workspace",
-    "projects": "{count, plural, =0 {Chưa có project} other {# project}}",
     "notFoundTitle": "Không tìm thấy workspace",
     "notFoundBody": "Không có workspace nào tại “{slug}”.",
-    "errorTitle": "Đã có lỗi xảy ra",
     "backHome": "Về trang chủ"
   },
   "Auth": {
@@ -161,5 +158,37 @@
     "projects": "Dự án",
     "tasks": "Công việc",
     "settings": "Cài đặt"
+  },
+  "Home": {
+    "greeting": "Chào {name}",
+    "title": "Bắt đầu từ đâu nhé?",
+    "placeholder": "Hỏi về dự án và công việc của bạn",
+    "suggestionsLabel": "Gợi ý câu hỏi",
+    "suggestions": {
+      "week": {
+        "heading": "Tóm tắt tuần của tôi",
+        "prompt": "Tuần này tôi đã xong những gì, còn gì đang mở?"
+      },
+      "today": {
+        "heading": "Lên kế hoạch hôm nay",
+        "prompt": "Hôm nay tôi nên làm công việc nào?"
+      },
+      "blockers": {
+        "heading": "Tìm việc trễ hạn",
+        "prompt": "Công việc nào trong không gian này đã quá hạn?"
+      },
+      "create": {
+        "heading": "Tạo công việc",
+        "prompt": "Tạo công việc: "
+      }
+    },
+    "myTasks": {
+      "title": "Việc của tôi sắp đến hạn",
+      "empty": "Không có việc nào của bạn sắp đến hạn.",
+      "noDue": "Không có hạn",
+      "overdue": "Quá hạn",
+      "error": "Không tải được công việc của bạn.",
+      "loading": "Đang tải công việc"
+    }
   }
 }

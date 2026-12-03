@@ -44,8 +44,9 @@ test.describe('onboarding step 1', () => {
     await expect(page.getByRole('heading', {name: t.inviteTitle.replace('{workspace}', 'Moon Labs')})).toBeVisible();
     await page.getByRole('button', {name: t.skip}).click();
     await expect(page).toHaveURL(/\/moon-labs\/home$/);
-    await expect(page.getByRole('main').getByRole('heading', {name: 'Moon Labs'})).toBeVisible();
-    await expect(page.getByRole('main').getByText('Getting started')).toBeVisible();
+    await expect(page.getByRole('main').getByRole('heading', {name: en.Home.title})).toBeVisible();
+      await expect(page.getByRole('navigation').getByText('Moon Labs').first()).toBeVisible();
+    await expect(page.getByRole('navigation').getByRole('link', {name: 'Getting started'})).toBeVisible();
   });
 
   test.describe('without a session', () => {
