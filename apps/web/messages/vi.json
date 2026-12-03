@@ -1,0 +1,14 @@
+{
+  "Metadata": {
+    "title": "Oxygen",
+    "description": "Quản lý dự án mã nguồn mở, cho cả con người và AI agent."
+  },
+  "Landing": {
+    "hero": {
+      "title": "Quản lý dự án mã nguồn mở, cho cả con người và AI agent",
+      "subtitle": "Lập kế hoạch dự án, theo dõi task trên bảng Kanban, và để AI agent làm việc cùng đội của bạn qua MCP.",
+      "github": "Gắn sao trên GitHub",
+      "screenshotAlt": "Ảnh chụp màn hình sản phẩm Oxygen"
+    }
+  }
+}

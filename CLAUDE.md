@@ -124,3 +124,8 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 ### Workflow
 
 Mode `empowerment`, delivery by PR into `main`, notes in `.work/notes.md`. See `docs/agents/workflow.md`.
+
+## Project
+
+- Commands (repo root): `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm e2e` (Playwright builds and starts the web app).
+- Astryx usage guide for `apps/web`: `apps/web/AGENTS.md`. Look up components with `pnpm --filter @oxygen-pm/web exec astryx component <Name>`.
