@@ -252,5 +252,38 @@
     },
     "unassigned": "Chưa giao",
     "noDue": "—"
+  },
+  "TaskDetail": {
+    "loading": "Đang tải công việc",
+    "loadFailed": "Không tải được công việc này.",
+    "notFoundTitle": "Không tìm thấy công việc",
+    "notFoundBody": "Không có công việc {key} trong không gian này.",
+    "backToTasks": "Về danh sách công việc",
+    "description": "Mô tả",
+    "noDescription": "Chưa có mô tả.",
+    "attachments": "Tệp đính kèm",
+    "attachmentsLabel": "Thêm tệp đính kèm",
+    "attachmentsHint": "Tệp chỉ nằm trong trình duyệt này cho đến khi có kho lưu trữ.",
+    "activity": "Bình luận và hoạt động",
+    "viaAgent": "qua agent",
+    "events": {
+      "created": "đã tạo công việc",
+      "status_changed": "đã đổi trạng thái",
+      "assigned": "đã đổi người thực hiện",
+      "commented": "đã bình luận"
+    },
+    "details": "Chi tiết",
+    "fields": {
+      "status": "Trạng thái",
+      "priority": "Ưu tiên",
+      "assignee": "Người thực hiện",
+      "creator": "Người tạo",
+      "project": "Dự án",
+      "dueDate": "Hạn",
+      "labels": "Nhãn",
+      "created": "Ngày tạo",
+      "updated": "Cập nhật"
+    },
+    "none": "—"
   }
 }

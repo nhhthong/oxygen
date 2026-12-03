@@ -82,3 +82,7 @@ export type TaskListQuery = z.infer<typeof TaskListQuery>;
 
 export const TaskList = z.object({tasks: z.array(Task)});
 export type TaskList = z.infer<typeof TaskList>;
+
+/** `GET /api/workspaces/:slug/tasks/:key`: a task with its comments and history, oldest first. */
+export const TaskDetail = z.object({task: Task, comments: z.array(TaskComment), activity: z.array(TaskActivity)});
+export type TaskDetail = z.infer<typeof TaskDetail>;

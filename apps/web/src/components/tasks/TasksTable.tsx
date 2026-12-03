@@ -4,6 +4,7 @@ import {useFormatter, useTranslations} from 'next-intl';
 import type {Project, Task, TaskPriority, WorkspaceMember} from '@oxygen-pm/shared';
 import {HStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
+import {Link} from '@astryxdesign/core/Link';
 import {Avatar} from '@astryxdesign/core/Avatar';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Table, useTableSortable, useTableSortableState, pixel, proportional, type TableColumn} from '@astryxdesign/core/Table';
@@ -21,10 +22,12 @@ const comparators = {
 
 /** Tasks as a sortable table; the project column shows only in the workspace-wide view. */
 export function TasksTable({
+  ws,
   tasks,
   members,
   projects,
 }: {
+  ws: string;
   tasks: Task[];
   members: WorkspaceMember[];
   /** Pass to show the project column. */
@@ -47,11 +50,7 @@ export function TasksTable({
       header: t('columns.title'),
       width: proportional(3),
       sortable: true,
-      renderCell: (task) => (
-        <Text type="body" maxLines={1}>
-          {task.title}
-        </Text>
-      ),
+      renderCell: (task) => <Link href={`/${ws}/tasks/${task.key}`}>{task.title}</Link>,
     },
     {key: 'status', header: t('columns.status'), width: pixel(120), sortable: true, renderCell: (task) => <Text type="body">{task.status.name}</Text>},
     {
