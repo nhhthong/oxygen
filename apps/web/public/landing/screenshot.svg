@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" font-family="system-ui, sans-serif">
+  <rect width="1600" height="900" fill="#f4f4f5"/>
+  <!-- sidebar -->
+  <rect width="260" height="900" fill="#18181b"/>
+  <circle cx="44" cy="48" r="14" fill="#a5b4fc"/>
+  <text x="70" y="55" fill="#fafafa" font-size="20" font-weight="700">Moon Labs</text>
+  <g fill="#a1a1aa" font-size="17">
+    <rect x="20" y="104" width="220" height="40" rx="8" fill="#27272a"/>
+    <text x="44" y="130" fill="#fafafa">Home</text>
+    <text x="44" y="182">Dashboard</text>
+    <text x="44" y="230">Projects</text>
+    <text x="64" y="270" font-size="15">Getting started</text>
+    <text x="64" y="304" font-size="15">Website relaunch</text>
+    <text x="44" y="350">Tasks</text>
+    <text x="44" y="398">Settings</text>
+  </g>
+  <!-- top bar -->
+  <rect x="260" width="1340" height="72" fill="#ffffff"/>
+  <rect x="300" y="18" width="420" height="36" rx="8" fill="#f4f4f5"/>
+  <text x="318" y="42" fill="#71717a" font-size="16">Search or ask the agent…  ⌘K</text>
+  <rect x="1400" y="18" width="150" height="36" rx="8" fill="#4f46e5"/>
+  <text x="1430" y="42" fill="#ffffff" font-size="16" font-weight="600">New task</text>
+  <text x="300" y="126" fill="#18181b" font-size="28" font-weight="700">Website relaunch</text>
+  <!-- columns -->
+  <g font-size="16">
+    <g transform="translate(300 160)">
+      <text y="20" fill="#52525b" font-weight="600">Todo · 3</text>
+      <rect y="40" width="300" height="110" rx="12" fill="#fff"/><text x="20" y="76" fill="#18181b">Draft hero copy</text><text x="20" y="128" fill="#71717a" font-size="14">OXY-12 · High</text>
+      <rect y="166" width="300" height="110" rx="12" fill="#fff"/><text x="20" y="202" fill="#18181b">Pick a color palette</text><text x="20" y="254" fill="#71717a" font-size="14">OXY-14 · Medium</text>
+      <rect y="292" width="300" height="110" rx="12" fill="#fff"/><text x="20" y="328" fill="#18181b">Audit old pages</text><text x="20" y="380" fill="#71717a" font-size="14">OXY-15 · Low</text>
+    </g>
+    <g transform="translate(630 160)">
+      <text y="20" fill="#52525b" font-weight="600">In progress · 2</text>
+      <rect y="40" width="300" height="110" rx="12" fill="#fff"/><text x="20" y="76" fill="#18181b">Build pricing table</text><text x="20" y="128" fill="#71717a" font-size="14">OXY-9 · Urgent</text>
+      <rect y="166" width="300" height="130" rx="12" fill="#eef2ff" stroke="#a5b4fc" stroke-width="2"/><text x="20" y="202" fill="#18181b">Write release notes</text><text x="20" y="232" fill="#4f46e5" font-size="14">✦ via agent</text><text x="20" y="274" fill="#71717a" font-size="14">OXY-11 · Medium</text>
+    </g>
+    <g transform="translate(960 160)">
+      <text y="20" fill="#52525b" font-weight="600">In review · 1</text>
+      <rect y="40" width="300" height="110" rx="12" fill="#fff"/><text x="20" y="76" fill="#18181b">New navigation</text><text x="20" y="128" fill="#71717a" font-size="14">OXY-7 · High</text>
+    </g>
+    <g transform="translate(1290 160)">
+      <text y="20" fill="#52525b" font-weight="600">Done · 4</text>
+      <rect y="40" width="270" height="110" rx="12" fill="#fff" fill-opacity="0.7"/><text x="20" y="76" fill="#71717a">Set up analytics</text><text x="20" y="128" fill="#a1a1aa" font-size="14">OXY-3</text>
+    </g>
+  </g>
+</svg>

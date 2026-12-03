@@ -10,6 +10,33 @@
       "github": "Star on GitHub",
       "screenshotAlt": "Oxygen product screenshot",
       "getStarted": "Get started"
+    },
+    "features": {
+      "title": "Everything your team and your agents need",
+      "kanban": {
+        "title": "Kanban",
+        "body": "Drag tasks across columns you define per project."
+      },
+      "tasks": {
+        "title": "Tasks",
+        "body": "Assign, prioritize, comment and attach files, with filters that keep the list short."
+      },
+      "mcp": {
+        "title": "MCP for agents",
+        "body": "Connect Claude, Cursor or any MCP client with a personal token. Every agent change is logged."
+      },
+      "chat": {
+        "title": "AI Chat",
+        "body": "Ask about your projects and let the assistant create and update tasks for you."
+      }
+    },
+    "selfHost": {
+      "title": "Self-host with Docker",
+      "body": "Run Oxygen on your own server. Your data stays with you.",
+      "codeTitle": "Terminal"
+    },
+    "footer": {
+      "license": "Oxygen is open source under the MIT license."
     }
   },
   "ForgotPassword": {
@@ -105,5 +132,8 @@
     "invitesDuplicate": "Each address can appear only once.",
     "sendInvites": "Send invites",
     "invitesSent": "{count, plural, one {# invitation sent} other {# invitations sent}}"
+  },
+  "LocaleSwitcher": {
+    "label": "Language"
   }
 }

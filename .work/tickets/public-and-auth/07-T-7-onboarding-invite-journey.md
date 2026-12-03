@@ -4,7 +4,7 @@
 **Parent:** public-and-auth
 **Requirements:** R5.3, R4.1, R11.2
 **Blocked by:** T-6
-**Status:** in-review
+**Status:** done
 **Tracker:** #10
 **New infrastructure:** none
 **Files:** packages/shared/src/invite.ts, packages/shared/src/invite.test.ts, apps/web/src/mocks/handlers/workspaces.ts, apps/web/src/app/onboarding/InviteStep.tsx, apps/web/src/app/onboarding/page.tsx, apps/web/src/api/workspaces.ts, apps/web/src/mocks/db.ts, apps/web/src/app/providers.tsx, packages/shared/src/index.ts, apps/web/src/app/page.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/journey.spec.ts
