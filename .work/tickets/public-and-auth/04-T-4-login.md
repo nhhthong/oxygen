@@ -4,7 +4,7 @@
 **Parent:** public-and-auth
 **Requirements:** R5.1
 **Blocked by:** T-3
-**Status:** in-review
+**Status:** done
 **Tracker:** #7
 **New infrastructure:** none
 **Files:** packages/shared/src/auth.ts, packages/shared/src/auth.test.ts, apps/web/src/mocks/handlers/auth.ts, apps/web/src/mocks/db.ts, apps/web/src/components/auth/AuthSplit.tsx, apps/web/src/app/login/page.tsx, apps/web/public/auth/cover.svg, apps/web/src/components/auth/OAuthButtons.tsx, apps/web/src/api/auth.ts, packages/shared/src/session.ts, packages/shared/src/workspace.ts, packages/shared/src/index.ts, apps/web/e2e/fixtures.ts, apps/web/e2e/home.spec.ts, apps/web/e2e/forgot-password.spec.ts, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/login.spec.ts, apps/web/e2e/smoke.spec.ts

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {ForgotPasswordRequest, ForgotPasswordResponse, LoginRequest} from './auth';
+import {ForgotPasswordRequest, ForgotPasswordResponse, LoginRequest, SignupRequest} from './auth';
 
 describe('ForgotPasswordRequest', () => {
   it('accepts an email address', () => {
@@ -25,5 +25,21 @@ describe('LoginRequest', () => {
 
   it('accepts email and password', () => {
     expect(LoginRequest.safeParse({email: 'ada@oxygen.dev', password: 'x'}).success).toBe(true);
+  });
+});
+
+describe('SignupRequest', () => {
+  const valid = {name: 'Grace Hopper', email: 'grace@example.com', password: '12345678'};
+
+  it('accepts name, email and an 8-character password', () => {
+    expect(SignupRequest.safeParse(valid).success).toBe(true);
+  });
+
+  it.each([
+    ['an empty name', {...valid, name: '  '}],
+    ['an invalid email', {...valid, email: 'grace@'}],
+    ['a 7-character password', {...valid, password: '1234567'}],
+  ])('rejects %s', (_case, body) => {
+    expect(SignupRequest.safeParse(body).success).toBe(false);
   });
 });

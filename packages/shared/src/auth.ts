@@ -25,3 +25,15 @@ export const SessionUser = z.object({
   email: Email,
 });
 export type SessionUser = z.infer<typeof SessionUser>;
+
+export const SignupRequest = z.object({
+  name: z.string().trim().min(1).max(80),
+  email: Email,
+  password: z.string().min(8).max(128),
+});
+export type SignupRequest = z.infer<typeof SignupRequest>;
+
+export const ResendVerificationRequest = z.object({
+  email: Email,
+});
+export type ResendVerificationRequest = z.infer<typeof ResendVerificationRequest>;

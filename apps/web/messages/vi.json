@@ -51,5 +51,28 @@
     "failed": "Đã có lỗi xảy ra. Hãy thử lại.",
     "noAccount": "Chưa có tài khoản?",
     "signUp": "Đăng ký"
+  },
+  "Signup": {
+    "title": "Tạo tài khoản",
+    "subtitle": "Bắt đầu quản lý dự án cùng đội của bạn và AI agent.",
+    "nameLabel": "Họ và tên",
+    "namePlaceholder": "Nguyễn Văn A",
+    "nameRequired": "Nhập họ tên.",
+    "emailLabel": "Email",
+    "emailPlaceholder": "ten@congty.com",
+    "invalidEmail": "Nhập địa chỉ email hợp lệ.",
+    "passwordLabel": "Mật khẩu",
+    "passwordPlaceholder": "Tối thiểu 8 ký tự",
+    "passwordTooShort": "Dùng tối thiểu 8 ký tự.",
+    "submit": "Tạo tài khoản",
+    "emailTaken": "Email này đã có tài khoản.",
+    "failed": "Đã có lỗi xảy ra. Hãy thử lại.",
+    "haveAccount": "Đã có tài khoản?",
+    "logIn": "Đăng nhập",
+    "verifyTitle": "Kiểm tra email của bạn",
+    "verifyBody": "Chúng tôi đã gửi liên kết xác thực tới {email}. Mở liên kết để xác nhận địa chỉ.",
+    "continue": "Tiếp tục",
+    "resend": "Gửi lại email",
+    "resent": "Đã gửi email xác thực tới {email}."
   }
 }
