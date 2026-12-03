@@ -1,0 +1,87 @@
+import {z} from 'zod';
+import {ProjectKey} from './project';
+
+/** Where a status sits in the flow; "open" means not done and not canceled. */
+export const TaskStatusCategory = z.enum(['backlog', 'unstarted', 'started', 'done', 'canceled']);
+export type TaskStatusCategory = z.infer<typeof TaskStatusCategory>;
+
+/** A status of one project. Each project defines its own; new projects get the default set. */
+export const TaskStatus = z.object({
+  id: z.string(),
+  name: z.string().min(1).max(40),
+  category: TaskStatusCategory,
+});
+export type TaskStatus = z.infer<typeof TaskStatus>;
+
+export const DEFAULT_TASK_STATUSES: readonly TaskStatus[] = [
+  {id: 'backlog', name: 'Backlog', category: 'backlog'},
+  {id: 'todo', name: 'Todo', category: 'unstarted'},
+  {id: 'in_progress', name: 'In Progress', category: 'started'},
+  {id: 'in_review', name: 'In Review', category: 'started'},
+  {id: 'done', name: 'Done', category: 'done'},
+  {id: 'canceled', name: 'Canceled', category: 'canceled'},
+];
+
+export const isOpenStatus = (status: TaskStatus) => status.category !== 'done' && status.category !== 'canceled';
+
+export const TaskPriority = z.enum(['none', 'low', 'medium', 'high', 'urgent']);
+export type TaskPriority = z.infer<typeof TaskPriority>;
+
+/** `OXY-123`: the project key, a dash, a number. */
+export const TaskKey = z.string().refine((key) => {
+  const match = /^(.+)-([1-9]\d*)$/.exec(key);
+  return match !== null && ProjectKey.safeParse(match[1]).success;
+});
+
+/** Calendar date, `YYYY-MM-DD`. */
+export const DateOnly = z.iso.date();
+
+export const Task = z.object({
+  id: z.string(),
+  key: TaskKey,
+  projectId: z.string(),
+  title: z.string().min(1).max(200),
+  /** Rich text as Markdown. */
+  description: z.string(),
+  status: TaskStatus,
+  priority: TaskPriority,
+  assigneeId: z.string().nullable(),
+  dueDate: DateOnly.nullable(),
+  labels: z.array(z.string()),
+  creatorId: z.string(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type Task = z.infer<typeof Task>;
+
+export const TaskComment = z.object({
+  id: z.string(),
+  taskId: z.string(),
+  authorId: z.string(),
+  body: z.string().min(1),
+  createdAt: z.iso.datetime(),
+});
+export type TaskComment = z.infer<typeof TaskComment>;
+
+/** One entry in a task's history. `viaAgent` marks changes made through MCP. */
+export const TaskActivity = z.object({
+  id: z.string(),
+  taskId: z.string(),
+  actorId: z.string(),
+  type: z.enum(['created', 'status_changed', 'assigned', 'commented']),
+  viaAgent: z.boolean(),
+  createdAt: z.iso.datetime(),
+});
+export type TaskActivity = z.infer<typeof TaskActivity>;
+
+/** Query of `GET /api/workspaces/:slug/tasks`; `assignee=me` means the signed-in user. */
+export const TaskListQuery = z.object({
+  assignee: z.string().optional(),
+  status: z.enum(['open', 'all']).optional(),
+  sort: z.enum(['due']).optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+});
+export type TaskListQuery = z.infer<typeof TaskListQuery>;
+
+export const TaskList = z.object({tasks: z.array(Task)});
+export type TaskList = z.infer<typeof TaskList>;

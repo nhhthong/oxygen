@@ -20,6 +20,7 @@
 - Project: name, key (task prefix), icon/color, description, lead, members, status (Active/Paused/Completed/Archived), start/end date.
 - Task: key (`OXY-123`), title, rich-text description, status, priority (None/Low/Medium/High/Urgent), one assignee, due date, labels, creator, timestamps. Later: subtasks, estimate, watchers.
 - Statuses defined per project; new projects get Backlog, Todo, In Progress, In Review, Done, Canceled.
+  - Each status has a category (backlog, unstarted, started, done, canceled); "open" means not done and not canceled.
 
 ## AI
 - MCP server in the API: Streamable HTTP at `/mcp`, personal API tokens.
