@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {DateOnly, ProjectKey} from './project';
+import {DateOnly, ProjectKey, ProjectSummary} from './project';
 
 /** Where a status sits in the flow; "open" means not done and not canceled. */
 export const TaskStatusCategory = z.enum(['backlog', 'unstarted', 'started', 'done', 'canceled']);
@@ -74,6 +74,8 @@ export type TaskActivity = z.infer<typeof TaskActivity>;
 /** Query of `GET /api/workspaces/:slug/tasks`; `assignee=me` means the signed-in user. */
 export const TaskListQuery = z.object({
   assignee: z.string().optional(),
+  /** Project key. */
+  project: ProjectKey.optional(),
   status: z.enum(['open', 'all']).optional(),
   sort: z.enum(['due']).optional(),
   limit: z.coerce.number().int().min(1).max(500).optional(),
@@ -86,3 +88,7 @@ export type TaskList = z.infer<typeof TaskList>;
 /** `GET /api/workspaces/:slug/tasks/:key`: a task with its comments and history, oldest first. */
 export const TaskDetail = z.object({task: Task, comments: z.array(TaskComment), activity: z.array(TaskActivity)});
 export type TaskDetail = z.infer<typeof TaskDetail>;
+
+/** `GET /api/workspaces/:slug/projects/:key`: the project and its statuses in board order. */
+export const ProjectDetail = z.object({project: ProjectSummary, statuses: z.array(TaskStatus)});
+export type ProjectDetail = z.infer<typeof ProjectDetail>;

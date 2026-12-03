@@ -1,4 +1,4 @@
-import {CreateWorkspaceRequest, InviteMembersRequest, type InviteMembersResponse, type ApiErrorBody, type Workspace, type WorkspaceHome, type MemberList} from '@oxygen-pm/shared';
+import {CreateWorkspaceRequest, DEFAULT_TASK_STATUSES, InviteMembersRequest, type InviteMembersResponse, type ApiErrorBody, type Workspace, type WorkspaceHome, type MemberList} from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
 import {db, toProject} from '../db';
 
@@ -34,6 +34,7 @@ export const workspaceHandlers = [
       key: 'GS',
       name: 'Getting started',
       status: 'active',
+      statuses: [...DEFAULT_TASK_STATUSES],
       color: 'green',
       description: '',
       leadId: userId,

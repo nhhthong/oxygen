@@ -286,5 +286,17 @@
     },
     "none": "—",
     "drawerLabel": "Công việc {key}"
+  },
+  "Project": {
+    "loading": "Đang tải dự án",
+    "loadFailed": "Không tải được dự án này.",
+    "notFoundTitle": "Không tìm thấy dự án",
+    "notFoundBody": "Không có dự án {key} trong không gian này.",
+    "backToProjects": "Về danh sách dự án",
+    "views": {
+      "label": "Chế độ xem dự án",
+      "list": "Danh sách",
+      "board": "Bảng"
+    }
   }
 }

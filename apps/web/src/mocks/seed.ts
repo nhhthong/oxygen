@@ -59,7 +59,7 @@ export function buildSeed(today: Date): Seed {
       {id: 'p_api', key: 'API', name: 'Public API', status: 'paused', color: 'orange'},
       {id: 'p_gs', key: 'GS', name: 'Getting started', status: 'completed', color: 'green'},
     ] as const
-  ).map((p) => ({...p, workspaceId: 'w_acme', description: '', leadId: null, startDate: null, endDate: null}));
+  ).map((p) => ({...p, workspaceId: 'w_acme', statuses: [...DEFAULT_TASK_STATUSES], description: '', leadId: null, startDate: null, endDate: null}));
 
   const tasks: Task[] = [];
   const comments: TaskComment[] = [];

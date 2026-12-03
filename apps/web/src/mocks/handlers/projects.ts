@@ -1,4 +1,4 @@
-import {isOpenStatus, type ApiErrorBody, type ProjectList, type ProjectSummary, type Task} from '@oxygen-pm/shared';
+import {isOpenStatus, type ApiErrorBody, type ProjectDetail, type ProjectList, type ProjectSummary, type Task} from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
 import {db, toProject, type MockProject} from '../db';
 
@@ -23,5 +23,13 @@ export const projectHandlers = [
     if (!workspace) return error('workspace_not_found', 404);
     const projects = db.projects.filter((p) => p.workspaceId === workspace.id).map((p) => summarize(p, db.tasks));
     return HttpResponse.json({projects} satisfies ProjectList);
+  }),
+  http.get('*/api/workspaces/:slug/projects/:key', ({params}) => {
+    if (!db.sessionUserId) return error('unauthenticated', 401);
+    const workspace = db.workspaces.find((w) => w.slug === params.slug);
+    if (!workspace) return error('workspace_not_found', 404);
+    const project = db.projects.find((p) => p.workspaceId === workspace.id && p.key === params.key);
+    if (!project) return error('project_not_found', 404);
+    return HttpResponse.json({project: summarize(project, db.tasks), statuses: project.statuses} satisfies ProjectDetail);
   }),
 ];
