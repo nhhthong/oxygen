@@ -1,4 +1,5 @@
-import type {Project, Session, Workspace, WorkspaceRole} from '@oxygen-pm/shared';
+import type {Project, Session, WorkspaceRole} from '@oxygen-pm/shared';
+import {buildSeed} from './seed';
 
 /** In-memory mock data. Lives as long as the page: a full reload resets it. */
 export type MockUser = {id: string; name: string; email: string; password: string};
@@ -9,13 +10,10 @@ export type MockProject = Project & {workspaceId: string};
 export const MOCK_SESSION_KEY = 'oxygen.mock.session';
 const storage = () => (typeof sessionStorage === 'undefined' ? null : sessionStorage);
 
+const seed = buildSeed(new Date());
+
 export const db = {
-  users: [{id: 'u_ada', name: 'Ada Lovelace', email: 'ada@oxygen.dev', password: 'oxygen-demo'}] as MockUser[],
-  workspaces: [{id: 'w_acme', slug: 'acme', name: 'Acme'}] as Workspace[],
-  memberships: [{userId: 'u_ada', workspaceId: 'w_acme', role: 'owner'}] as MockMembership[],
-  projects: [
-    {id: 'p_getting_started', workspaceId: 'w_acme', key: 'GS', name: 'Getting started', status: 'active'},
-  ] as MockProject[],
+  ...seed,
   passwordResets: [] as string[],
   invites: [] as {workspaceId: string; email: string}[],
   /** The signed-in user, set by login and signup, cleared by logout. */

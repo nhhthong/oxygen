@@ -4,7 +4,7 @@
 **Parent:** app-shell-home
 **Requirements:** R3.1, R3.2, R3.3
 **Blocked by:** None (can start immediately)
-**Status:** in-review
+**Status:** done
 **Tracker:** #22
 **New infrastructure:** none
 **Files:** apps/web/src/app/[ws]/layout.tsx, apps/web/src/components/shell/AppFrame.tsx, apps/web/src/components/shell/WorkspaceSwitcher.tsx, apps/web/src/components/shell/CommandMenu.tsx, apps/web/src/components/shell/UserMenu.tsx, apps/web/src/app/[ws]/dashboard/page.tsx, apps/web/src/app/[ws]/projects/page.tsx, apps/web/src/app/[ws]/tasks/page.tsx, apps/web/src/app/[ws]/settings/page.tsx, apps/web/src/mocks/db.ts, apps/web/src/mocks/handlers/auth.ts, apps/web/src/api/auth.ts, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/helpers.ts, apps/web/e2e/shell.spec.ts, apps/web/e2e/home.spec.ts

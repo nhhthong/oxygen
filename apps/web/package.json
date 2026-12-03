@@ -15,6 +15,7 @@
   "dependencies": {
     "@astryxdesign/core": "0.7.17",
     "@astryxdesign/theme-neutral": "0.7.17",
+    "@faker-js/faker": "10.6.0",
     "@heroicons/react": "2.2.0",
     "@oxygen-pm/shared": "workspace:*",
     "@stylexjs/stylex": "0.19.2",
