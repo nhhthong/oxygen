@@ -221,7 +221,17 @@
     },
     "noLead": "Chưa có người phụ trách",
     "noDate": "—",
-    "progressLabel": "Tiến độ {name}"
+    "progressLabel": "Tiến độ {name}",
+    "views": {
+      "label": "Bố cục dự án",
+      "table": "Bảng",
+      "grid": "Lưới"
+    },
+    "filterStatus": "Trạng thái",
+    "statusClause": "Trạng thái: {value}",
+    "noMatch": "Không có dự án nào ở trạng thái này.",
+    "openTasksCount": "{count} việc đang mở",
+    "countFiltered": "{shown} / {count} dự án"
   },
   "Tasks": {
     "title": "Công việc",

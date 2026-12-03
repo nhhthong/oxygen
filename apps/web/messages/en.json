@@ -221,7 +221,17 @@
     },
     "noLead": "No lead",
     "noDate": "—",
-    "progressLabel": "{name} progress"
+    "progressLabel": "{name} progress",
+    "views": {
+      "label": "Project layout",
+      "table": "Table",
+      "grid": "Grid"
+    },
+    "filterStatus": "Status",
+    "statusClause": "Status: {value}",
+    "noMatch": "No projects with this status.",
+    "openTasksCount": "{count, plural, one {# open task} other {# open tasks}}",
+    "countFiltered": "{shown} of {count} projects"
   },
   "Tasks": {
     "title": "Tasks",

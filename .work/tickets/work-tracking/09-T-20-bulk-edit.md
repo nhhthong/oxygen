@@ -4,7 +4,7 @@
 **Parent:** work-tracking
 **Requirements:** R9.3
 **Blocked by:** T-13
-**Status:** in-review
+**Status:** done
 **Tracker:** #39
 **New infrastructure:** none
 **Files:** packages/shared/src/task.ts, packages/shared/src/task.test.ts, apps/web/src/mocks/handlers/tasks.ts, apps/web/src/api/tasks.ts, apps/web/src/components/tasks/BulkBar.tsx, apps/web/src/components/tasks/TasksTable.tsx, apps/web/src/mocks/handlers/tasks.test.ts, apps/web/src/app/[ws]/tasks/page.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/tasks.spec.ts

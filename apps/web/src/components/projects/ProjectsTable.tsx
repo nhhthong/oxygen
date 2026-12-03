@@ -13,7 +13,7 @@ import {Table, useTableSortable, useTableSortableState, pixel, proportional, typ
 
 type Row = ProjectSummary & Record<string, unknown>;
 
-const STATUS_DOT: Record<ProjectStatus, 'success' | 'warning' | 'accent' | 'neutral'> = {
+export const STATUS_DOT: Record<ProjectStatus, 'success' | 'warning' | 'accent' | 'neutral'> = {
   active: 'success',
   paused: 'warning',
   completed: 'accent',
