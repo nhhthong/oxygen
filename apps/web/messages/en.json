@@ -51,5 +51,28 @@
     "failed": "Something went wrong. Try again.",
     "noAccount": "Don't have an account?",
     "signUp": "Sign up"
+  },
+  "Signup": {
+    "title": "Create your account",
+    "subtitle": "Start managing projects with your team and your AI agents.",
+    "nameLabel": "Full name",
+    "namePlaceholder": "Ada Lovelace",
+    "nameRequired": "Enter your name.",
+    "emailLabel": "Email",
+    "emailPlaceholder": "name@company.com",
+    "invalidEmail": "Enter a valid email address.",
+    "passwordLabel": "Password",
+    "passwordPlaceholder": "At least 8 characters",
+    "passwordTooShort": "Use at least 8 characters.",
+    "submit": "Create account",
+    "emailTaken": "An account with this email already exists.",
+    "failed": "Something went wrong. Try again.",
+    "haveAccount": "Already have an account?",
+    "logIn": "Log in",
+    "verifyTitle": "Check your email",
+    "verifyBody": "We sent a verification link to {email}. Open it to confirm your address.",
+    "continue": "Continue",
+    "resend": "Resend email",
+    "resent": "Verification email sent to {email}."
   }
 }

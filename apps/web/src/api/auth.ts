@@ -1,4 +1,4 @@
-import {ForgotPasswordResponse, Session, type ForgotPasswordRequest, type LoginRequest} from '@oxygen-pm/shared';
+import {ForgotPasswordResponse, Session, type ForgotPasswordRequest, type LoginRequest, type SignupRequest} from '@oxygen-pm/shared';
 import {useMutation} from '@tanstack/react-query';
 import {apiRequest} from './client';
 
@@ -16,4 +16,20 @@ export function login(body: LoginRequest) {
 
 export function useLogin() {
   return useMutation({mutationFn: login});
+}
+
+export function signup(body: SignupRequest) {
+  return apiRequest('/auth/signup', {method: 'POST', body, response: Session});
+}
+
+export function useSignup() {
+  return useMutation({mutationFn: signup});
+}
+
+export function resendVerification(email: string) {
+  return apiRequest('/auth/resend-verification', {method: 'POST', body: {email}, response: ForgotPasswordResponse});
+}
+
+export function useResendVerification() {
+  return useMutation({mutationFn: resendVerification});
 }

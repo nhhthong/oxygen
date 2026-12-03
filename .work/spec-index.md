@@ -49,7 +49,7 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 | R11.2 | Phase 1 order, 10 steps, one verifiable commit each | ✅ |
 
 ## Epics
-- public-and-auth: R0.1–R0.6, R4.1, R5.1–R5.3, R11.2. Cut: epic #3, tickets #4–#11. T-1 (#4): monorepo, Astryx hero, i18n, CI smoke. T-2 (#5): forgot-password on zod contract, MSW, TanStack Query. T-3 (#6): workspace home placeholder, slug rules. T-4 (#7): login with login-split, mocked session.
+- public-and-auth: R0.1–R0.6, R4.1, R5.1–R5.3, R11.2. Cut: epic #3, tickets #4–#11. T-1 (#4): monorepo, Astryx hero, i18n, CI smoke. T-2 (#5): forgot-password on zod contract, MSW, TanStack Query. T-3 (#6): workspace home placeholder, slug rules. T-4 (#7): login with login-split, mocked session. T-5 (#8): sign up with verify-email state.
 - app-shell-home: R3.1–R3.3, R6.1, R6.2. Not cut.
 - work-tracking: R1.1–R1.4, R8.1, R8.2, R9.1–R9.7, R11.1. Not cut.
 - insights: R7.1–R7.3. Not cut.

@@ -12,11 +12,8 @@ const apiCalls = (page: import('@playwright/test').Page) => {
 };
 
 test.describe('login', () => {
-  // `/signup` arrives with T-5 (#8); until then Next's prefetch of the sign-up link returns 404. Remove in T-5.
-  test.use({allowedConsoleError: /404.*\/signup\?_rsc=/});
-
   test.describe('wrong password', () => {
-    test.use({allowedConsoleError: /404.*\/signup\?_rsc=|401.*\/api\/auth\/login\)$/});
+    test.use({allowedConsoleError: /401.*\/api\/auth\/login\)$/});
     test('shows an error and stays on /login', async ({page}) => {
       await page.goto('/login');
       await page.getByLabel(t.emailLabel).fill('ada@oxygen.dev');
@@ -54,7 +51,7 @@ test.describe('login', () => {
     await page.goto('/login');
     await page.getByRole('button', {name: 'GitHub'}).click();
     await page.getByRole('button', {name: 'Google'}).click();
-    await expect(page.getByText(en.Auth.oauthUnavailable.replace('{provider}', 'GitHub'))).toBeVisible();
+    await expect(page.getByText(en.Auth.oauthUnavailable.replace('{provider}', 'GitHub')).first()).toBeVisible();
     expect(calls).toEqual([]);
   });
 
