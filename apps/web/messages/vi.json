@@ -190,5 +190,14 @@
       "error": "Không tải được công việc của bạn.",
       "loading": "Đang tải công việc"
     }
+  },
+  "Chat": {
+    "history": "Cuộc trò chuyện",
+    "newChat": "Trò chuyện mới",
+    "assistantName": "Trợ lý Oxygen",
+    "preview": "Trả lời xem trước",
+    "sendFailed": "Tin nhắn chưa được gửi. Hãy thử lại.",
+    "loading": "Đang tải cuộc trò chuyện",
+    "conversationLabel": "Cuộc trò chuyện"
   }
 }

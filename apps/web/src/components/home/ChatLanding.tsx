@@ -19,11 +19,13 @@ export function ChatLanding({
   value,
   onChange,
   onSubmit,
+  isDisabled,
 }: {
   firstName: string;
   value: string;
   onChange: (value: string) => void;
   onSubmit: (value: string) => void;
+  isDisabled: boolean;
 }) {
   const t = useTranslations('Home');
   return (
@@ -39,7 +41,14 @@ export function ChatLanding({
           {t('title')}
         </Text>
       </VStack>
-      <ChatComposer value={value} onChange={onChange} onSubmit={onSubmit} placeholder={t('placeholder')} style={composerStyle} />
+      <ChatComposer
+        value={value}
+        onChange={onChange}
+        onSubmit={onSubmit}
+        isDisabled={isDisabled}
+        placeholder={t('placeholder')}
+        style={composerStyle}
+      />
       <Grid columns={{minWidth: 240}} gap={3} role="list" aria-label={t('suggestionsLabel')}>
         {SUGGESTIONS.map((id) => (
           <div role="listitem" key={id}>

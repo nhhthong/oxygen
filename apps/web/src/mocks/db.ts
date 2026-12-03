@@ -1,10 +1,11 @@
-import type {Project, Session, WorkspaceRole} from '@oxygen-pm/shared';
+import type {ChatMessage, Conversation, Project, Session, WorkspaceRole} from '@oxygen-pm/shared';
 import {buildSeed} from './seed';
 
 /** In-memory mock data. Lives as long as the page: a full reload resets it. */
 export type MockUser = {id: string; name: string; email: string; password: string};
 export type MockMembership = {userId: string; workspaceId: string; role: WorkspaceRole};
 export type MockProject = Project & {workspaceId: string};
+export type MockConversation = Conversation & {workspaceId: string; userId: string};
 
 /** Keeps the mock sign-in across reloads in this tab, so deep links work in dev and tests. */
 export const MOCK_SESSION_KEY = 'oxygen.mock.session';
@@ -16,6 +17,8 @@ export const db = {
   ...seed,
   passwordResets: [] as string[],
   invites: [] as {workspaceId: string; email: string}[],
+  conversations: [] as MockConversation[],
+  messages: [] as ChatMessage[],
   /** The signed-in user, set by login and signup, cleared by logout. */
   get sessionUserId(): string | null {
     const id = storage()?.getItem(MOCK_SESSION_KEY) ?? null;
