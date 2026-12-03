@@ -30,5 +30,26 @@
     "notFoundBody": "There is no workspace at “{slug}”.",
     "errorTitle": "Something went wrong",
     "backHome": "Go to the home page"
+  },
+  "Auth": {
+    "orContinueWith": "Or continue with",
+    "oauthUnavailable": "{provider} sign-in arrives with the backend.",
+    "coverAlt": "Kanban columns with task cards"
+  },
+  "Login": {
+    "title": "Welcome back",
+    "subtitle": "Log in to your Oxygen account",
+    "emailLabel": "Email",
+    "emailPlaceholder": "name@company.com",
+    "invalidEmail": "Enter a valid email address.",
+    "passwordLabel": "Password",
+    "passwordPlaceholder": "Enter your password",
+    "passwordRequired": "Enter your password.",
+    "forgotPassword": "Forgot your password?",
+    "submit": "Log in",
+    "invalidCredentials": "Incorrect email or password.",
+    "failed": "Something went wrong. Try again.",
+    "noAccount": "Don't have an account?",
+    "signUp": "Sign up"
   }
 }

@@ -45,3 +45,11 @@ export const WorkspaceHome = z.object({
   projects: z.array(Project),
 });
 export type WorkspaceHome = z.infer<typeof WorkspaceHome>;
+
+/** A workspace as listed in the session: enough to route the user into it. */
+export const WorkspaceMembership = z.object({
+  slug: WorkspaceSlug,
+  name: z.string(),
+  role: WorkspaceRole,
+});
+export type WorkspaceMembership = z.infer<typeof WorkspaceMembership>;

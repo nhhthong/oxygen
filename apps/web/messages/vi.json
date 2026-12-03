@@ -30,5 +30,26 @@
     "notFoundBody": "Không có workspace nào tại “{slug}”.",
     "errorTitle": "Đã có lỗi xảy ra",
     "backHome": "Về trang chủ"
+  },
+  "Auth": {
+    "orContinueWith": "Hoặc tiếp tục với",
+    "oauthUnavailable": "Đăng nhập bằng {provider} sẽ có khi backend hoàn thành.",
+    "coverAlt": "Các cột Kanban với thẻ task"
+  },
+  "Login": {
+    "title": "Chào mừng trở lại",
+    "subtitle": "Đăng nhập vào tài khoản Oxygen",
+    "emailLabel": "Email",
+    "emailPlaceholder": "ten@congty.com",
+    "invalidEmail": "Nhập địa chỉ email hợp lệ.",
+    "passwordLabel": "Mật khẩu",
+    "passwordPlaceholder": "Nhập mật khẩu",
+    "passwordRequired": "Nhập mật khẩu.",
+    "forgotPassword": "Quên mật khẩu?",
+    "submit": "Đăng nhập",
+    "invalidCredentials": "Email hoặc mật khẩu không đúng.",
+    "failed": "Đã có lỗi xảy ra. Hãy thử lại.",
+    "noAccount": "Chưa có tài khoản?",
+    "signUp": "Đăng ký"
   }
 }

@@ -6,7 +6,7 @@ const t = en.WorkspaceHome;
 
 test.describe('workspace home placeholder', () => {
   // The browser logs every 404 response; the not-found case expects exactly this one.
-  test.use({allowedConsoleErrors: [/404.*\/api\/workspaces\/nope\)$/]});
+  test.use({allowedConsoleError: /404.*\/api\/workspaces\/nope\)$/});
 
   test('shows the workspace and its sample project', async ({page}) => {
     const responsePromise = page.waitForResponse((res) => res.url().endsWith('/api/workspaces/acme'));
