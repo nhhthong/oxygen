@@ -48,6 +48,14 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 | R11.1 | Phase 1 UI, Mock data: seeded set, in-memory MSW state | ✅ |
 | R11.2 | Phase 1 order, 10 steps, one verifiable commit each | ✅ |
 
+## Epics
+- public-and-auth: R0.1–R0.6, R4.1, R5.1–R5.3, R11.2. Cutting.
+- app-shell-home: R3.1–R3.3, R6.1, R6.2. Not cut.
+- work-tracking: R1.1–R1.4, R8.1, R8.2, R9.1–R9.7, R11.1. Not cut.
+- insights: R7.1–R7.3. Not cut.
+- settings: R10.1, R10.2. Not cut.
+- backend: R0.7–R0.10, R2.1, R2.2. Not cut; after phase 1.
+
 ## Decisions
 - D-1: Settings phase 1 includes profile and members as UI only (routes vs Phase 1 UI list differed).
 
