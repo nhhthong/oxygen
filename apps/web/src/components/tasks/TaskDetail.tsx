@@ -25,7 +25,7 @@ import {useMembers} from '@/api/members';
 import {useWorkspaceHome} from '@/api/workspaces';
 
 /** Astryx `work-item-detail`: description, attachments, comments and activity, with properties beside them. */
-export function TaskDetail({ws, taskKey}: {ws: string; taskKey: string}) {
+export function TaskDetail({ws, taskKey, variant = 'page'}: {ws: string; taskKey: string; variant?: 'page' | 'drawer'}) {
   const t = useTranslations('TaskDetail');
   const detail = useTask(ws, taskKey);
   const members = useMembers(ws);
@@ -59,41 +59,62 @@ export function TaskDetail({ws, taskKey}: {ws: string; taskKey: string}) {
     );
   }
   const nameOf = (id: string | null) => members.data.members.find((m) => m.id === id)?.name;
+  const header = (
+    <VStack gap={1}>
+      <Text type="supporting" color="secondary">
+        {detail.data.task.key}
+      </Text>
+      <Heading level={1}>{detail.data.task.title}</Heading>
+    </VStack>
+  );
+  const properties = (
+    <Properties detail={detail.data} nameOf={nameOf} project={home.data.projects.find((p) => p.id === detail.data.task.projectId)} />
+  );
+  const sections = (
+    <>
+      <Section title={t('description')}>
+        {detail.data.task.description ? (
+          <Markdown>{detail.data.task.description}</Markdown>
+        ) : (
+          <Text type="body" color="secondary">
+            {t('noDescription')}
+          </Text>
+        )}
+      </Section>
+      <Divider />
+      <Attachments />
+      <Divider />
+      <Activity detail={detail.data} nameOf={nameOf} />
+    </>
+  );
+
+  // The drawer is narrow: one column, properties right under the title.
+  if (variant === 'drawer') {
+    return (
+      <VStack gap={6} padding={6}>
+        {header}
+        {properties}
+        <Divider />
+        {sections}
+      </VStack>
+    );
+  }
   return (
     <Layout
       height="fill"
       header={
         <LayoutHeader padding={6} hasDivider>
-          <VStack gap={1}>
-            <Text type="supporting" color="secondary">
-              {detail.data.task.key}
-            </Text>
-            <Heading level={1}>{detail.data.task.title}</Heading>
-          </VStack>
+          {header}
         </LayoutHeader>
       }
       content={
         <LayoutContent padding={6}>
-          <VStack gap={6}>
-            <Section title={t('description')}>
-              {detail.data.task.description ? (
-                <Markdown>{detail.data.task.description}</Markdown>
-              ) : (
-                <Text type="body" color="secondary">
-                  {t('noDescription')}
-                </Text>
-              )}
-            </Section>
-            <Divider />
-            <Attachments />
-            <Divider />
-            <Activity detail={detail.data} nameOf={nameOf} />
-          </VStack>
+          <VStack gap={6}>{sections}</VStack>
         </LayoutContent>
       }
       end={
         <LayoutPanel width={320} padding={6} role="complementary" hasDivider>
-          <Properties detail={detail.data} nameOf={nameOf} project={home.data.projects.find((p) => p.id === detail.data.task.projectId)} />
+          {properties}
         </LayoutPanel>
       }
     />

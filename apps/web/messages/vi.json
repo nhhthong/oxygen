@@ -284,6 +284,7 @@
       "created": "Ngày tạo",
       "updated": "Cập nhật"
     },
-    "none": "—"
+    "none": "—",
+    "drawerLabel": "Công việc {key}"
   }
 }

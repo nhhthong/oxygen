@@ -28,15 +28,6 @@ test.describe('task detail page', () => {
     await expect(main.getByText('spec.txt')).toBeVisible();
   });
 
-  test('a task title in the list links to its page', async ({page}) => {
-    await page.goto('/acme/tasks');
-    const link = page.getByRole('main').getByRole('link').first();
-    const title = await link.textContent();
-    await link.click();
-    await expect(page).toHaveURL(/\/acme\/tasks\/[A-Z]+-\d+$/);
-    await expect(page.getByRole('main').getByRole('heading', {level: 1, name: title!})).toBeVisible();
-  });
-
   test.describe('unknown key', () => {
     // The browser logs the 404 response.
     test.use({allowedConsoleError: /404.*\/api\/workspaces\/acme\/tasks\/OXY-9999\)$/});
@@ -44,5 +35,41 @@ test.describe('task detail page', () => {
       await page.goto('/acme/tasks/OXY-9999');
       await expect(page.getByRole('main').getByRole('heading', {name: t.notFoundTitle})).toBeVisible();
     });
+  });
+});
+
+test.describe('task drawer', () => {
+  test.beforeEach(({page}) => signIn(page));
+
+  test('a task opened from the list shows in a drawer with its own URL', async ({page}) => {
+    await page.goto('/acme/tasks');
+    const main = page.getByRole('main');
+    const link = main.getByRole('link').first();
+    const title = (await link.textContent())!;
+    await link.click();
+    await expect(page).toHaveURL(/\/acme\/tasks\/[A-Z]+-\d+$/);
+    const drawer = page.getByRole('dialog');
+    await expect(drawer.getByRole('heading', {level: 1, name: title})).toBeVisible();
+    // The list stays underneath.
+    await expect(main.getByRole('heading', {name: en.Tasks.title})).toBeAttached();
+
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(page).toHaveURL('/acme/tasks');
+
+    // Reloading the drawer's URL gives the full page.
+    await link.click();
+    await expect(drawer).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('heading', {level: 1, name: title})).toBeVisible();
+  });
+
+  test('navigating elsewhere closes the drawer', async ({page}) => {
+    await page.goto('/acme/tasks');
+    await page.getByRole('main').getByRole('link').first().click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.goto('/acme/projects');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });
