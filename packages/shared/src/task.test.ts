@@ -52,6 +52,11 @@ describe('TaskListQuery', () => {
     expect(TaskListQuery.parse(Object.fromEntries(params))).toEqual({assignee: 'me', status: 'open', sort: 'due', limit: 5});
   });
 
+  it('takes a project key', () => {
+    expect(TaskListQuery.parse({project: 'OXY'})).toEqual({project: 'OXY'});
+    expect(TaskListQuery.safeParse({project: 'oxy'}).success).toBe(false);
+  });
+
   it('rejects a limit out of range', () => {
     expect(TaskListQuery.safeParse({limit: '0'}).success).toBe(false);
     expect(TaskListQuery.safeParse({limit: '501'}).success).toBe(false);

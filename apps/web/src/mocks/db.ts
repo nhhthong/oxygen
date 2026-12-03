@@ -1,11 +1,11 @@
-import {Project, type ChatMessage, type Conversation, type Session, type WorkspaceRole} from '@oxygen-pm/shared';
+import {Project, type TaskStatus, type ChatMessage, type Conversation, type Session, type WorkspaceRole} from '@oxygen-pm/shared';
 import {buildSeed} from './seed';
 
 /** In-memory mock data. Lives as long as the page: a full reload resets it. */
 export type MockUser = {id: string; name: string; email: string; password: string};
 export type MockMembership = {userId: string; workspaceId: string; role: WorkspaceRole};
 /** Members live in the project-member table, not on the row. */
-export type MockProject = Omit<Project, 'memberIds'> & {workspaceId: string};
+export type MockProject = Omit<Project, 'memberIds'> & {workspaceId: string; statuses: TaskStatus[]};
 export type MockProjectMember = {projectId: string; userId: string};
 export type MockConversation = Conversation & {workspaceId: string; userId: string};
 

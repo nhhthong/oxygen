@@ -286,5 +286,17 @@
     },
     "none": "—",
     "drawerLabel": "Task {key}"
+  },
+  "Project": {
+    "loading": "Loading project",
+    "loadFailed": "Could not load this project.",
+    "notFoundTitle": "Project not found",
+    "notFoundBody": "There is no project {key} in this workspace.",
+    "backToProjects": "Back to projects",
+    "views": {
+      "label": "Project views",
+      "list": "List",
+      "board": "Board"
+    }
   }
 }

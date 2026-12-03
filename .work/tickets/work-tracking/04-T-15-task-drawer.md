@@ -4,7 +4,7 @@
 **Parent:** work-tracking
 **Requirements:** R9.7
 **Blocked by:** T-14
-**Status:** in-review
+**Status:** done
 **Tracker:** #34
 **New infrastructure:** none
 **Files:** apps/web/src/app/[ws]/layout.tsx, apps/web/src/app/[ws]/@drawer/default.tsx, apps/web/src/app/[ws]/@drawer/(.)tasks/[key]/page.tsx, apps/web/src/app/[ws]/@drawer/[...rest]/page.tsx, apps/web/src/components/tasks/TaskDetail.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/src/components/tasks/TaskDrawer.tsx, apps/web/e2e/task-detail.spec.ts

@@ -12,10 +12,11 @@ export const taskHandlers = [
     if (!workspace) return error('workspace_not_found', 404);
     const query = TaskListQuery.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!query.success) return error('invalid_request', 400);
-    const {assignee, status, sort, limit} = query.data;
+    const {assignee, project, status, sort, limit} = query.data;
 
     const projectIds = new Set(db.projects.filter((p) => p.workspaceId === workspace.id).map((p) => p.id));
     let tasks = db.tasks.filter((t) => projectIds.has(t.projectId));
+    if (project) tasks = tasks.filter((t) => t.key.startsWith(`${project}-`));
     if (assignee) tasks = tasks.filter((t) => t.assigneeId === (assignee === 'me' ? userId : assignee));
     if (status === 'open') tasks = tasks.filter((t) => isOpenStatus(t.status));
     // Nearest due first; tasks without a due date go last.
