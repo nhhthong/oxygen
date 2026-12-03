@@ -1,9 +1,11 @@
 'use client';
 
 import {use} from 'react';
+import {useRouter, useSearchParams} from 'next/navigation';
 import {useTranslations} from 'next-intl';
 import {QuestionMarkCircleIcon} from '@heroicons/react/24/outline';
-import {Layout, LayoutContent, LayoutHeader} from '@astryxdesign/core/Layout';
+import {Layout, LayoutContent, LayoutHeader, VStack} from '@astryxdesign/core/Layout';
+import {Tab, TabList} from '@astryxdesign/core/TabList';
 import {Text} from '@astryxdesign/core/Text';
 import {Center} from '@astryxdesign/core/Center';
 import {Spinner} from '@astryxdesign/core/Spinner';
@@ -16,14 +18,17 @@ import {useTasks} from '@/api/tasks';
 import {useMembers} from '@/api/members';
 import {ProjectHeader} from '@/components/projects/ProjectHeader';
 import {TasksTable} from '@/components/tasks/TasksTable';
+import {KanbanBoard} from '@/components/projects/KanbanBoard';
 
-/** A project and its tasks as a list. */
+/** A project and its tasks as a list, or as a board with `?view=board`. */
 export default function ProjectPage({params}: {params: Promise<{ws: string; key: string}>}) {
   const {ws, key} = use(params);
   const t = useTranslations('Project');
   const project = useProject(ws, key);
   const tasks = useTasks(ws, {project: key});
   const members = useMembers(ws);
+  const router = useRouter();
+  const view = useSearchParams().get('view') === 'board' ? 'board' : 'list';
 
   if (project.error instanceof ApiError && project.error.status === 404) {
     return (
@@ -57,12 +62,26 @@ export default function ProjectPage({params}: {params: Promise<{ws: string; key:
       height="fill"
       header={
         <LayoutHeader hasDivider padding={4}>
-          <ProjectHeader project={project.data.project} />
+          <VStack gap={3}>
+            <ProjectHeader project={project.data.project} />
+            <TabList
+              value={view}
+              onChange={(next) => router.replace(next === 'board' ? `/${ws}/projects/${key}?view=board` : `/${ws}/projects/${key}`)}
+              role="tablist"
+              aria-label={t('views.label')}>
+              <Tab value="list" label={t('views.list')} />
+              <Tab value="board" label={t('views.board')} />
+            </TabList>
+          </VStack>
         </LayoutHeader>
       }
       content={
         <LayoutContent padding={0}>
-          <TasksTable ws={ws} tasks={tasks.data.tasks} members={members.data.members} />
+          {view === 'board' ? (
+            <KanbanBoard ws={ws} tasks={tasks.data.tasks} statuses={project.data.statuses} />
+          ) : (
+            <TasksTable ws={ws} tasks={tasks.data.tasks} members={members.data.members} />
+          )}
         </LayoutContent>
       }
     />

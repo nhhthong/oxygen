@@ -4,7 +4,7 @@
 **Parent:** work-tracking
 **Requirements:** R9.1, R1.4
 **Blocked by:** T-13, T-15
-**Status:** in-review
+**Status:** done
 **Tracker:** #35
 **New infrastructure:** none
 **Files:** packages/shared/src/task.ts, packages/shared/src/task.test.ts, apps/web/src/mocks/db.ts, apps/web/src/mocks/seed.ts, apps/web/src/mocks/handlers/workspaces.ts, apps/web/src/mocks/handlers/tasks.ts, apps/web/src/mocks/handlers/projects.ts, apps/web/src/api/projects.ts, apps/web/src/app/[ws]/projects/[key]/page.tsx, apps/web/src/components/projects/ProjectHeader.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/project.spec.ts
