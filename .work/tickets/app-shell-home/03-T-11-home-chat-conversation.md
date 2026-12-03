@@ -4,7 +4,7 @@
 **Parent:** app-shell-home
 **Requirements:** R6.2
 **Blocked by:** T-10
-**Status:** in-review
+**Status:** done
 **Tracker:** #24
 **New infrastructure:** none
 **Files:** packages/shared/src/chat.ts, packages/shared/src/chat.test.ts, packages/shared/src/index.ts, apps/web/src/mocks/db.ts, apps/web/src/mocks/handlers/chat.ts, apps/web/src/mocks/handlers/index.ts, apps/web/src/mocks/assistant.ts, apps/web/src/mocks/assistant.test.ts, apps/web/src/api/chat.ts, apps/web/src/app/[ws]/home/page.tsx, apps/web/src/components/home/ChatView.tsx, apps/web/src/components/home/ConversationList.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/chat.spec.ts
