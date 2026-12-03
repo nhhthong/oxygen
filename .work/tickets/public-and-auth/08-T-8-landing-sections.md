@@ -4,7 +4,7 @@
 **Parent:** public-and-auth
 **Requirements:** R4.1, R0.2
 **Blocked by:** T-1
-**Status:** in-review
+**Status:** done
 **Tracker:** #11
 **New infrastructure:** none
 **Files:** apps/web/src/app/page.tsx, apps/web/src/components/landing/Features.tsx, apps/web/src/components/landing/SelfHost.tsx, apps/web/src/components/landing/Footer.tsx, apps/web/src/components/LocaleSwitcher.tsx, apps/web/src/i18n/set-locale.ts, apps/web/public/landing/screenshot.svg, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/landing.spec.ts
