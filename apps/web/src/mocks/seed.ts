@@ -1,6 +1,6 @@
 import {faker} from '@faker-js/faker/locale/en';
 import {DEFAULT_TASK_STATUSES, type Task, type TaskActivity, type TaskComment, type TaskPriority, type Workspace} from '@oxygen-pm/shared';
-import type {MockMembership, MockProject, MockUser} from './db';
+import type {MockMembership, MockProject, MockProjectMember, MockUser} from './db';
 
 const SEED = 20261203;
 const DAY = 86_400_000;
@@ -13,6 +13,7 @@ export type Seed = {
   workspaces: Workspace[];
   memberships: MockMembership[];
   projects: MockProject[];
+  projectMembers: MockProjectMember[];
   tasks: Task[];
   comments: TaskComment[];
   activity: TaskActivity[];
@@ -49,12 +50,16 @@ export function buildSeed(today: Date): Seed {
     workspaceId: 'w_acme',
     role: i === 0 ? 'owner' : i === 1 ? 'admin' : 'member',
   }));
-  const projects: MockProject[] = [
-    {id: 'p_oxy', key: 'OXY', name: 'Oxygen Web'},
-    {id: 'p_mob', key: 'MOB', name: 'Mobile App'},
-    {id: 'p_api', key: 'API', name: 'Public API'},
-    {id: 'p_gs', key: 'GS', name: 'Getting started'},
-  ].map((p) => ({...p, workspaceId: 'w_acme', status: 'active'}));
+  // Fixed so every status shows up; lead, members, description and dates are drawn after the tasks,
+  // which keeps the task sequence independent of them.
+  const projects: MockProject[] = (
+    [
+      {id: 'p_oxy', key: 'OXY', name: 'Oxygen Web', status: 'active', color: 'blue'},
+      {id: 'p_mob', key: 'MOB', name: 'Mobile App', status: 'active', color: 'purple'},
+      {id: 'p_api', key: 'API', name: 'Public API', status: 'paused', color: 'orange'},
+      {id: 'p_gs', key: 'GS', name: 'Getting started', status: 'completed', color: 'green'},
+    ] as const
+  ).map((p) => ({...p, workspaceId: 'w_acme', description: '', leadId: null, startDate: null, endDate: null}));
 
   const tasks: Task[] = [];
   const comments: TaskComment[] = [];
@@ -92,5 +97,14 @@ export function buildSeed(today: Date): Seed {
       activity.push({id: `a_${id}_${c}`, taskId: id, actorId: author.id, type: 'commented', viaAgent, createdAt});
     }
   }
-  return {users, workspaces, memberships, projects, tasks, comments, activity};
+  const projectMembers: MockProjectMember[] = [];
+  for (const project of projects) {
+    const members = faker.helpers.arrayElements(users, {min: 3, max: 6});
+    for (const member of members) projectMembers.push({projectId: project.id, userId: member.id});
+    project.leadId = members[0]!.id;
+    project.description = faker.lorem.sentence();
+    project.startDate = dateOnly(now - faker.number.int({min: 30, max: 120}) * DAY);
+    project.endDate = dateOnly(now + faker.number.int({min: 14, max: 120}) * DAY);
+  }
+  return {users, workspaces, memberships, projects, projectMembers, tasks, comments, activity};
 }

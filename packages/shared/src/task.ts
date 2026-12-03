@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {ProjectKey} from './project';
+import {DateOnly, ProjectKey} from './project';
 
 /** Where a status sits in the flow; "open" means not done and not canceled. */
 export const TaskStatusCategory = z.enum(['backlog', 'unstarted', 'started', 'done', 'canceled']);
@@ -32,9 +32,6 @@ export const TaskKey = z.string().refine((key) => {
   const match = /^(.+)-([1-9]\d*)$/.exec(key);
   return match !== null && ProjectKey.safeParse(match[1]).success;
 });
-
-/** Calendar date, `YYYY-MM-DD`. */
-export const DateOnly = z.iso.date();
 
 export const Task = z.object({
   id: z.string(),

@@ -199,5 +199,28 @@
     "sendFailed": "Your message was not sent. Try again.",
     "loading": "Loading conversation",
     "conversationLabel": "Conversation"
+  },
+  "Projects": {
+    "title": "Projects",
+    "count": "{count, plural, one {# project} other {# projects}}",
+    "loading": "Loading projects",
+    "loadFailed": "Could not load projects.",
+    "columns": {
+      "name": "Name",
+      "lead": "Lead",
+      "progress": "Progress",
+      "openTasks": "Open tasks",
+      "status": "Status",
+      "endDate": "End date"
+    },
+    "status": {
+      "active": "Active",
+      "paused": "Paused",
+      "completed": "Completed",
+      "archived": "Archived"
+    },
+    "noLead": "No lead",
+    "noDate": "—",
+    "progressLabel": "{name} progress"
   }
 }
