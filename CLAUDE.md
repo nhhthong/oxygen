@@ -110,3 +110,17 @@ Rules:
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and open questions settled by evidence before implementation rather than by guesses after mistakes.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `nhhthong/playbook-chapter-1`. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Workflow
+
+Mode `empowerment`, delivery by PR into `main`, notes in `.work/notes.md`. See `docs/agents/workflow.md`.
