@@ -1,10 +1,21 @@
-import {CreateWorkspaceRequest, Project, type ApiErrorBody, type Workspace, type WorkspaceHome} from '@oxygen-pm/shared';
+import {CreateWorkspaceRequest, InviteMembersRequest, Project, type InviteMembersResponse, type ApiErrorBody, type Workspace, type WorkspaceHome} from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
 import {db} from '../db';
 
 const error = (code: string, status: number) => HttpResponse.json({code} satisfies ApiErrorBody, {status});
 
 export const workspaceHandlers = [
+  http.post('*/api/workspaces/:slug/invites', async ({params, request}) => {
+    const userId = db.sessionUserId;
+    if (!userId) return error('unauthenticated', 401);
+    const workspace = db.workspaces.find((w) => w.slug === params.slug);
+    if (!workspace) return error('workspace_not_found', 404);
+    const parsed = InviteMembersRequest.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return error('invalid_request', 400);
+    // Accepted and stored; nothing is delivered in phase 1.
+    for (const email of parsed.data.emails) db.invites.push({workspaceId: workspace.id, email: email.toLowerCase()});
+    return HttpResponse.json({invited: parsed.data.emails.length} satisfies InviteMembersResponse, {status: 201});
+  }),
   http.post('*/api/workspaces', async ({request}) => {
     const userId = db.sessionUserId;
     if (!userId) return error('unauthenticated', 401);

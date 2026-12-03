@@ -16,6 +16,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Icon} from '@astryxdesign/core/Icon';
 import {useSession} from '@/api/auth';
 import {Brand} from '@/components/Brand';
+import {InviteStep} from './InviteStep';
 import {WorkspaceStep} from './WorkspaceStep';
 
 // Two-step layout after the Astryx `form-wizard` template.
@@ -69,7 +70,7 @@ export default function OnboardingPage() {
                     {t('inviteSubtitle')}
                   </Text>
                 </VStack>
-                <Button label={t('skip')} variant="secondary" size="lg" onClick={goHome} />
+                <InviteStep workspace={workspace} onDone={goHome} />
               </VStack>
             ) : (
               <VStack gap={4} hAlign="stretch">

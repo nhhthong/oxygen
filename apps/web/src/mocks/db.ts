@@ -13,6 +13,7 @@ export const db = {
     {id: 'p_getting_started', workspaceId: 'w_acme', key: 'GS', name: 'Getting started', status: 'active'},
   ] as MockProject[],
   passwordResets: [] as string[],
+  invites: [] as {workspaceId: string; email: string}[],
   /** The signed-in user, set by login and signup. */
   sessionUserId: null as string | null,
 };

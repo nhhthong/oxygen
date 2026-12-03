@@ -4,7 +4,7 @@
 **Parent:** public-and-auth
 **Requirements:** R5.3
 **Blocked by:** T-5
-**Status:** in-review
+**Status:** done
 **Tracker:** #9
 **New infrastructure:** none
 **Files:** packages/shared/src/workspace.ts, packages/shared/src/workspace.test.ts, apps/web/src/mocks/handlers/workspaces.ts, apps/web/src/app/onboarding/page.tsx, apps/web/src/app/onboarding/WorkspaceStep.tsx, apps/web/src/api/workspaces.ts, apps/web/src/api/auth.ts, apps/web/src/mocks/handlers/auth.ts, apps/web/e2e/helpers.ts, apps/web/e2e/signup.spec.ts, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/onboarding.spec.ts, apps/web/e2e/smoke.spec.ts
