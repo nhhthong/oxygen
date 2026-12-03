@@ -1,79 +1,49 @@
 'use client';
 
-import {use, type CSSProperties} from 'react';
+import {use, useState, type CSSProperties} from 'react';
 import {useTranslations} from 'next-intl';
-import {FolderIcon, QuestionMarkCircleIcon} from '@heroicons/react/24/outline';
-import {VStack, HStack} from '@astryxdesign/core/Layout';
+import {QuestionMarkCircleIcon} from '@heroicons/react/24/outline';
+import {VStack} from '@astryxdesign/core/Layout';
 import {Center} from '@astryxdesign/core/Center';
-import {Heading, Text} from '@astryxdesign/core/Text';
-import {Card} from '@astryxdesign/core/Card';
 import {Icon} from '@astryxdesign/core/Icon';
-import {Spinner} from '@astryxdesign/core/Spinner';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Button} from '@astryxdesign/core/Button';
 import {ApiError} from '@/api/client';
+import {useSession} from '@/api/auth';
 import {useWorkspaceHome} from '@/api/workspaces';
+import {ChatLanding} from '@/components/home/ChatLanding';
+import {MyTasks} from '@/components/home/MyTasks';
 
-const pageStyle: CSSProperties = {minHeight: '100%'};
-const contentStyle: CSSProperties = {width: '100%', maxWidth: 720};
+const contentStyle: CSSProperties = {width: '100%', maxWidth: 720, marginInline: 'auto'};
 
-/** Arrival point after login and onboarding. The AI chat Home replaces it in the app-shell-home epic. */
+/** AI chat Home before the first message: prompt box, suggested prompts and my nearest-due tasks. */
 export default function WorkspaceHomePage({params}: {params: Promise<{ws: string}>}) {
   const {ws} = use(params);
   const t = useTranslations('WorkspaceHome');
+  const session = useSession();
   const home = useWorkspaceHome(ws);
+  const [draft, setDraft] = useState('');
 
-  if (home.isPending) {
+  if (home.error instanceof ApiError && home.error.status === 404) {
     return (
-      <Center axis="both" style={pageStyle}>
-        <Spinner size="lg" aria-label={t('loading')} />
-      </Center>
-    );
-  }
-
-  if (home.isError) {
-    const notFound = home.error instanceof ApiError && home.error.status === 404;
-    return (
-      <Center axis="both" padding={6} style={pageStyle}>
+      <Center axis="both" padding={6} style={{minHeight: '100%'}}>
         <EmptyState
           headingLevel={1}
           icon={<Icon icon={QuestionMarkCircleIcon} size="lg" />}
-          title={notFound ? t('notFoundTitle') : t('errorTitle')}
-          description={notFound ? t('notFoundBody', {slug: ws}) : undefined}
+          title={t('notFoundTitle')}
+          description={t('notFoundBody', {slug: ws})}
           actions={<Button label={t('backHome')} variant="secondary" href="/" />}
         />
       </Center>
     );
   }
 
-  const {workspace, projects} = home.data;
+  const firstName = session.data?.user.name.split(' ')[0] ?? '';
   return (
-    <Center axis="both" padding={6} style={pageStyle}>
-      <VStack gap={6} style={contentStyle}>
-        <VStack gap={1}>
-          <Heading level={1}>{workspace.name}</Heading>
-          <Text type="body" color="secondary">
-            {t('projects', {count: projects.length})}
-          </Text>
-        </VStack>
-        <VStack gap={3}>
-          {projects.map((project) => (
-            <Card key={project.id} padding={4}>
-              <HStack gap={3} vAlign="center">
-                <Icon icon={FolderIcon} size="md" />
-                <VStack gap={0}>
-                  <Text type="body" weight="bold">
-                    {project.name}
-                  </Text>
-                  <Text type="supporting" color="secondary">
-                    {project.key}
-                  </Text>
-                </VStack>
-              </HStack>
-            </Card>
-          ))}
-        </VStack>
-      </VStack>
-    </Center>
+    <VStack gap={10} padding={6} style={contentStyle}>
+      {/* Sending lands with the conversation view (T-11). */}
+      <ChatLanding firstName={firstName} value={draft} onChange={setDraft} onSubmit={() => {}} />
+      <MyTasks ws={ws} />
+    </VStack>
   );
 }
