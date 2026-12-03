@@ -17,7 +17,8 @@ test.describe('tasks', () => {
     expect(tasks).toHaveLength(120);
 
     const main = page.getByRole('main');
-    await expect(main.getByRole('columnheader')).toHaveText(Object.values(t.columns).map((h) => new RegExp(h)));
+    // The first header is the select-all checkbox.
+    await expect(main.getByRole('columnheader').filter({hasNot: page.getByRole('checkbox')})).toHaveText(Object.values(t.columns).map((h) => new RegExp(h)));
     await expect(main.getByText('120 tasks')).toBeVisible();
     const first = main.getByRole('row').filter({hasText: tasks.find((task) => task.key === 'API-1')!.title});
     await expect(first.getByRole('cell').last()).toHaveText('Public API');
@@ -82,7 +83,7 @@ test.describe('tasks', () => {
     await page.goto('/acme/tasks');
     const earliest = tasks.reduce((min, task) => (task.dueDate && task.dueDate < min ? task.dueDate : min), '9999');
     const soonest = new RegExp(`^(${tasks.filter((task) => task.dueDate === earliest).map((task) => task.key).join('|')})$`);
-    const firstKey = main.getByRole('row').filter({has: page.getByRole('cell')}).first().getByRole('cell').first();
+    const firstKey = main.getByRole('row').filter({has: page.getByRole('cell')}).first().getByRole('cell').nth(1);
     await main.getByRole('columnheader', {name: t.columns.dueDate}).click();
     await expect(page).toHaveURL('/acme/tasks?sort=dueDate');
     await expect(firstKey).toHaveText(soonest);
@@ -90,5 +91,24 @@ test.describe('tasks', () => {
     await expect(page).toHaveURL('/acme/tasks?sort=-dueDate');
     await page.reload();
     await expect(firstKey).not.toHaveText(soonest);
+  });
+
+  test('bulk assigns the selected rows until reload', async ({page}) => {
+    const response = tasksResponse(page);
+    await page.goto('/acme/tasks');
+    const {tasks} = TaskList.parse(await (await response).json());
+    const picked = tasks.filter((task) => task.assigneeId !== 'u_ada').slice(0, 3);
+    const main = page.getByRole('main');
+    const row = (key: string) => main.getByRole('row').filter({has: page.getByRole('cell', {name: key, exact: true})});
+
+    for (const task of picked) await main.getByRole('checkbox', {name: `Select ${task.key}`, exact: true}).check();
+    await expect(main.getByText('3 selected')).toBeVisible();
+    await page.getByRole('combobox', {name: t.bulk.setAssignee}).click();
+    await page.getByRole('option', {name: 'Ada Lovelace'}).click();
+    for (const task of picked) await expect(row(task.key)).toContainText('Ada Lovelace');
+    await expect(main.getByText('3 selected')).toHaveCount(0);
+
+    await page.reload();
+    for (const task of picked) await expect(row(task.key)).not.toContainText('Ada Lovelace');
   });
 });

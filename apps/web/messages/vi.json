@@ -270,6 +270,14 @@
       "status": "Trạng thái",
       "assignee": "Người phụ trách",
       "priority": "Độ ưu tiên"
+    },
+    "bulk": {
+      "label": "Thao tác hàng loạt",
+      "selected": "Đã chọn {count}",
+      "clear": "Bỏ chọn",
+      "setStatus": "Đặt trạng thái",
+      "setAssignee": "Giao cho",
+      "failed": "Không cập nhật được công việc."
     }
   },
   "TaskDetail": {

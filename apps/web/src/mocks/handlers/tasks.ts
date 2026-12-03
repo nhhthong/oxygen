@@ -1,10 +1,69 @@
-import {TaskListQuery, isOpenStatus, type ApiErrorBody, type TaskDetail, type TaskList} from '@oxygen-pm/shared';
+import {
+  BulkUpdateTasksRequest,
+  TaskListQuery,
+  isOpenStatus,
+  type ApiErrorBody,
+  type Task,
+  type TaskDetail,
+  type TaskList,
+} from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
 import {db} from '../db';
 
 const error = (code: string, status: number) => HttpResponse.json({code} satisfies ApiErrorBody, {status});
 
+let nextActivity = 1;
+
+/**
+ * Applies a bulk change in the mock db: all or nothing. A task whose value already matches is left alone and logs nothing.
+ * Returns the updated tasks, or the error the endpoint answers.
+ */
+export function bulkUpdate(
+  workspaceId: string,
+  {taskIds, statusId, assigneeId}: BulkUpdateTasksRequest,
+  actorId: string,
+  now: Date,
+): {tasks: Task[]} | {code: string; status: number} {
+  const projects = db.projects.filter((p) => p.workspaceId === workspaceId);
+  const tasks = taskIds.map((id) => db.tasks.find((t) => t.id === id && projects.some((p) => p.id === t.projectId)));
+  if (tasks.some((t) => !t)) return {code: 'task_not_found', status: 404};
+  const statusOf = (task: Task) => projects.find((p) => p.id === task.projectId)!.statuses.find((s) => s.id === statusId);
+  if (statusId !== undefined && (tasks as Task[]).some((t) => !statusOf(t))) return {code: 'invalid_status', status: 400};
+  if (assigneeId && !db.memberships.some((m) => m.workspaceId === workspaceId && m.userId === assigneeId)) {
+    return {code: 'invalid_assignee', status: 400};
+  }
+
+  const at = now.toISOString();
+  const log = (task: Task, type: 'status_changed' | 'assigned') =>
+    db.activity.push({id: `a_bulk_${nextActivity++}`, taskId: task.id, actorId, type, viaAgent: false, createdAt: at});
+  for (const task of tasks as Task[]) {
+    const status = statusOf(task);
+    if (status && status.id !== task.status.id) {
+      task.status = status;
+      task.updatedAt = at;
+      log(task, 'status_changed');
+    }
+    if (assigneeId !== undefined && assigneeId !== task.assigneeId) {
+      task.assigneeId = assigneeId;
+      task.updatedAt = at;
+      log(task, 'assigned');
+    }
+  }
+  return {tasks: tasks as Task[]};
+}
+
 export const taskHandlers = [
+  http.patch('*/api/workspaces/:slug/tasks', async ({params, request}) => {
+    const userId = db.sessionUserId;
+    if (!userId) return error('unauthenticated', 401);
+    const workspace = db.workspaces.find((w) => w.slug === params.slug);
+    if (!workspace) return error('workspace_not_found', 404);
+    const body = BulkUpdateTasksRequest.safeParse(await request.json().catch(() => null));
+    if (!body.success) return error('invalid_request', 400);
+    const result = bulkUpdate(workspace.id, body.data, userId, new Date());
+    if ('code' in result) return error(result.code, result.status);
+    return HttpResponse.json(result satisfies TaskList);
+  }),
   http.get('*/api/workspaces/:slug/tasks', ({params, request}) => {
     const userId = db.sessionUserId;
     if (!userId) return error('unauthenticated', 401);

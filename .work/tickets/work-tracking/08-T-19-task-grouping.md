@@ -4,7 +4,7 @@
 **Parent:** work-tracking
 **Requirements:** R9.2
 **Blocked by:** T-18
-**Status:** in-review
+**Status:** done
 **Tracker:** #38
 **New infrastructure:** none
 **Files:** apps/web/src/app/[ws]/tasks/page.tsx, apps/web/src/components/tasks/groupTasks.ts, apps/web/src/components/tasks/groupTasks.test.ts, apps/web/src/components/tasks/TasksTable.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/tasks.spec.ts

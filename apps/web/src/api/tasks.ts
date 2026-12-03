@@ -1,5 +1,5 @@
-import {TaskDetail, TaskList, type TaskListQuery} from '@oxygen-pm/shared';
-import {useQuery} from '@tanstack/react-query';
+import {TaskDetail, TaskList, type BulkUpdateTasksRequest, type TaskListQuery} from '@oxygen-pm/shared';
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {apiRequest} from './client';
 
 export function listTasks(slug: string, query: TaskListQuery) {
@@ -15,5 +15,15 @@ export function useTask(slug: string, key: string) {
   return useQuery({
     queryKey: ['workspaces', slug, 'tasks', 'detail', key],
     queryFn: () => apiRequest(`/workspaces/${encodeURIComponent(slug)}/tasks/${encodeURIComponent(key)}`, {response: TaskDetail}),
+  });
+}
+
+/** Sets the status or assignee of several tasks, then refetches every task query of the workspace. */
+export function useBulkUpdateTasks(slug: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: BulkUpdateTasksRequest) =>
+      apiRequest(`/workspaces/${encodeURIComponent(slug)}/tasks`, {method: 'PATCH', body: request, response: TaskList}),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug, 'tasks']}),
   });
 }
