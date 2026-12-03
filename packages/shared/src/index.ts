@@ -2,3 +2,4 @@ export * from './auth';
 export * from './errors';
 export * from './project';
 export * from './workspace';
+export * from './session';

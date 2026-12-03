@@ -1,4 +1,4 @@
-import type {Project, Workspace, WorkspaceRole} from '@oxygen-pm/shared';
+import type {Project, Session, Workspace, WorkspaceRole} from '@oxygen-pm/shared';
 
 /** In-memory mock data. Lives as long as the page: a full reload resets it. */
 export type MockUser = {id: string; name: string; email: string; password: string};
@@ -13,4 +13,18 @@ export const db = {
     {id: 'p_getting_started', workspaceId: 'w_acme', key: 'GS', name: 'Getting started', status: 'active'},
   ] as MockProject[],
   passwordResets: [] as string[],
+  /** The signed-in user, set by login and signup. */
+  sessionUserId: null as string | null,
 };
+
+export function sessionFor(userId: string): Session {
+  const user = db.users.find((u) => u.id === userId);
+  if (!user) throw new Error(`mock user ${userId} missing`);
+  const workspaces = db.memberships
+    .filter((m) => m.userId === userId)
+    .flatMap((m) => {
+      const workspace = db.workspaces.find((w) => w.id === m.workspaceId);
+      return workspace ? [{slug: workspace.slug, name: workspace.name, role: m.role}] : [];
+    });
+  return {user: {id: user.id, name: user.name, email: user.email}, workspaces};
+}

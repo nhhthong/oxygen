@@ -12,3 +12,16 @@ export const ForgotPasswordResponse = z.object({
   accepted: z.literal(true),
 });
 export type ForgotPasswordResponse = z.infer<typeof ForgotPasswordResponse>;
+
+export const LoginRequest = z.object({
+  email: Email,
+  password: z.string().min(1),
+});
+export type LoginRequest = z.infer<typeof LoginRequest>;
+
+export const SessionUser = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: Email,
+});
+export type SessionUser = z.infer<typeof SessionUser>;

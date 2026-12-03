@@ -6,9 +6,6 @@ const t = en.ForgotPassword;
 const isResetRequest = (url: string) => url.endsWith('/api/auth/forgot-password');
 
 test.describe('forgot password', () => {
-  // `/login` arrives with T-4 (#7); until then Next's prefetch of the back link returns 404. Remove in T-4.
-  test.use({allowedConsoleErrors: [/404.*\/login\?_rsc=/]});
-
   test('rejects an invalid email without sending a request', async ({page}) => {
     const requests: string[] = [];
     page.on('request', (req) => {
