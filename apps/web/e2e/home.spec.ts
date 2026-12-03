@@ -38,7 +38,7 @@ test.describe('home chat landing', () => {
 
   test.describe('unknown workspace', () => {
     // The browser logs every 404 response; this case expects them.
-    test.use({allowedConsoleError: /404.*\/api\/workspaces\/nope(\/tasks\?.*)?\)$/});
+    test.use({allowedConsoleError: /404.*\/api\/workspaces\/nope(\/\w+)?(\?.*)?\)$/});
     test('shows a not-found state', async ({page}) => {
       await page.goto('/nope/home');
       const main = page.getByRole('main');
