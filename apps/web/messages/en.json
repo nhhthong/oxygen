@@ -8,7 +8,8 @@
       "title": "Open-source project management, built for humans and AI agents",
       "subtitle": "Plan projects, track tasks on a Kanban board, and let AI agents work alongside your team through MCP.",
       "github": "Star on GitHub",
-      "screenshotAlt": "Oxygen product screenshot"
+      "screenshotAlt": "Oxygen product screenshot",
+      "getStarted": "Get started"
     }
   },
   "ForgotPassword": {
@@ -95,6 +96,14 @@
     "skip": "Skip for now",
     "signInTitle": "Sign in to continue",
     "signInBody": "Log in or create an account to set up a workspace.",
-    "signIn": "Log in"
+    "signIn": "Log in",
+    "invitesLabel": "Email addresses",
+    "invitesHint": "Separate addresses with commas or new lines, up to {max} at a time.",
+    "invitesEmpty": "Enter at least one email address, or skip.",
+    "inviteInvalid": "“{email}” is not a valid email address.",
+    "invitesTooMany": "Invite up to {max} people at a time.",
+    "invitesDuplicate": "Each address can appear only once.",
+    "sendInvites": "Send invites",
+    "invitesSent": "{count, plural, one {# invitation sent} other {# invitations sent}}"
   }
 }

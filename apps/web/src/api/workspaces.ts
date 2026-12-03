@@ -1,4 +1,10 @@
-import {Workspace, WorkspaceHome, type CreateWorkspaceRequest} from '@oxygen-pm/shared';
+import {
+  InviteMembersResponse,
+  Workspace,
+  WorkspaceHome,
+  type CreateWorkspaceRequest,
+  type InviteMembersRequest,
+} from '@oxygen-pm/shared';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import {apiRequest} from './client';
 
@@ -16,4 +22,16 @@ export function createWorkspace(body: CreateWorkspaceRequest) {
 
 export function useCreateWorkspace() {
   return useMutation({mutationFn: createWorkspace});
+}
+
+export function inviteMembers(slug: string, body: InviteMembersRequest) {
+  return apiRequest(`/workspaces/${encodeURIComponent(slug)}/invites`, {
+    method: 'POST',
+    body,
+    response: InviteMembersResponse,
+  });
+}
+
+export function useInviteMembers(slug: string) {
+  return useMutation({mutationFn: (body: InviteMembersRequest) => inviteMembers(slug, body)});
 }

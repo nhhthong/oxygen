@@ -51,9 +51,10 @@ export default function LandingPage() {
                 </Text>
               </VStack>
               <HStack gap={3}>
+                <Button label={t('getStarted')} variant="primary" href="/signup" />
                 <Button
                   label={t('github')}
-                  variant="primary"
+                  variant="secondary"
                   href={GITHUB_URL}
                   endContent={
                     <Icon

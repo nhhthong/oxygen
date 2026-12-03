@@ -8,7 +8,8 @@
       "title": "Quản lý dự án mã nguồn mở, cho cả con người và AI agent",
       "subtitle": "Lập kế hoạch dự án, theo dõi task trên bảng Kanban, và để AI agent làm việc cùng đội của bạn qua MCP.",
       "github": "Gắn sao trên GitHub",
-      "screenshotAlt": "Ảnh chụp màn hình sản phẩm Oxygen"
+      "screenshotAlt": "Ảnh chụp màn hình sản phẩm Oxygen",
+      "getStarted": "Bắt đầu"
     }
   },
   "ForgotPassword": {
@@ -95,6 +96,14 @@
     "skip": "Bỏ qua",
     "signInTitle": "Đăng nhập để tiếp tục",
     "signInBody": "Đăng nhập hoặc tạo tài khoản để thiết lập workspace.",
-    "signIn": "Đăng nhập"
+    "signIn": "Đăng nhập",
+    "invitesLabel": "Địa chỉ email",
+    "invitesHint": "Phân tách bằng dấu phẩy hoặc xuống dòng, tối đa {max} địa chỉ mỗi lần.",
+    "invitesEmpty": "Nhập ít nhất một email, hoặc bỏ qua.",
+    "inviteInvalid": "“{email}” không phải email hợp lệ.",
+    "invitesTooMany": "Mỗi lần mời tối đa {max} người.",
+    "invitesDuplicate": "Mỗi địa chỉ chỉ được xuất hiện một lần.",
+    "sendInvites": "Gửi lời mời",
+    "invitesSent": "Đã gửi {count} lời mời"
   }
 }
