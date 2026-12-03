@@ -4,7 +4,7 @@
 **Parent:** app-shell-home
 **Requirements:** R6.1, R11.1, R1.3
 **Blocked by:** T-9
-**Status:** in-review
+**Status:** done
 **Tracker:** #23
 **New infrastructure:** seeded faker data set
 **Files:** packages/shared/src/task.ts, packages/shared/src/task.test.ts, packages/shared/src/index.ts, apps/web/src/mocks/seed.ts, apps/web/src/mocks/seed.test.ts, apps/web/src/mocks/db.ts, apps/web/src/mocks/handlers/tasks.ts, apps/web/src/mocks/handlers/index.ts, apps/web/src/api/tasks.ts, apps/web/src/app/[ws]/home/page.tsx, apps/web/src/components/home/ChatLanding.tsx, apps/web/src/components/home/MyTasks.tsx, apps/web/package.json, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/home.spec.ts

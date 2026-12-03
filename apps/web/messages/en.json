@@ -190,5 +190,14 @@
       "error": "Could not load your tasks.",
       "loading": "Loading your tasks"
     }
+  },
+  "Chat": {
+    "history": "Conversations",
+    "newChat": "New chat",
+    "assistantName": "Oxygen assistant",
+    "preview": "Preview reply",
+    "sendFailed": "Your message was not sent. Try again.",
+    "loading": "Loading conversation",
+    "conversationLabel": "Conversation"
   }
 }
