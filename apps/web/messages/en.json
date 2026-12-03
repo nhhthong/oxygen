@@ -135,5 +135,31 @@
   },
   "LocaleSwitcher": {
     "label": "Language"
+  },
+  "Shell": {
+    "nav": {
+      "label": "Main navigation",
+      "home": "Home",
+      "dashboard": "Dashboard",
+      "projects": "Projects",
+      "tasks": "Tasks",
+      "settings": "Settings"
+    },
+    "switchWorkspace": "Switch workspace",
+    "createWorkspace": "Create workspace",
+    "search": "Search",
+    "paletteLabel": "Go to",
+    "paletteEmpty": "No results",
+    "accountMenu": "Account menu",
+    "logOut": "Log out",
+    "loading": "Loading",
+    "loadFailed": "Could not load your session."
+  },
+  "Placeholder": {
+    "body": "This page arrives in a later step.",
+    "dashboard": "Dashboard",
+    "projects": "Projects",
+    "tasks": "Tasks",
+    "settings": "Settings"
   }
 }

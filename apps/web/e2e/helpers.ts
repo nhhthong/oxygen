@@ -1,5 +1,6 @@
 import type {Page} from '@playwright/test';
 import en from '../messages/en.json' with {type: 'json'};
+import {MOCK_SESSION_KEY} from '../src/mocks/db';
 import {expect} from './fixtures';
 
 /**
@@ -15,4 +16,9 @@ export async function signUpToOnboarding(page: Page, messages: typeof en = en, e
   await page.getByRole('button', {name: t.submit}).click();
   await page.getByRole('button', {name: t.continue}).click();
   await expect(page.getByRole('heading', {name: messages.Onboarding.workspaceTitle})).toBeVisible();
+}
+
+/** Starts every page of this test signed in as the seeded user, as a mock login would leave it. */
+export async function signIn(page: Page, userId = 'u_ada') {
+  await page.addInitScript(([key, id]) => sessionStorage.setItem(key, id), [MOCK_SESSION_KEY, userId] as const);
 }

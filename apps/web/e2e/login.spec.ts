@@ -43,7 +43,7 @@ test.describe('login', () => {
     await page.getByLabel(t.passwordLabel).fill('oxygen-demo');
     await page.getByRole('button', {name: t.submit}).click();
     await expect(page).toHaveURL(/\/acme\/home$/);
-    await expect(page.getByRole('heading', {name: 'Acme'})).toBeVisible();
+    await expect(page.getByRole('main').getByRole('heading', {name: 'Acme'})).toBeVisible();
   });
 
   test('OAuth buttons send no request', async ({page}) => {

@@ -14,7 +14,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {ApiError} from '@/api/client';
 import {useWorkspaceHome} from '@/api/workspaces';
 
-const pageStyle: CSSProperties = {minHeight: '100vh', backgroundColor: 'var(--color-background-body)'};
+const pageStyle: CSSProperties = {minHeight: '100%'};
 const contentStyle: CSSProperties = {width: '100%', maxWidth: 720};
 
 /** Arrival point after login and onboarding. The AI chat Home replaces it in the app-shell-home epic. */
@@ -25,7 +25,7 @@ export default function WorkspaceHomePage({params}: {params: Promise<{ws: string
 
   if (home.isPending) {
     return (
-      <Center role="main" axis="both" style={pageStyle}>
+      <Center axis="both" style={pageStyle}>
         <Spinner size="lg" aria-label={t('loading')} />
       </Center>
     );
@@ -34,7 +34,7 @@ export default function WorkspaceHomePage({params}: {params: Promise<{ws: string
   if (home.isError) {
     const notFound = home.error instanceof ApiError && home.error.status === 404;
     return (
-      <Center role="main" axis="both" padding={6} style={pageStyle}>
+      <Center axis="both" padding={6} style={pageStyle}>
         <EmptyState
           headingLevel={1}
           icon={<Icon icon={QuestionMarkCircleIcon} size="lg" />}
@@ -48,7 +48,7 @@ export default function WorkspaceHomePage({params}: {params: Promise<{ws: string
 
   const {workspace, projects} = home.data;
   return (
-    <Center role="main" axis="both" padding={6} style={pageStyle}>
+    <Center axis="both" padding={6} style={pageStyle}>
       <VStack gap={6} style={contentStyle}>
         <VStack gap={1}>
           <Heading level={1}>{workspace.name}</Heading>

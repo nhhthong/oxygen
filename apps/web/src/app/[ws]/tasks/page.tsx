@@ -1,0 +1,9 @@
+'use client';
+
+import {useTranslations} from 'next-intl';
+import {PlaceholderPage} from '@/components/shell/PlaceholderPage';
+
+export default function Page() {
+  const t = useTranslations('Placeholder');
+  return <PlaceholderPage title={t('tasks')} />;
+}
