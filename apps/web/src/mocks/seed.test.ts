@@ -27,6 +27,13 @@ describe('seed', () => {
     for (const entry of seed.activity) TaskActivity.parse(entry);
   });
 
+  it('has a project-member table with each lead as a member, and every project status but archived', () => {
+    for (const project of seed.projects) {
+      expect(seed.projectMembers).toContainEqual({projectId: project.id, userId: project.leadId});
+    }
+    expect(new Set(seed.projects.map((p) => p.status))).toEqual(new Set(['active', 'paused', 'completed']));
+  });
+
   it('has unique task keys and emails', () => {
     expect(new Set(seed.tasks.map((t) => t.key)).size).toBe(seed.tasks.length);
     expect(new Set(seed.users.map((u) => u.email)).size).toBe(seed.users.length);

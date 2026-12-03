@@ -199,5 +199,28 @@
     "sendFailed": "Tin nhắn chưa được gửi. Hãy thử lại.",
     "loading": "Đang tải cuộc trò chuyện",
     "conversationLabel": "Cuộc trò chuyện"
+  },
+  "Projects": {
+    "title": "Dự án",
+    "count": "{count, plural, other {# dự án}}",
+    "loading": "Đang tải dự án",
+    "loadFailed": "Không tải được dự án.",
+    "columns": {
+      "name": "Tên",
+      "lead": "Phụ trách",
+      "progress": "Tiến độ",
+      "openTasks": "Việc đang mở",
+      "status": "Trạng thái",
+      "endDate": "Ngày kết thúc"
+    },
+    "status": {
+      "active": "Đang chạy",
+      "paused": "Tạm dừng",
+      "completed": "Hoàn thành",
+      "archived": "Lưu trữ"
+    },
+    "noLead": "Chưa có người phụ trách",
+    "noDate": "—",
+    "progressLabel": "Tiến độ {name}"
   }
 }

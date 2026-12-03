@@ -1,10 +1,12 @@
-import type {ChatMessage, Conversation, Project, Session, WorkspaceRole} from '@oxygen-pm/shared';
+import {Project, type ChatMessage, type Conversation, type Session, type WorkspaceRole} from '@oxygen-pm/shared';
 import {buildSeed} from './seed';
 
 /** In-memory mock data. Lives as long as the page: a full reload resets it. */
 export type MockUser = {id: string; name: string; email: string; password: string};
 export type MockMembership = {userId: string; workspaceId: string; role: WorkspaceRole};
-export type MockProject = Project & {workspaceId: string};
+/** Members live in the project-member table, not on the row. */
+export type MockProject = Omit<Project, 'memberIds'> & {workspaceId: string};
+export type MockProjectMember = {projectId: string; userId: string};
 export type MockConversation = Conversation & {workspaceId: string; userId: string};
 
 /** Keeps the mock sign-in across reloads in this tab, so deep links work in dev and tests. */
@@ -41,4 +43,10 @@ export function sessionFor(userId: string): Session {
       return workspace ? [{slug: workspace.slug, name: workspace.name, role: m.role}] : [];
     });
   return {user: {id: user.id, name: user.name, email: user.email}, workspaces};
+}
+
+/** The shared `Project` shape of a mock row, with members from the project-member table. */
+export function toProject(row: MockProject): Project {
+  // Parsing strips the mock-only `workspaceId`.
+  return Project.parse({...row, memberIds: db.projectMembers.filter((m) => m.projectId === row.id).map((m) => m.userId)});
 }

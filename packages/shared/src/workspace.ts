@@ -73,3 +73,15 @@ export const CreateWorkspaceRequest = z.object({
   slug: WorkspaceSlug,
 });
 export type CreateWorkspaceRequest = z.infer<typeof CreateWorkspaceRequest>;
+
+/** A person in the workspace, as other members see them. */
+export const WorkspaceMember = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: z.string(),
+  role: WorkspaceRole,
+});
+export type WorkspaceMember = z.infer<typeof WorkspaceMember>;
+
+export const MemberList = z.object({members: z.array(WorkspaceMember)});
+export type MemberList = z.infer<typeof MemberList>;
