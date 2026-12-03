@@ -13,6 +13,12 @@ import {db, sessionFor} from '../db';
 const invalidRequest = () => HttpResponse.json({code: 'invalid_request'} satisfies ApiErrorBody, {status: 400});
 
 export const authHandlers = [
+  http.get('*/api/auth/session', () => {
+    if (!db.sessionUserId) {
+      return HttpResponse.json({code: 'unauthenticated'} satisfies ApiErrorBody, {status: 401});
+    }
+    return HttpResponse.json(sessionFor(db.sessionUserId) satisfies Session);
+  }),
   http.post('*/api/auth/signup', async ({request}) => {
     const parsed = SignupRequest.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return invalidRequest();

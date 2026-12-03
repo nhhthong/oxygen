@@ -74,5 +74,27 @@
     "continue": "Continue",
     "resend": "Resend email",
     "resent": "Verification email sent to {email}."
+  },
+  "Onboarding": {
+    "progress": "Onboarding progress",
+    "stepWorkspace": "Workspace",
+    "stepInvite": "Invite your team",
+    "workspaceTitle": "Create your workspace",
+    "workspaceSubtitle": "A workspace holds your team's projects and tasks.",
+    "nameLabel": "Workspace name",
+    "namePlaceholder": "Moon Labs",
+    "nameRequired": "Enter a workspace name.",
+    "slugLabel": "Workspace URL",
+    "slugHint": "Your workspace will live at /{slug}.",
+    "slugInvalid": "Use 3–32 lowercase letters, digits and single hyphens. Some names are reserved.",
+    "slugTaken": "This URL is taken. Try another.",
+    "create": "Create workspace",
+    "failed": "Something went wrong. Try again.",
+    "inviteTitle": "Invite your team to {workspace}",
+    "inviteSubtitle": "Add teammates by email. You can do this later.",
+    "skip": "Skip for now",
+    "signInTitle": "Sign in to continue",
+    "signInBody": "Log in or create an account to set up a workspace.",
+    "signIn": "Log in"
   }
 }

@@ -74,5 +74,27 @@
     "continue": "Tiếp tục",
     "resend": "Gửi lại email",
     "resent": "Đã gửi email xác thực tới {email}."
+  },
+  "Onboarding": {
+    "progress": "Tiến độ thiết lập",
+    "stepWorkspace": "Workspace",
+    "stepInvite": "Mời đồng đội",
+    "workspaceTitle": "Tạo workspace",
+    "workspaceSubtitle": "Workspace chứa các project và task của đội bạn.",
+    "nameLabel": "Tên workspace",
+    "namePlaceholder": "Công ty Mặt Trời",
+    "nameRequired": "Nhập tên workspace.",
+    "slugLabel": "Đường dẫn workspace",
+    "slugHint": "Workspace của bạn sẽ ở /{slug}.",
+    "slugInvalid": "Dùng 3–32 chữ thường, số và dấu gạch ngang đơn. Một số tên đã được dành riêng.",
+    "slugTaken": "Đường dẫn này đã có người dùng. Hãy thử tên khác.",
+    "create": "Tạo workspace",
+    "failed": "Đã có lỗi xảy ra. Hãy thử lại.",
+    "inviteTitle": "Mời đồng đội vào {workspace}",
+    "inviteSubtitle": "Thêm đồng đội bằng email. Bạn có thể làm sau.",
+    "skip": "Bỏ qua",
+    "signInTitle": "Đăng nhập để tiếp tục",
+    "signInBody": "Đăng nhập hoặc tạo tài khoản để thiết lập workspace.",
+    "signIn": "Đăng nhập"
   }
 }

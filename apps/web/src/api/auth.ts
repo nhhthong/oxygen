@@ -1,5 +1,5 @@
 import {ForgotPasswordResponse, Session, type ForgotPasswordRequest, type LoginRequest, type SignupRequest} from '@oxygen-pm/shared';
-import {useMutation} from '@tanstack/react-query';
+import {useMutation, useQuery} from '@tanstack/react-query';
 import {apiRequest} from './client';
 
 export function requestPasswordReset(body: ForgotPasswordRequest) {
@@ -32,4 +32,12 @@ export function resendVerification(email: string) {
 
 export function useResendVerification() {
   return useMutation({mutationFn: resendVerification});
+}
+
+export function getSession() {
+  return apiRequest('/auth/session', {response: Session});
+}
+
+export function useSession() {
+  return useQuery({queryKey: ['session'], queryFn: getSession});
 }
