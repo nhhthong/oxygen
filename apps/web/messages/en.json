@@ -10,5 +10,17 @@
       "github": "Star on GitHub",
       "screenshotAlt": "Oxygen product screenshot"
     }
+  },
+  "ForgotPassword": {
+    "title": "Reset your password",
+    "subtitle": "Enter your email and we will send you a reset link.",
+    "emailLabel": "Email",
+    "emailPlaceholder": "name@company.com",
+    "invalidEmail": "Enter a valid email address.",
+    "submit": "Send reset link",
+    "backToLogin": "Back to log in",
+    "sentTitle": "Check your email",
+    "sentBody": "If an account exists for {email}, a reset link is on its way.",
+    "failed": "Something went wrong. Try again."
   }
 }

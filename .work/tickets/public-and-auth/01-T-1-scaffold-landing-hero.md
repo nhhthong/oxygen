@@ -4,7 +4,7 @@
 **Parent:** public-and-auth
 **Requirements:** R0.1, R0.2, R0.3, R0.4, R0.6, R4.1, R11.2
 **Blocked by:** None (can start immediately)
-**Status:** in-review
+**Status:** done
 **Tracker:** #4
 **New infrastructure:** pnpm workspace, Next.js + Astryx (pinned), next-intl, ESLint, Playwright, GitHub Actions
 **Files:** package.json, pnpm-workspace.yaml, .npmrc, .gitignore, LICENSE, tsconfig.base.json, apps/web/eslint.config.mjs, apps/web/AGENTS.md, apps/web/package.json, apps/web/next.config.ts, apps/web/tsconfig.json, apps/web/src/app/layout.tsx, apps/web/src/app/providers.tsx, apps/web/src/app/globals.css, apps/web/src/app/page.tsx, apps/web/src/i18n/request.ts, apps/web/src/i18n/config.ts, apps/web/src/lib/links.ts, apps/web/e2e/fixtures.ts, CLAUDE.md, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/playwright.config.ts, apps/web/e2e/smoke.spec.ts, .github/workflows/ci.yml
