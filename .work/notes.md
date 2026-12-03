@@ -1,2 +1,3 @@
 # Notes (format: see workflow.md)
 D-1 | 2026-12-03 | decision | R10.1,R10.2 | Settings phase 1 covers profile, members, API tokens, MCP guide, LLM key (UI only): routes list profile and members, Phase 1 UI list omits them; take the wider reading since the shell links Settings and members are part of the workspace model. Rejected: tokens, MCP and LLM key only. ASK: are profile and members settings in phase 1? -> yes, UI only.
+D-2 | 2026-12-03 | decision | T-3,R5.3 | Workspace slug: 3–32 chars, lowercase a-z/0-9, single hyphens, not a reserved top-level route (RESERVED_SLUGS in packages/shared/src/workspace.ts): the slug is the first URL segment. Rejected: allowing underscores, case-insensitive slugs.

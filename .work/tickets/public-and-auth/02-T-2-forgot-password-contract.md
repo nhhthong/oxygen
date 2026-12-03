@@ -4,7 +4,7 @@
 **Parent:** public-and-auth
 **Requirements:** R5.2, R0.5, R0.3, R0.6, R0.2
 **Blocked by:** T-1
-**Status:** in-review
+**Status:** done
 **Tracker:** #5
 **New infrastructure:** packages/shared (zod), typed fetch client, TanStack Query, MSW browser worker, Vitest
 **Files:** packages/shared/package.json, packages/shared/tsconfig.json, packages/shared/src/index.ts, packages/shared/src/auth.ts, packages/shared/src/auth.test.ts, apps/web/src/api/client.ts, apps/web/src/api/client.test.ts, apps/web/src/app/query-provider.tsx, apps/web/src/mocks/browser.ts, apps/web/src/mocks/db.ts, apps/web/src/mocks/handlers/auth.ts, apps/web/src/mocks/MockProvider.tsx, apps/web/src/mocks/MockWorker.tsx, apps/web/src/mocks/handlers/index.ts, apps/web/src/api/ready.ts, apps/web/src/api/auth.ts, apps/web/src/components/Brand.tsx, apps/web/src/app/providers.tsx, apps/web/next.config.ts, apps/web/eslint.config.mjs, apps/web/e2e/fixtures.ts, apps/web/e2e/forgot-password.spec.ts, packages/shared/src/errors.ts, apps/web/public/mockServiceWorker.js, apps/web/src/app/forgot-password/page.tsx, apps/web/src/i18n/messages.test.ts, apps/web/vitest.config.ts, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/smoke.spec.ts, .github/workflows/ci.yml

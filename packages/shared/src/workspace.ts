@@ -1,0 +1,47 @@
+import {z} from 'zod';
+import {Project} from './project';
+
+/**
+ * Top-level route names a workspace slug may not take: the slug is the first URL segment (`/[ws]/...`).
+ * Keep in sync with the top-level routes in `apps/web/src/app`.
+ */
+export const RESERVED_SLUGS = [
+  'api',
+  'login',
+  'logout',
+  'signup',
+  'onboarding',
+  'forgot-password',
+  'reset-password',
+  'verify-email',
+  'invite',
+  'settings',
+  'admin',
+  'help',
+  'docs',
+  'new',
+] as const;
+
+export const WorkspaceSlug = z
+  .string()
+  .min(3)
+  .max(32)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'lowercase letters, digits and single hyphens')
+  .refine((slug) => !(RESERVED_SLUGS as readonly string[]).includes(slug), 'reserved');
+
+export const WorkspaceRole = z.enum(['owner', 'admin', 'member', 'guest']);
+export type WorkspaceRole = z.infer<typeof WorkspaceRole>;
+
+export const Workspace = z.object({
+  id: z.string(),
+  slug: WorkspaceSlug,
+  name: z.string().min(1).max(64),
+});
+export type Workspace = z.infer<typeof Workspace>;
+
+/** Body of `GET /api/workspaces/:slug`. */
+export const WorkspaceHome = z.object({
+  workspace: Workspace,
+  projects: z.array(Project),
+});
+export type WorkspaceHome = z.infer<typeof WorkspaceHome>;

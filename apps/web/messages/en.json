@@ -22,5 +22,13 @@
     "sentTitle": "Check your email",
     "sentBody": "If an account exists for {email}, a reset link is on its way.",
     "failed": "Something went wrong. Try again."
+  },
+  "WorkspaceHome": {
+    "loading": "Loading workspace",
+    "projects": "{count, plural, =0 {No projects yet} one {# project} other {# projects}}",
+    "notFoundTitle": "Workspace not found",
+    "notFoundBody": "There is no workspace at “{slug}”.",
+    "errorTitle": "Something went wrong",
+    "backHome": "Go to the home page"
   }
 }
