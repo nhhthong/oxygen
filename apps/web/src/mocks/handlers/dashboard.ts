@@ -25,6 +25,27 @@ function workload(open: Task[]): DashboardSummary['workload'] {
   return unassigned ? [...rows, {userId: null, name: null, open: unassigned}] : rows;
 }
 
+/** Activity on these tasks between `since` and `until`, newest first, at most 20. */
+function recentActivity(tasks: Task[], since: string, until: string): DashboardSummary['activity'] {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  return db.activity
+    .filter((a) => byId.has(a.taskId) && a.createdAt >= since && a.createdAt <= until)
+    .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 20)
+    .map((a) => {
+      const task = byId.get(a.taskId)!;
+      return {
+        id: a.id,
+        type: a.type,
+        viaAgent: a.viaAgent,
+        createdAt: a.createdAt,
+        taskKey: task.key,
+        taskTitle: task.title,
+        actorName: db.users.find((u) => u.id === a.actorId)?.name ?? a.actorId,
+      };
+    });
+}
+
 /** The Dashboard numbers for a workspace's tasks and projects, looking back `range` days from `now`. */
 export function summarizeDashboard(tasks: Task[], projects: MockProject[], range: DashboardRange, now: Date): DashboardSummary {
   const today = now.toISOString().slice(0, 10);
@@ -47,6 +68,7 @@ export function summarizeDashboard(tasks: Task[], projects: MockProject[], range
       .map((p) => ({key: p.key, name: p.name, progress: summarize(p, tasks).progress}))
       .sort((a, b) => a.name.localeCompare(b.name)),
     workload: workload(open),
+    activity: recentActivity(tasks, since, now.toISOString()),
   };
 }
 

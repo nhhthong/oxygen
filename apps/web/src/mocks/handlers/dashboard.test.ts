@@ -65,3 +65,19 @@ describe('workload and project progress', () => {
     }
   });
 });
+
+describe('recent activity', () => {
+  it('keeps the range, newest first, at most 20, with task and actor names', () => {
+    const summary7 = summarizeDashboard(db.tasks, [], '7', now);
+    const summary90 = summarizeDashboard(db.tasks, [], '90', now);
+    const since7 = daysAgo(7);
+    expect(summary7.activity.every((a) => a.createdAt >= since7 && a.createdAt <= now.toISOString())).toBe(true);
+    expect(summary90.activity).toHaveLength(20);
+    const times = summary90.activity.map((a) => a.createdAt);
+    expect(times).toEqual(times.toSorted().reverse());
+    const first = summary90.activity[0]!;
+    const source = db.activity.find((a) => a.id === first.id)!;
+    expect(first.taskKey).toBe(db.tasks.find((t) => t.id === source.taskId)!.key);
+    expect(first.actorName).toBe(db.users.find((u) => u.id === source.actorId)!.name);
+  });
+});

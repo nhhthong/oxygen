@@ -63,4 +63,28 @@ test.describe('dashboard', () => {
     await expect(people).toHaveText(summary.workload.map((w) => `${w.name ?? t.unassigned}: ${w.open}`));
     expect(summary.workload.reduce((n, w) => n + w.open, 0)).toBe(summary.stats.open);
   });
+
+  test('lists recent activity newest first within the range; an entry opens its task', async ({page}) => {
+    const week = dashboardResponse(page, '7');
+    await page.goto('/acme/dashboard');
+    const summary7 = DashboardSummary.parse(await (await week).json());
+    const entries = page.getByRole('main').getByRole('list', {name: t.activity}).getByRole('listitem');
+
+    const quarter = dashboardResponse(page, '90');
+    await page.getByRole('radio', {name: t.range.option.replace('{days}', '90')}).click();
+    const summary90 = DashboardSummary.parse(await (await quarter).json());
+    expect(summary90.activity).toHaveLength(20);
+    expect(summary7.activity.length).toBeLessThanOrEqual(summary90.activity.length);
+    await expect(entries).toHaveCount(20);
+
+    const [first] = summary90.activity;
+    await expect(entries.first()).toContainText(`${first!.actorName} ${en.TaskDetail.events[first!.type]}`);
+    await expect(entries.first()).toContainText(first!.taskKey);
+    const agentEntries = summary90.activity.filter((a) => a.viaAgent).length;
+    await expect(entries.filter({hasText: en.TaskDetail.viaAgent})).toHaveCount(agentEntries);
+
+    await entries.first().getByRole('link').click();
+    await expect(page).toHaveURL(`/acme/tasks/${first!.taskKey}`);
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
 });
