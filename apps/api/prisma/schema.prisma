@@ -19,6 +19,7 @@ model User {
   accounts         Account[]
   workspaceMembers WorkspaceMember[]
   projectMembers   ProjectMember[]
+  apiTokens        ApiToken[]
 }
 
 model Session {
@@ -189,4 +190,15 @@ model TaskActivity {
   viaAgent  Boolean  @default(false)
   createdAt DateTime @default(now())
   task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+}
+
+model ApiToken {
+  id         String    @id @default(cuid())
+  userId     String
+  name       String
+  prefix     String
+  tokenHash  String    @unique
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
