@@ -408,7 +408,8 @@
   "Settings": {
     "title": "Cài đặt",
     "nav": {
-      "tokens": "API token"
+      "tokens": "API token",
+      "llm": "Khóa LLM"
     },
     "tokens": {
       "title": "API token",
@@ -443,6 +444,38 @@
         "title": "Chưa có token",
         "description": "Tạo token để kết nối AI agent qua MCP."
       }
+    },
+    "llm": {
+      "title": "Khóa LLM",
+      "description": "Trợ lý dùng khóa mô hình riêng của workspace này. Mọi thành viên chat qua khóa này; khóa không rời khỏi máy chủ.",
+      "provider": "Nhà cung cấp",
+      "providers": {
+        "anthropic": {
+          "label": "Anthropic",
+          "description": "Mô hình Claude, với khóa từ console.anthropic.com."
+        },
+        "openai-compatible": {
+          "label": "Tương thích OpenAI",
+          "description": "OpenAI, hoặc bất kỳ API nào cùng định dạng, tại base URL của bạn."
+        }
+      },
+      "apiKey": "API key",
+      "apiKeyError": "Nhập API key (ít nhất 8 ký tự).",
+      "baseUrl": "Base URL",
+      "baseUrlHint": "Gốc của API, trước /chat/completions.",
+      "baseUrlError": "Nhập URL https (http thường chỉ dùng cho localhost).",
+      "save": "Lưu khóa",
+      "cancel": "Hủy",
+      "replace": "Thay khóa",
+      "remove": "Gỡ",
+      "updated": "Cập nhật",
+      "removeTitle": "Gỡ khóa LLM?",
+      "removeDescription": "Trợ lý ngừng hoạt động trong workspace này cho đến khi lưu khóa mới.",
+      "saveFailed": "Không lưu được khóa. Hãy thử lại.",
+      "removeFailed": "Không gỡ được khóa. Hãy thử lại.",
+      "loadFailed": "Không tải được khóa LLM.",
+      "loading": "Đang tải khóa LLM",
+      "managersOnly": "Chỉ owner và admin của workspace được thay đổi khóa LLM."
     }
   }
 }

@@ -408,7 +408,8 @@
   "Settings": {
     "title": "Settings",
     "nav": {
-      "tokens": "API tokens"
+      "tokens": "API tokens",
+      "llm": "LLM key"
     },
     "tokens": {
       "title": "API tokens",
@@ -443,6 +444,38 @@
         "title": "No tokens yet",
         "description": "Create a token to connect an AI agent over MCP."
       }
+    },
+    "llm": {
+      "title": "LLM key",
+      "description": "The assistant uses this workspace's own model key. Everyone in the workspace chats through it; the key never leaves the server.",
+      "provider": "Provider",
+      "providers": {
+        "anthropic": {
+          "label": "Anthropic",
+          "description": "Claude models, with a key from console.anthropic.com."
+        },
+        "openai-compatible": {
+          "label": "OpenAI-compatible",
+          "description": "OpenAI, or any API that speaks its format, at your base URL."
+        }
+      },
+      "apiKey": "API key",
+      "apiKeyError": "Enter the API key (at least 8 characters).",
+      "baseUrl": "Base URL",
+      "baseUrlHint": "The API root, ending before /chat/completions.",
+      "baseUrlError": "Enter an https URL (plain http only for localhost).",
+      "save": "Save key",
+      "cancel": "Cancel",
+      "replace": "Replace key",
+      "remove": "Remove",
+      "updated": "Updated",
+      "removeTitle": "Remove the LLM key?",
+      "removeDescription": "The assistant stops working in this workspace until a key is saved again.",
+      "saveFailed": "The key could not be saved. Try again.",
+      "removeFailed": "The key could not be removed. Try again.",
+      "loadFailed": "The LLM key could not be loaded.",
+      "loading": "Loading the LLM key",
+      "managersOnly": "Only workspace owners and admins can change the LLM key."
     }
   }
 }
