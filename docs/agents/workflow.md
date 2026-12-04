@@ -6,7 +6,7 @@ The settings skills read before they commit, open a PR or record a note. What ea
 - **Storage**: `in-repo`
 - **Delivery**: `pr`
 - **Commit messages**: Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`). One verifiable step per commit.
-- **Always pause**: deleting data, a migration on a shared database, a force-push, a deploy, a merge into the default or production branch, a message to a customer.
+- **Always pause**: deleting data, a migration on a shared database, a force-push, a deploy, a message to a customer.
 - **Models**: `explore: sonnet; review: sonnet; adversary: opus, sonnet; design: opus, sonnet; implement: inherit`
 
 Delivery `pr`:
@@ -17,6 +17,7 @@ Delivery `pr`:
 - **PR description**: bullet points of the main changes only, no long prose. Add a Mermaid diagram only when the change has a non-obvious flow. Link the issue with `Closes #<n>` (source: owner's instruction).
 - **PR size cap**: about 400 changed lines, excluding lockfiles and generated files.
 - **Reviewers**: the repository owner.
+- **Merge & cleanup**: under `empowerment`, once checks/reviews pass, the agent may squash-merge the PR into `main` (`gh api --method PUT repos/nhhthong/oxygen/pulls/<n>/merge -f merge_method=squash`), pull `main`, and delete the merged local branch (remote head branch is auto-deleted by repo settings).
 - **Other rules**: update `docs/DECISIONS.md` when a decision changes; follow `CLAUDE.md`.
 
 ## What Mode decides
@@ -25,7 +26,7 @@ Delivery `pr`:
 |---|---|---|
 | A skill says ask or wait | Ask and wait | Take the recommended answer, write `ASK: <question> -> <answer>` in the ticket's `## Result` (a `note` line when there is no ticket) |
 | Git writes (`git commit`, non-force `git push`) | Printed for you to run | Run by the agent |
-| Tracker and pull request writes (`gh`, `glab`) | Printed; reading is always fine | Run by the agent |
+| Tracker and pull request writes (`gh`, `glab`) | Printed; reading is always fine | Run by the agent (including squash-merging PRs into `main` and deleting the merged branch) |
 | Review | Named for you: `/dev:review-code <ID>` | Run by the agent before delivery |
 | Entry-point skills (`plan-*`, `implement-*`, `review-code`, `review-learn`) | You type them | The agent starts them when the work reaches them |
 | Ticket `done` | When you confirm the commit or merge | In the commit that delivers it (with `pr`: once merged) |
