@@ -23,6 +23,7 @@ import {useWorkspaceHome} from '@/api/workspaces';
 import {WorkspaceSwitcher} from './WorkspaceSwitcher';
 import {CommandMenu, type CommandTarget} from './CommandMenu';
 import {UserMenu} from './UserMenu';
+import {QuickCreateTask} from './QuickCreateTask';
 
 const sections = [
   {id: 'home', icon: HomeIcon},
@@ -96,6 +97,7 @@ export function AppFrame({ws, session, children}: {ws: string; session: Session;
                   endContent={<Kbd keys="mod+k" />}
                   onClick={() => setPaletteOpen(true)}
                 />
+                <QuickCreateTask ws={ws} projects={projects} />
                 <UserMenu user={session.user} />
               </>
             }

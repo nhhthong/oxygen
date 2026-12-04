@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {BulkUpdateTasksRequest, DEFAULT_TASK_STATUSES, Task, TaskKey, TaskListQuery, isOpenStatus} from './task';
+import {BulkUpdateTasksRequest, CreateTaskRequest, DEFAULT_TASK_STATUSES, Task, TaskKey, TaskListQuery, isOpenStatus} from './task';
 
 const task = {
   id: 't_1',
@@ -70,4 +70,16 @@ describe('BulkUpdateTasksRequest', () => {
     expect(BulkUpdateTasksRequest.safeParse({taskIds: ['t1']}).success).toBe(false);
     expect(BulkUpdateTasksRequest.safeParse({taskIds: [], statusId: 'done'}).success).toBe(false);
   });
+});
+
+describe('CreateTaskRequest', () => {
+  it('trims the title and defaults priority and assignee', () => {
+    expect(CreateTaskRequest.parse({projectId: 'p', title: ' Fix it '})).toEqual({
+      projectId: 'p',
+      title: 'Fix it',
+      priority: 'none',
+      assigneeId: null,
+    });
+  });
+  it('rejects a blank title', () => expect(CreateTaskRequest.safeParse({projectId: 'p', title: '  '}).success).toBe(false));
 });

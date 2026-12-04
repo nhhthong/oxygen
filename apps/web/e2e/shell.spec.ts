@@ -8,6 +8,28 @@ test.describe('app shell', () => {
   test.describe('signed in', () => {
     test.beforeEach(({page}) => signIn(page));
 
+    test('quick create makes a task in OXY that opens at its URL and shows in the task list', async ({page}) => {
+      await page.goto('/acme/home');
+      await page.getByRole('button', {name: t.quickCreate.button}).click();
+      const dialog = page.getByRole('dialog', {name: t.quickCreate.title});
+      await dialog.getByRole('combobox', {name: t.quickCreate.project}).click();
+      await page.getByRole('option', {name: 'Oxygen Web'}).click();
+      await dialog.getByRole('textbox', {name: t.quickCreate.taskTitle}).fill('Write the release notes');
+      await dialog.getByRole('button', {name: t.quickCreate.create}).click();
+
+      await expect(page).toHaveURL(/\/acme\/tasks\/OXY-\d+$/);
+      const key = new URL(page.url()).pathname.split('/').pop()!;
+      await expect(page.getByRole('heading', {name: 'Write the release notes'})).toBeVisible();
+
+      // A client-side visit: a full page load would reset the in-memory mock data.
+      await page.keyboard.press('Escape');
+      await page.getByRole('navigation').getByRole('link', {name: t.nav.tasks}).click();
+      await expect(page).toHaveURL('/acme/tasks');
+      const row = page.getByRole('main').getByRole('row').filter({hasText: 'Write the release notes'});
+      await expect(row).toContainText(key);
+      await expect(row).toContainText('Todo');
+    });
+
     test('side nav routes to each section and the pinned project', async ({page}) => {
       await page.goto('/acme/home');
       const nav = page.getByRole('navigation').filter({has: page.getByRole('link', {name: t.nav.home})});

@@ -150,7 +150,20 @@
     "accountMenu": "Account menu",
     "logOut": "Log out",
     "loading": "Loading",
-    "loadFailed": "Could not load your session."
+    "loadFailed": "Could not load your session.",
+    "quickCreate": {
+      "button": "New task",
+      "title": "New task",
+      "project": "Project",
+      "taskTitle": "Title",
+      "titleError": "Enter a title.",
+      "projectError": "Choose a project.",
+      "priority": "Priority",
+      "assignee": "Assignee",
+      "cancel": "Cancel",
+      "create": "Create task",
+      "failed": "Could not create the task."
+    }
   },
   "Placeholder": {
     "body": "This page arrives in a later step.",

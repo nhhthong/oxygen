@@ -4,7 +4,7 @@
 **Parent:** work-tracking
 **Requirements:** R8.2, R1.4, R1.1
 **Blocked by:** T-12
-**Status:** in-review
+**Status:** done
 **Tracker:** #41
 **New infrastructure:** none
 **Files:** packages/shared/src/project.ts, packages/shared/src/project.test.ts, apps/web/src/mocks/handlers/projects.ts, apps/web/src/api/projects.ts, apps/web/src/components/projects/NewProjectDialog.tsx, apps/web/src/components/projects/suggestKey.ts, apps/web/src/components/projects/suggestKey.test.ts, apps/web/src/mocks/handlers/projects.test.ts, apps/web/src/app/[ws]/projects/page.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/projects.spec.ts
