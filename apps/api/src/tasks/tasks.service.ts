@@ -1,0 +1,375 @@
+import {BadRequestException, Injectable, NotFoundException} from '@nestjs/common';
+import type {
+  ApiErrorBody,
+  BulkUpdateTasksRequest,
+  CreateTaskRequest,
+  Task,
+  TaskActivity,
+  TaskComment,
+  TaskDetail,
+  TaskList,
+  TaskListQuery,
+  TaskPriority,
+  TaskStatusCategory,
+  UpdateTaskRequest,
+} from '@oxygen-pm/shared';
+import {Prisma} from '@prisma/client';
+import {PrismaService} from '../prisma/prisma.service';
+
+type TaskWithStatus = {
+  id: string;
+  key: string;
+  projectId: string;
+  title: string;
+  description: string;
+  priority: string;
+  assigneeId: string | null;
+  dueDate: string | null;
+  labels: string[];
+  creatorId: string;
+  createdAt: Date;
+  updatedAt: Date;
+  status: {slug: string; name: string; category: string};
+};
+
+export function toTaskDto(row: TaskWithStatus): Task {
+  return {
+    id: row.id,
+    key: row.key,
+    projectId: row.projectId,
+    title: row.title,
+    description: row.description,
+    status: {
+      id: row.status.slug,
+      name: row.status.name,
+      category: row.status.category as TaskStatusCategory,
+    },
+    priority: row.priority as TaskPriority,
+    assigneeId: row.assigneeId,
+    dueDate: row.dueDate,
+    labels: row.labels,
+    creatorId: row.creatorId,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+@Injectable()
+export class TasksService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private async assertAssignee(tx: Prisma.TransactionClient, workspaceId: string, assigneeId: string | null | undefined) {
+    if (assigneeId === undefined || assigneeId === null) return;
+    if (!assigneeId) {
+      throw new BadRequestException({code: 'invalid_assignee'} satisfies ApiErrorBody);
+    }
+    const member = await tx.workspaceMember.findUnique({
+      where: {workspaceId_userId: {workspaceId, userId: assigneeId}},
+      select: {id: true},
+    });
+    if (!member) {
+      throw new BadRequestException({code: 'invalid_assignee'} satisfies ApiErrorBody);
+    }
+  }
+
+  private async recordMutationActivity(
+    tx: Prisma.TransactionClient,
+    taskId: string,
+    actorId: string,
+    statusChanged: boolean,
+    assigneeChanged: boolean,
+    viaAgent: boolean,
+  ) {
+    if (statusChanged) {
+      await tx.taskActivity.create({data: {taskId, actorId, type: 'status_changed', viaAgent}});
+    }
+    if (assigneeChanged) {
+      await tx.taskActivity.create({data: {taskId, actorId, type: 'assigned', viaAgent}});
+    }
+  }
+
+  async createTask(workspaceId: string, actorId: string, body: CreateTaskRequest, viaAgent = false): Promise<Task> {
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.$queryRaw<{id: string; key: string; seq: number}[]>`
+        UPDATE "Project"
+        SET "nextTaskSeq" = "nextTaskSeq" + 1
+        WHERE id = ${body.projectId} AND "workspaceId" = ${workspaceId}
+        RETURNING id, key, ("nextTaskSeq" - 1) AS seq
+      `;
+      const proj = updated[0];
+      if (!proj) {
+        throw new NotFoundException({code: 'project_not_found'} satisfies ApiErrorBody);
+      }
+
+      const assigneeId = body.assigneeId ?? null;
+      await this.assertAssignee(tx, workspaceId, assigneeId);
+
+      const statuses = await tx.taskStatus.findMany({
+        where: {projectId: proj.id},
+        orderBy: {position: 'asc'},
+      });
+      const initialStatus = statuses.find((s) => s.category === 'unstarted') ?? statuses[0];
+      if (!initialStatus) {
+        throw new BadRequestException({code: 'invalid_status'} satisfies ApiErrorBody);
+      }
+
+      const task = await tx.task.create({
+        data: {
+          projectId: proj.id,
+          key: `${proj.key}-${proj.seq}`,
+          title: body.title,
+          description: '',
+          statusId: initialStatus.id,
+          priority: body.priority ?? 'none',
+          assigneeId,
+          creatorId: actorId,
+        },
+        include: {status: {select: {slug: true, name: true, category: true}}},
+      });
+
+      await tx.taskActivity.create({
+        data: {taskId: task.id, actorId, type: 'created', viaAgent},
+      });
+
+      return toTaskDto(task);
+    });
+  }
+
+  async listTasks(workspaceId: string, userId: string, query: TaskListQuery): Promise<TaskList> {
+    const where: Prisma.TaskWhereInput = {
+      project: {
+        workspaceId,
+        ...(query.project ? {key: query.project} : {}),
+      },
+      ...(query.assignee ? {assigneeId: query.assignee === 'me' ? userId : query.assignee} : {}),
+      ...(query.status === 'open' ? {status: {category: {notIn: ['done', 'canceled']}}} : {}),
+      ...(query.priority ? {priority: query.priority} : {}),
+      ...(query.label ? {labels: {has: query.label}} : {}),
+      ...(query.search
+        ? {
+            OR: [
+              {title: {contains: query.search, mode: 'insensitive'}},
+              {key: {contains: query.search, mode: 'insensitive'}},
+            ],
+          }
+        : {}),
+    };
+
+    const rows = await this.prisma.task.findMany({
+      where,
+      include: {status: {select: {slug: true, name: true, category: true}}},
+      orderBy: {createdAt: 'asc'},
+    });
+
+    let tasks = rows.map(toTaskDto);
+    if (query.sort === 'due') {
+      tasks = tasks.toSorted((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'));
+    }
+    if (query.limit !== undefined) {
+      tasks = tasks.slice(0, query.limit);
+    }
+    return {tasks};
+  }
+
+  async bulkUpdate(
+    workspaceId: string,
+    actorId: string,
+    body: BulkUpdateTasksRequest,
+    viaAgent = false,
+  ): Promise<TaskList> {
+    const uniqueIds = [...new Set(body.taskIds)];
+    const sortedIds = [...uniqueIds].sort();
+    return this.prisma.$transaction(async (tx) => {
+      await this.assertAssignee(tx, workspaceId, body.assigneeId);
+
+      // Lock rows in deterministic order to avoid deadlocks and duplicate activity on concurrent writes.
+      await tx.$queryRaw`
+        SELECT id FROM "Task"
+        WHERE id IN (${Prisma.join(sortedIds)})
+        ORDER BY id
+        FOR UPDATE
+      `;
+
+      const existing = await tx.task.findMany({
+        where: {id: {in: uniqueIds}, project: {workspaceId}},
+        include: {
+          status: {select: {id: true, slug: true, name: true, category: true}},
+          project: {include: {statuses: {select: {id: true, slug: true, name: true, category: true}}}},
+        },
+      });
+      if (existing.length !== uniqueIds.length) {
+        throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+      }
+
+      const targetStatusByTask = new Map<string, {id: string; slug: string; name: string; category: string}>();
+      if (body.statusId !== undefined) {
+        for (const t of existing) {
+          const match = t.project.statuses.find((s) => s.slug === body.statusId || s.id === body.statusId);
+          if (!match) {
+            throw new BadRequestException({code: 'invalid_status'} satisfies ApiErrorBody);
+          }
+          targetStatusByTask.set(t.id, match);
+        }
+      }
+
+      const updatedById = new Map<string, Task>();
+      for (const t of existing) {
+        const nextStatus = targetStatusByTask.get(t.id);
+        const statusChanged = nextStatus !== undefined && nextStatus.id !== t.statusId;
+        const assigneeChanged = body.assigneeId !== undefined && body.assigneeId !== t.assigneeId;
+
+        if (!statusChanged && !assigneeChanged) {
+          updatedById.set(t.id, toTaskDto(t));
+          continue;
+        }
+
+        const saved = await tx.task.update({
+          where: {id: t.id},
+          data: {
+            ...(statusChanged && nextStatus ? {statusId: nextStatus.id} : {}),
+            ...(assigneeChanged ? {assigneeId: body.assigneeId} : {}),
+          },
+          include: {status: {select: {slug: true, name: true, category: true}}},
+        });
+
+        await this.recordMutationActivity(tx, t.id, actorId, statusChanged, assigneeChanged, viaAgent);
+        updatedById.set(t.id, toTaskDto(saved));
+      }
+
+      return {tasks: uniqueIds.map((id) => updatedById.get(id)!)};
+    });
+  }
+
+  async getTaskDetail(workspaceId: string, key: string): Promise<TaskDetail> {
+    if (key.includes('\0')) {
+      throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+    }
+    const task = await this.prisma.task.findFirst({
+      where: {key, project: {workspaceId}},
+      include: {
+        status: {select: {slug: true, name: true, category: true}},
+        comments: {orderBy: {createdAt: 'asc'}},
+        activity: {orderBy: {createdAt: 'asc'}},
+      },
+    });
+    if (!task) {
+      throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+    }
+
+    return {
+      task: toTaskDto(task),
+      comments: task.comments.map(
+        (c): TaskComment => ({
+          id: c.id,
+          taskId: c.taskId,
+          authorId: c.authorId,
+          body: c.body,
+          createdAt: c.createdAt.toISOString(),
+        }),
+      ),
+      activity: task.activity.map(
+        (a): TaskActivity => ({
+          id: a.id,
+          taskId: a.taskId,
+          actorId: a.actorId,
+          type: a.type as TaskActivity['type'],
+          viaAgent: a.viaAgent,
+          createdAt: a.createdAt.toISOString(),
+        }),
+      ),
+    };
+  }
+
+  async updateTask(
+    workspaceId: string,
+    key: string,
+    actorId: string,
+    body: UpdateTaskRequest,
+    viaAgent = false,
+  ): Promise<Task> {
+    if (key.includes('\0')) {
+      throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+    }
+    return this.prisma.$transaction(async (tx) => {
+      await this.assertAssignee(tx, workspaceId, body.assigneeId);
+
+      const found = await tx.task.findFirst({
+        where: {key, project: {workspaceId}},
+        select: {id: true},
+      });
+      if (!found) {
+        throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+      }
+
+      await tx.$queryRaw`SELECT id FROM "Task" WHERE id = ${found.id} FOR UPDATE`;
+
+      const task = await tx.task.findUniqueOrThrow({
+        where: {id: found.id},
+        include: {project: {include: {statuses: true}}},
+      });
+
+      let nextStatusId = task.statusId;
+      if (body.statusId !== undefined) {
+        const match = task.project.statuses.find((s) => s.slug === body.statusId || s.id === body.statusId);
+        if (!match) {
+          throw new BadRequestException({code: 'invalid_status'} satisfies ApiErrorBody);
+        }
+        nextStatusId = match.id;
+      }
+
+      const statusChanged = nextStatusId !== task.statusId;
+      const assigneeChanged = body.assigneeId !== undefined && body.assigneeId !== task.assigneeId;
+
+      const updated = await tx.task.update({
+        where: {id: task.id},
+        data: {
+          ...(body.title !== undefined ? {title: body.title} : {}),
+          ...(body.description !== undefined ? {description: body.description} : {}),
+          ...(body.priority !== undefined ? {priority: body.priority} : {}),
+          ...(body.dueDate !== undefined ? {dueDate: body.dueDate} : {}),
+          ...(body.labels !== undefined ? {labels: body.labels} : {}),
+          ...(statusChanged ? {statusId: nextStatusId} : {}),
+          ...(assigneeChanged ? {assigneeId: body.assigneeId} : {}),
+        },
+        include: {status: {select: {slug: true, name: true, category: true}}},
+      });
+
+      await this.recordMutationActivity(tx, task.id, actorId, statusChanged, assigneeChanged, viaAgent);
+      return toTaskDto(updated);
+    });
+  }
+
+  async addComment(
+    workspaceId: string,
+    key: string,
+    actorId: string,
+    bodyText: string,
+    viaAgent = false,
+  ): Promise<TaskComment> {
+    if (key.includes('\0')) {
+      throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const task = await tx.task.findFirst({
+        where: {key, project: {workspaceId}},
+        select: {id: true},
+      });
+      if (!task) {
+        throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+      }
+      const comment = await tx.taskComment.create({
+        data: {taskId: task.id, authorId: actorId, body: bodyText},
+      });
+      await tx.taskActivity.create({
+        data: {taskId: task.id, actorId, type: 'commented', viaAgent},
+      });
+      return {
+        id: comment.id,
+        taskId: comment.taskId,
+        authorId: comment.authorId,
+        body: comment.body,
+        createdAt: comment.createdAt.toISOString(),
+      };
+    });
+  }
+}

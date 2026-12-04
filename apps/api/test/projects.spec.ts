@@ -29,6 +29,9 @@ describe('T-36 projects, project members, and default task statuses', () => {
   });
 
   beforeEach(async () => {
+    await prisma.taskActivity.deleteMany();
+    await prisma.taskComment.deleteMany();
+    await prisma.task.deleteMany();
     await prisma.taskStatus.deleteMany();
     await prisma.projectMember.deleteMany();
     await prisma.project.deleteMany();
@@ -40,6 +43,9 @@ describe('T-36 projects, project members, and default task statuses', () => {
   });
 
   afterAll(async () => {
+    await prisma.taskActivity.deleteMany();
+    await prisma.taskComment.deleteMany();
+    await prisma.task.deleteMany();
     await prisma.taskStatus.deleteMany();
     await prisma.projectMember.deleteMany();
     await prisma.project.deleteMany();

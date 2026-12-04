@@ -77,6 +77,9 @@ export const TaskListQuery = z.object({
   /** Project key. */
   project: ProjectKey.optional(),
   status: z.enum(['open', 'all']).optional(),
+  priority: TaskPriority.optional(),
+  label: z.string().min(1).optional(),
+  search: z.string().trim().min(1).optional(),
   sort: z.enum(['due']).optional(),
   limit: z.coerce.number().int().min(1).max(500).optional(),
 });
@@ -117,3 +120,19 @@ export const CreateTaskRequest = z.object({
   assigneeId: z.string().nullable().default(null),
 });
 export type CreateTaskRequest = z.input<typeof CreateTaskRequest>;
+
+export const UpdateTaskRequest = z.object({
+  title: z.string().trim().min(1).max(200).optional(),
+  description: z.string().max(20000).optional(),
+  statusId: z.string().optional(),
+  priority: TaskPriority.optional(),
+  assigneeId: z.string().nullable().optional(),
+  dueDate: DateOnly.nullable().optional(),
+  labels: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+});
+export type UpdateTaskRequest = z.infer<typeof UpdateTaskRequest>;
+
+export const CreateCommentRequest = z.object({
+  body: z.string().trim().min(1).max(5000),
+});
+export type CreateCommentRequest = z.infer<typeof CreateCommentRequest>;
