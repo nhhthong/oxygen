@@ -17,6 +17,7 @@ import type {
 import {Prisma} from '@prisma/client';
 import {S3Service} from '../files/s3.service';
 import {PrismaService} from '../prisma/prisma.service';
+import {RealtimeGateway} from '../realtime/realtime.gateway';
 
 type TaskWithStatus = {
   id: string;
@@ -61,6 +62,7 @@ export class TasksService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly s3?: S3Service,
+    @Optional() private readonly realtime?: RealtimeGateway,
   ) {}
 
   private async assertAssignee(tx: Prisma.TransactionClient, workspaceId: string, assigneeId: string | null | undefined) {
@@ -94,7 +96,7 @@ export class TasksService {
   }
 
   async createTask(workspaceId: string, actorId: string, body: CreateTaskRequest, viaAgent = false): Promise<Task> {
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.$queryRaw<{id: string; key: string; seq: number}[]>`
         UPDATE "Project"
         SET "nextTaskSeq" = "nextTaskSeq" + 1
@@ -138,6 +140,8 @@ export class TasksService {
 
       return toTaskDto(task);
     });
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:created', created);
+    return created;
   }
 
   async listTasks(workspaceId: string, userId: string, query: TaskListQuery): Promise<TaskList> {
@@ -184,7 +188,7 @@ export class TasksService {
   ): Promise<TaskList> {
     const uniqueIds = [...new Set(body.taskIds)];
     const sortedIds = [...uniqueIds].sort();
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       await this.assertAssignee(tx, workspaceId, body.assigneeId);
 
       // Lock rows in deterministic order to avoid deadlocks and duplicate activity on concurrent writes.
@@ -243,6 +247,10 @@ export class TasksService {
 
       return {tasks: uniqueIds.map((id) => updatedById.get(id)!)};
     });
+    for (const task of result.tasks) {
+      this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', task);
+    }
+    return result;
   }
 
   async getTaskDetail(workspaceId: string, key: string): Promise<TaskDetail> {
@@ -310,7 +318,7 @@ export class TasksService {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       await this.assertAssignee(tx, workspaceId, body.assigneeId);
 
       const found = await tx.task.findFirst({
@@ -357,6 +365,8 @@ export class TasksService {
       await this.recordMutationActivity(tx, task.id, actorId, statusChanged, assigneeChanged, viaAgent);
       return toTaskDto(updated);
     });
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', result);
+    return result;
   }
 
   async addComment(
@@ -369,7 +379,7 @@ export class TasksService {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       const task = await tx.task.findFirst({
         where: {key, project: {workspaceId}},
         select: {id: true},
@@ -391,5 +401,7 @@ export class TasksService {
         createdAt: comment.createdAt.toISOString(),
       };
     });
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:commented', created);
+    return created;
   }
 }
