@@ -9,6 +9,22 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: oxygen
+          POSTGRES_PASSWORD: oxygen
+          POSTGRES_DB: oxygen
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://oxygen:oxygen@localhost:5432/oxygen
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -17,6 +33,9 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @oxygen-pm/api prisma:generate
+      - run: pnpm --filter @oxygen-pm/api prisma:push
+      - run: pnpm --filter @oxygen-pm/api build
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
