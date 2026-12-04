@@ -31,9 +31,9 @@ describe('workspace LLM key', () => {
 
 describe('llmKeyAccess', () => {
   it('lets any member read, and only owners and admins change the key', () => {
-    expect(llmKeyAccess('u_ada', 'acme', true)).toEqual({workspace: expect.objectContaining({slug: 'acme'})}); // owner
-    expect(llmKeyAccess('u_p1', 'acme', true)).toEqual({workspace: expect.objectContaining({slug: 'acme'})}); // admin
-    expect(llmKeyAccess('u_p2', 'acme', false)).toEqual({workspace: expect.objectContaining({slug: 'acme'})}); // member reads
+    expect(llmKeyAccess('u_ada', 'acme', true)).toMatchObject({workspace: {slug: 'acme'}}); // owner
+    expect(llmKeyAccess('u_p1', 'acme', true)).toMatchObject({workspace: {slug: 'acme'}}); // admin
+    expect(llmKeyAccess('u_p2', 'acme', false)).toMatchObject({workspace: {slug: 'acme'}}); // member reads
     expect(llmKeyAccess('u_p2', 'acme', true)).toEqual({code: 'forbidden', status: 403});
   });
 

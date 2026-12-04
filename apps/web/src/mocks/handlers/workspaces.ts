@@ -1,15 +1,58 @@
-import {CreateWorkspaceRequest, DEFAULT_TASK_STATUSES, InviteMembersRequest, type InviteMembersResponse, type ApiErrorBody, type Workspace, type WorkspaceHome, type MemberList} from '@oxygen-pm/shared';
+import {
+  CreateWorkspaceRequest,
+  DEFAULT_TASK_STATUSES,
+  InviteMembersRequest,
+  MEMBER_MANAGERS,
+  UpdateMemberRoleRequest,
+  type ApiErrorBody,
+  type InviteList,
+  type InviteMembersResponse,
+  type MemberList,
+  type Workspace,
+  type WorkspaceHome,
+  type WorkspaceRole,
+} from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
 import {db, toProject} from '../db';
+import {workspaceAccess} from './access';
 
 const error = (code: string, status: number) => HttpResponse.json({code} satisfies ApiErrorBody, {status});
 
+type Failure = {code: string; status: number};
+
+/**
+ * Changes a member's role. Owners and admins manage members, but only an Owner grants or changes the
+ * Owner role, and the workspace always keeps at least one Owner.
+ */
+export function changeMemberRole(workspaceId: string, actor: WorkspaceRole, userId: string, role: WorkspaceRole): Failure | null {
+  const membership = db.memberships.find((m) => m.workspaceId === workspaceId && m.userId === userId);
+  if (!membership) return {code: 'member_not_found', status: 404};
+  if (actor !== 'owner' && (membership.role === 'owner' || role === 'owner')) return {code: 'forbidden', status: 403};
+  if (membership.role === 'owner' && role !== 'owner' && ownerCount(workspaceId) === 1) return {code: 'last_owner', status: 409};
+  membership.role = role;
+  return null;
+}
+
+/** Removes a member from the workspace and from its projects; same rules as `changeMemberRole`. */
+export function removeMember(workspaceId: string, actor: WorkspaceRole, userId: string): Failure | null {
+  const index = db.memberships.findIndex((m) => m.workspaceId === workspaceId && m.userId === userId);
+  const membership = db.memberships[index];
+  if (!membership) return {code: 'member_not_found', status: 404};
+  if (actor !== 'owner' && membership.role === 'owner') return {code: 'forbidden', status: 403};
+  if (membership.role === 'owner' && ownerCount(workspaceId) === 1) return {code: 'last_owner', status: 409};
+  db.memberships.splice(index, 1);
+  const projectIds = new Set(db.projects.filter((p) => p.workspaceId === workspaceId).map((p) => p.id));
+  db.projectMembers = db.projectMembers.filter((m) => !(m.userId === userId && projectIds.has(m.projectId)));
+  return null;
+}
+
+const ownerCount = (workspaceId: string) => db.memberships.filter((m) => m.workspaceId === workspaceId && m.role === 'owner').length;
+
 export const workspaceHandlers = [
   http.post('*/api/workspaces/:slug/invites', async ({params, request}) => {
-    const userId = db.sessionUserId;
-    if (!userId) return error('unauthenticated', 401);
-    const workspace = db.workspaces.find((w) => w.slug === params.slug);
-    if (!workspace) return error('workspace_not_found', 404);
+    const access = workspaceAccess(db.sessionUserId, params.slug, MEMBER_MANAGERS);
+    if ('code' in access) return error(access.code, access.status);
+    const {workspace} = access;
     const parsed = InviteMembersRequest.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return error('invalid_request', 400);
     // Accepted and stored; nothing is delivered in phase 1.
@@ -44,10 +87,33 @@ export const workspaceHandlers = [
     db.projectMembers.push({projectId, userId});
     return HttpResponse.json(workspace satisfies Workspace, {status: 201});
   }),
+  http.get('*/api/workspaces/:slug/invites', ({params}) => {
+    const access = workspaceAccess(db.sessionUserId, params.slug, MEMBER_MANAGERS);
+    if ('code' in access) return error(access.code, access.status);
+    const invites = db.invites.filter((i) => i.workspaceId === access.workspace.id).map(({email}) => ({email}));
+    return HttpResponse.json({invites} satisfies InviteList);
+  }),
+  http.patch('*/api/workspaces/:slug/members/:userId', async ({params, request}) => {
+    const access = workspaceAccess(db.sessionUserId, params.slug, MEMBER_MANAGERS);
+    if ('code' in access) return error(access.code, access.status);
+    const parsed = UpdateMemberRoleRequest.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return error('invalid_request', 400);
+    const failure = changeMemberRole(access.workspace.id, access.role, String(params.userId), parsed.data.role);
+    return failure ? error(failure.code, failure.status) : new HttpResponse(null, {status: 204});
+  }),
+  http.delete('*/api/workspaces/:slug/members/:userId', ({params}) => {
+    // Anyone may leave; removing someone else takes a manager.
+    const access = workspaceAccess(db.sessionUserId, params.slug);
+    if ('code' in access) return error(access.code, access.status);
+    const userId = String(params.userId);
+    if (userId !== db.sessionUserId && !(MEMBER_MANAGERS as readonly string[]).includes(access.role)) return error('forbidden', 403);
+    const failure = removeMember(access.workspace.id, access.role, userId);
+    return failure ? error(failure.code, failure.status) : new HttpResponse(null, {status: 204});
+  }),
   http.get('*/api/workspaces/:slug/members', ({params}) => {
-    if (!db.sessionUserId) return error('unauthenticated', 401);
-    const workspace = db.workspaces.find((w) => w.slug === params.slug);
-    if (!workspace) return error('workspace_not_found', 404);
+    const access = workspaceAccess(db.sessionUserId, params.slug);
+    if ('code' in access) return error(access.code, access.status);
+    const {workspace} = access;
     const members = db.memberships
       .filter((m) => m.workspaceId === workspace.id)
       .flatMap((m) => {

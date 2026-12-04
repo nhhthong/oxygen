@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {CreateWorkspaceRequest, RESERVED_SLUGS, WorkspaceSlug, slugify} from './workspace';
+import {CreateWorkspaceRequest, RESERVED_SLUGS, UpdateMemberRoleRequest, WorkspaceSlug, slugify} from './workspace';
 
 describe('WorkspaceSlug', () => {
   it.each(['acme', 'acme-labs', 'moon-labs-2', 'a1b'])('accepts %j', (slug) => {
@@ -39,5 +39,12 @@ describe('CreateWorkspaceRequest', () => {
 
   it('accepts name and slug', () => {
     expect(CreateWorkspaceRequest.safeParse({name: 'Moon Labs', slug: 'moon-labs'}).success).toBe(true);
+  });
+});
+
+describe('UpdateMemberRoleRequest', () => {
+  it('accepts the four roles and nothing else', () => {
+    for (const role of ['owner', 'admin', 'member', 'guest']) expect(UpdateMemberRoleRequest.safeParse({role}).success).toBe(true);
+    expect(UpdateMemberRoleRequest.safeParse({role: 'root'}).success).toBe(false);
   });
 });
