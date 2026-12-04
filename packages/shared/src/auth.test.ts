@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {ForgotPasswordRequest, ForgotPasswordResponse, LoginRequest, SignupRequest} from './auth';
+import {ForgotPasswordRequest, ForgotPasswordResponse, LoginRequest, SignupRequest, UpdateProfileRequest} from './auth';
 
 describe('ForgotPasswordRequest', () => {
   it('accepts an email address', () => {
@@ -41,5 +41,12 @@ describe('SignupRequest', () => {
     ['a 7-character password', {...valid, password: '1234567'}],
   ])('rejects %s', (_case, body) => {
     expect(SignupRequest.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('UpdateProfileRequest', () => {
+  it('trims the name and rejects a blank one', () => {
+    expect(UpdateProfileRequest.parse({name: '  Ada King '})).toEqual({name: 'Ada King'});
+    expect(UpdateProfileRequest.safeParse({name: '  '}).success).toBe(false);
   });
 });

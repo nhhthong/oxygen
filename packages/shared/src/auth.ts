@@ -33,6 +33,10 @@ export const SignupRequest = z.object({
 });
 export type SignupRequest = z.infer<typeof SignupRequest>;
 
+/** Body of `PATCH /api/auth/me`: the display name, as at signup. The email does not change here. */
+export const UpdateProfileRequest = z.object({name: SignupRequest.shape.name});
+export type UpdateProfileRequest = z.input<typeof UpdateProfileRequest>;
+
 export const ResendVerificationRequest = z.object({
   email: Email,
 });

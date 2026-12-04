@@ -8,9 +8,34 @@ const t = en.Settings;
 test.describe('settings', () => {
   test.beforeEach(({page}) => signIn(page));
 
-  test('API tokens: create shows the secret once, the list shows its prefix, revoke removes it', async ({page}) => {
+  test('profile: rename shows in the avatar menu; a reload restores the seed name', async ({page}) => {
+    const p = t.profile;
     await page.goto('/acme/settings');
-    await expect(page).toHaveURL('/acme/settings/tokens');
+    await expect(page).toHaveURL('/acme/settings/profile');
+    const main = page.getByRole('main');
+    const name = main.getByRole('textbox', {name: p.name});
+    await expect(name).toHaveValue('Ada Lovelace');
+    await expect(main.getByRole('textbox', {name: p.email})).toHaveValue('ada@oxygen.dev');
+    await expect(main.getByRole('textbox', {name: p.email})).not.toBeEditable();
+
+    await name.fill('  ');
+    await expect(main.getByText(p.nameError)).toBeVisible();
+    await expect(main.getByRole('button', {name: p.save})).toBeDisabled();
+    await name.fill('Ada King');
+    await main.getByRole('button', {name: p.save}).click();
+    await expect(page.getByRole('region', {name: 'Notifications'}).getByText(p.saved)).toBeVisible();
+
+    await page.getByRole('button', {name: en.Shell.accountMenu}).click();
+    await expect(page.getByRole('menuitem', {name: /Ada King/})).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // The mock data lives in the page: a reload brings back the seed.
+    await page.reload();
+    await expect(main.getByRole('textbox', {name: p.name})).toHaveValue('Ada Lovelace');
+  });
+
+  test('API tokens: create shows the secret once, the list shows its prefix, revoke removes it', async ({page}) => {
+    await page.goto('/acme/settings/tokens');
     const main = page.getByRole('main');
     await expect(main.getByRole('heading', {level: 2, name: t.tokens.title})).toBeVisible();
     await expect(main.getByRole('link', {name: t.nav.tokens})).toHaveAttribute('aria-current', 'true');

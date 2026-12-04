@@ -40,7 +40,7 @@ test.describe('app shell', () => {
         await expect(page.getByRole('main').getByRole('heading', {name: en.Placeholder[id]})).toBeVisible();
       }
       await nav.getByRole('link', {name: t.nav.settings, exact: true}).click();
-      await expect(page).toHaveURL('/acme/settings/tokens');
+      await expect(page).toHaveURL('/acme/settings/profile');
       await expect(page.getByRole('main').getByRole('heading', {name: en.Settings.title})).toBeVisible();
       await nav.getByRole('link', {name: 'Getting started'}).click();
       await expect(page).toHaveURL('/acme/projects/GS');

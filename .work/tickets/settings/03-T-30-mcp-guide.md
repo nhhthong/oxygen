@@ -4,7 +4,7 @@
 **Parent:** settings
 **Requirements:** R10.1
 **Blocked by:** T-28
-**Status:** in-review
+**Status:** done
 **Tracker:** https://github.com/nhhthong/playbook-chapter-1/issues/66
 **New infrastructure:** none
 **Files:** apps/web/src/app/[ws]/settings/mcp/page.tsx, apps/web/src/components/settings/McpGuide.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/settings.spec.ts, apps/web/src/components/settings/sections.ts
