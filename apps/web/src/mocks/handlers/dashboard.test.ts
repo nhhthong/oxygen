@@ -2,6 +2,7 @@ import {DEFAULT_TASK_STATUSES, type Task} from '@oxygen-pm/shared';
 import {describe, expect, it} from 'vitest';
 import {db, type MockProject} from '../db';
 import {summarizeDashboard} from './dashboard';
+import {summarize} from './projects';
 
 const now = new Date('2026-12-04T12:00:00.000Z');
 const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000).toISOString();
@@ -32,5 +33,35 @@ describe('summarizeDashboard', () => {
     const projects = [project('active'), project('active'), project('paused')];
     expect(summarizeDashboard(tasks, projects, '7', now).stats).toEqual({open: 2, overdue: 1, doneInRange: 1, activeProjects: 2});
     expect(summarizeDashboard(tasks, projects, '30', now).stats.doneInRange).toBe(2);
+  });
+});
+
+describe('workload and project progress', () => {
+  it('counts open tasks per member, most first, unassigned last', () => {
+    const [a, b] = db.users;
+    const tasks = [
+      task('todo', {assigneeId: b!.id}),
+      task('todo', {assigneeId: null}),
+      task('in_progress', {assigneeId: b!.id}),
+      task('todo', {assigneeId: a!.id}),
+      task('done', {assigneeId: a!.id}),
+      task('todo', {assigneeId: null}),
+      task('todo', {assigneeId: null}),
+    ];
+    const {workload} = summarizeDashboard(tasks, [], '7', now);
+    expect(workload).toEqual([
+      {userId: b!.id, name: b!.name, open: 2},
+      {userId: a!.id, name: a!.name, open: 1},
+      {userId: null, name: null, open: 3},
+    ]);
+  });
+
+  it('gives each project the Projects list progress, by name', () => {
+    const projects = db.projects.filter((p) => p.workspaceId === db.projects[0]!.workspaceId);
+    const summary = summarizeDashboard(db.tasks, projects, '7', now);
+    expect(summary.projects.map((p) => p.name)).toEqual(projects.map((p) => p.name).sort((x, y) => x.localeCompare(y)));
+    for (const p of summary.projects) {
+      expect(p.progress).toBe(summarize(projects.find((x) => x.key === p.key)!, db.tasks).progress);
+    }
   });
 });

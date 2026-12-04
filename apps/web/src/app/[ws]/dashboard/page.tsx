@@ -13,6 +13,8 @@ import {Grid} from '@astryxdesign/core/Grid';
 import {useDashboard} from '@/api/dashboard';
 import {StatusChart} from '@/components/dashboard/StatusChart';
 import {StatCards} from '@/components/dashboard/StatCards';
+import {ProjectProgressChart} from '@/components/dashboard/ProjectProgressChart';
+import {WorkloadChart} from '@/components/dashboard/WorkloadChart';
 
 /** The workspace's numbers and charts over a 7, 30 or 90 day range (`?range=`, 7 by default). */
 export default function DashboardPage({params}: {params: Promise<{ws: string}>}) {
@@ -44,7 +46,9 @@ export default function DashboardPage({params}: {params: Promise<{ws: string}>})
         <StatCards summary={dashboard.data} />
         <Grid columns={{minWidth: 480}} gap={4}>
           <StatusChart byStatus={dashboard.data.byStatus} />
+          <ProjectProgressChart ws={ws} projects={dashboard.data.projects} />
         </Grid>
+        <WorkloadChart workload={dashboard.data.workload} />
       </VStack>
     );
   }

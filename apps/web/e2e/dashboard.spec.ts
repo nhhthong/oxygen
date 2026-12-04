@@ -44,4 +44,23 @@ test.describe('dashboard', () => {
     await page.reload();
     await expect(tile(t.stats.doneInRange.replace('{days}', '30'))).toBeVisible();
   });
+
+  test('shows progress per project and open tasks per person from the API', async ({page}) => {
+    const response = dashboardResponse(page, '7');
+    await page.goto('/acme/dashboard');
+    const summary = DashboardSummary.parse(await (await response).json());
+    const main = page.getByRole('main');
+
+    const projects = main.getByRole('list', {name: t.projectProgress}).getByRole('listitem');
+    await expect(projects).toHaveCount(4);
+    for (const p of summary.projects) {
+      const bar = main.getByRole('progressbar', {name: t.progressLabel.replace('{name}', p.name)});
+      await expect(bar).toHaveAttribute('aria-valuenow', String(p.progress));
+    }
+
+    await expect(main.getByRole('img', {name: t.workload})).toBeVisible();
+    const people = main.getByRole('list', {name: t.workload}).getByRole('listitem');
+    await expect(people).toHaveText(summary.workload.map((w) => `${w.name ?? t.unassigned}: ${w.open}`));
+    expect(summary.workload.reduce((n, w) => n + w.open, 0)).toBe(summary.stats.open);
+  });
 });

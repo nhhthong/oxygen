@@ -397,6 +397,11 @@
     "range": {
       "label": "Time range",
       "option": "{days} days"
-    }
+    },
+    "projectProgress": "Progress per project",
+    "workload": "Open tasks per person",
+    "openTasks": "Open tasks",
+    "unassigned": "Unassigned",
+    "progressLabel": "{name} progress"
   }
 }

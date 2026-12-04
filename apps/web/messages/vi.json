@@ -397,6 +397,11 @@
     "range": {
       "label": "Khoảng thời gian",
       "option": "{days} ngày"
-    }
+    },
+    "projectProgress": "Tiến độ theo dự án",
+    "workload": "Việc đang mở theo người",
+    "openTasks": "Việc đang mở",
+    "unassigned": "Chưa giao",
+    "progressLabel": "Tiến độ {name}"
   }
 }

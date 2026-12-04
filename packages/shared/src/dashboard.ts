@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {ProjectKey} from './project';
 import {TaskStatusCategory} from './task';
 
 /** Days the Dashboard looks back over. */
@@ -18,5 +19,9 @@ export const DashboardSummary = z.object({
   stats: z.object({open: Count, overdue: Count, doneInRange: Count, activeProjects: Count}),
   /** Tasks per status category, in category order, zero counts included. */
   byStatus: z.array(z.object({category: TaskStatusCategory, count: Count})),
+  /** Every project of the workspace by name, with progress as on the Projects list. */
+  projects: z.array(z.object({key: ProjectKey, name: z.string(), progress: z.number().int().min(0).max(100)})),
+  /** Open tasks per member, most loaded first; `userId: null` (unassigned) last, only when it has tasks. */
+  workload: z.array(z.object({userId: z.string().nullable(), name: z.string().nullable(), open: Count})),
 });
 export type DashboardSummary = z.infer<typeof DashboardSummary>;
