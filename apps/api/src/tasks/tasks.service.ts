@@ -1,10 +1,11 @@
-import {BadRequestException, Injectable, NotFoundException} from '@nestjs/common';
+import {BadRequestException, Injectable, NotFoundException, Optional} from '@nestjs/common';
 import type {
   ApiErrorBody,
   BulkUpdateTasksRequest,
   CreateTaskRequest,
   Task,
   TaskActivity,
+  TaskAttachment,
   TaskComment,
   TaskDetail,
   TaskList,
@@ -14,6 +15,7 @@ import type {
   UpdateTaskRequest,
 } from '@oxygen-pm/shared';
 import {Prisma} from '@prisma/client';
+import {S3Service} from '../files/s3.service';
 import {PrismaService} from '../prisma/prisma.service';
 
 type TaskWithStatus = {
@@ -56,7 +58,10 @@ export function toTaskDto(row: TaskWithStatus): Task {
 
 @Injectable()
 export class TasksService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly s3?: S3Service,
+  ) {}
 
   private async assertAssignee(tx: Prisma.TransactionClient, workspaceId: string, assigneeId: string | null | undefined) {
     if (assigneeId === undefined || assigneeId === null) return;
@@ -250,11 +255,25 @@ export class TasksService {
         status: {select: {slug: true, name: true, category: true}},
         comments: {orderBy: {createdAt: 'asc'}},
         activity: {orderBy: {createdAt: 'asc'}},
+        attachments: {orderBy: {createdAt: 'asc'}},
       },
     });
     if (!task) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
+
+    const attachments: TaskAttachment[] = await Promise.all(
+      task.attachments.map(async (att) => ({
+        id: att.id,
+        taskId: att.taskId,
+        filename: att.filename,
+        contentType: att.contentType,
+        sizeBytes: att.sizeBytes,
+        uploaderId: att.uploaderId,
+        downloadUrl: this.s3 ? await this.s3.presignDownload(att.objectKey) : undefined,
+        createdAt: att.createdAt.toISOString(),
+      })),
+    );
 
     return {
       task: toTaskDto(task),
@@ -277,6 +296,7 @@ export class TasksService {
           createdAt: a.createdAt.toISOString(),
         }),
       ),
+      ...(attachments.length > 0 ? {attachments} : {}),
     };
   }
 

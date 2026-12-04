@@ -25,6 +25,7 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: postgresql://oxygen:oxygen@localhost:5432/oxygen
+      S3_ENDPOINT: http://localhost:8333
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -32,6 +33,9 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - run: |
+          docker run -d --name ci-s3 -p 8333:8333 chrislusf/seaweedfs:latest server -s3 -s3.port=8333
+          for i in $(seq 1 30); do curl -sf http://localhost:8333/ >/dev/null && break; sleep 1; done
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @oxygen-pm/api prisma:generate
       - run: pnpm --filter @oxygen-pm/api prisma:push

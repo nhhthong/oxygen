@@ -1,0 +1,116 @@
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  HttpCode,
+  NotFoundException,
+  Param,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  type ApiErrorBody,
+  ConfirmAttachmentRequest,
+  MAX_ATTACHMENT_BYTES,
+  PresignAttachmentRequest,
+  type PresignAttachmentResponse,
+  type TaskAttachment,
+} from '@oxygen-pm/shared';
+import {Prisma} from '@prisma/client';
+import {randomUUID} from 'node:crypto';
+import {AuthGuard} from '../auth/auth.guard';
+import {WorkspaceMemberGuard, type WorkspaceRequest} from '../common/workspace-member.guard';
+import {ZodValidationPipe} from '../common/zod-validation.pipe';
+import {PrismaService} from '../prisma/prisma.service';
+import {S3Service} from './s3.service';
+
+@Controller('api/workspaces/:slug/tasks/:key/attachments')
+@UseGuards(AuthGuard, WorkspaceMemberGuard)
+export class FilesController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly s3: S3Service,
+  ) {}
+
+  private async findTask(workspaceId: string, key: string) {
+    if (key.includes('\0')) {
+      throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+    }
+    const task = await this.prisma.task.findFirst({
+      where: {key, project: {workspaceId}},
+      select: {id: true},
+    });
+    if (!task) {
+      throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+    }
+    return task;
+  }
+
+  @Post('presign')
+  @HttpCode(200)
+  async presign(
+    @Req() req: WorkspaceRequest,
+    @Param('key') key: string,
+    @Body(new ZodValidationPipe(PresignAttachmentRequest)) body: PresignAttachmentRequest,
+  ): Promise<PresignAttachmentResponse> {
+    const task = await this.findTask(req.workspace.id, key);
+    const safeName = body.filename.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const objectKey = `workspaces/${req.workspace.id}/tasks/${task.id}/${randomUUID()}-${safeName}`;
+    const uploadUrl = await this.s3.presignUpload(objectKey, body.contentType);
+    return {objectKey, uploadUrl};
+  }
+
+  @Post()
+  @HttpCode(201)
+  async confirm(
+    @Req() req: WorkspaceRequest,
+    @Param('key') key: string,
+    @Body(new ZodValidationPipe(ConfirmAttachmentRequest)) body: ConfirmAttachmentRequest,
+  ): Promise<TaskAttachment> {
+    const task = await this.findTask(req.workspace.id, key);
+    const expectedPrefix = `workspaces/${req.workspace.id}/tasks/${task.id}/`;
+    if (!body.objectKey.startsWith(expectedPrefix) || body.objectKey.split('/').includes('..')) {
+      throw new BadRequestException({code: 'invalid_request'} satisfies ApiErrorBody);
+    }
+
+    const head = await this.s3.headObject(body.objectKey);
+    if (!head) {
+      throw new BadRequestException({code: 'upload_not_found'} satisfies ApiErrorBody);
+    }
+    if (head.sizeBytes < 1 || head.sizeBytes > MAX_ATTACHMENT_BYTES) {
+      await this.s3.deleteObject(body.objectKey);
+      throw new BadRequestException({code: 'invalid_request'} satisfies ApiErrorBody);
+    }
+
+    try {
+      const saved = await this.prisma.taskAttachment.create({
+        data: {
+          taskId: task.id,
+          objectKey: body.objectKey,
+          filename: body.filename,
+          contentType: body.contentType,
+          sizeBytes: head.sizeBytes,
+          uploaderId: req.user.id,
+        },
+      });
+      const downloadUrl = await this.s3.presignDownload(saved.objectKey);
+      return {
+        id: saved.id,
+        taskId: saved.taskId,
+        filename: saved.filename,
+        contentType: saved.contentType,
+        sizeBytes: saved.sizeBytes,
+        uploaderId: saved.uploaderId,
+        downloadUrl,
+        createdAt: saved.createdAt.toISOString(),
+      };
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException({code: 'attachment_exists'} satisfies ApiErrorBody);
+      }
+      throw err;
+    }
+  }
+}

@@ -1,4 +1,15 @@
-import {Task, TaskDetail, TaskList, type BulkUpdateTasksRequest, type CreateTaskRequest, type TaskListQuery} from '@oxygen-pm/shared';
+import {
+  PresignAttachmentResponse,
+  Task,
+  TaskAttachment,
+  TaskDetail,
+  TaskList,
+  type BulkUpdateTasksRequest,
+  type ConfirmAttachmentRequest,
+  type CreateTaskRequest,
+  type PresignAttachmentRequest,
+  type TaskListQuery,
+} from '@oxygen-pm/shared';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {apiRequest} from './client';
 
@@ -35,5 +46,29 @@ export function useCreateTask(slug: string) {
     mutationFn: (request: CreateTaskRequest) =>
       apiRequest(`/workspaces/${encodeURIComponent(slug)}/tasks`, {method: 'POST', body: request, response: Task}),
     onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug]}),
+  });
+}
+
+export function usePresignAttachment(slug: string, key: string) {
+  return useMutation({
+    mutationFn: (request: PresignAttachmentRequest) =>
+      apiRequest(`/workspaces/${encodeURIComponent(slug)}/tasks/${encodeURIComponent(key)}/attachments/presign`, {
+        method: 'POST',
+        body: request,
+        response: PresignAttachmentResponse,
+      }),
+  });
+}
+
+export function useConfirmAttachment(slug: string, key: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: ConfirmAttachmentRequest) =>
+      apiRequest(`/workspaces/${encodeURIComponent(slug)}/tasks/${encodeURIComponent(key)}/attachments`, {
+        method: 'POST',
+        body: request,
+        response: TaskAttachment,
+      }),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug, 'tasks', 'detail', key]}),
   });
 }
