@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   type ApiErrorBody,
@@ -20,10 +21,14 @@ import {
 } from '@oxygen-pm/shared';
 import {Prisma} from '@prisma/client';
 import {PrismaService} from '../prisma/prisma.service';
+import {RealtimeGateway} from '../realtime/realtime.gateway';
 
 @Injectable()
 export class WorkspacesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly realtime?: RealtimeGateway,
+  ) {}
 
   async createWorkspace(userId: string, body: CreateWorkspaceRequest): Promise<Workspace> {
     try {
@@ -178,6 +183,7 @@ export class WorkspacesService {
         data: {leadId: null},
       });
     });
+    await this.realtime?.evictUserFromWorkspace(workspaceId, targetUserId);
   }
 
   async inviteMembers(workspaceId: string, body: InviteMembersRequest): Promise<InviteMembersResponse> {
