@@ -9,8 +9,21 @@ import {
 } from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
 import {db, type MockProject} from '../db';
+import {summarize} from './projects';
 
 const error = (code: string, status: number) => HttpResponse.json({code} satisfies ApiErrorBody, {status});
+
+/** Open tasks per assignee, most loaded first; unassigned last. */
+function workload(open: Task[]): DashboardSummary['workload'] {
+  const counts = new Map<string | null, number>();
+  for (const t of open) counts.set(t.assigneeId, (counts.get(t.assigneeId) ?? 0) + 1);
+  const rows = [...counts]
+    .filter(([userId]) => userId !== null)
+    .map(([userId, n]) => ({userId, name: db.users.find((u) => u.id === userId)?.name ?? null, open: n}))
+    .sort((a, b) => b.open - a.open || (a.name ?? '').localeCompare(b.name ?? ''));
+  const unassigned = counts.get(null);
+  return unassigned ? [...rows, {userId: null, name: null, open: unassigned}] : rows;
+}
 
 /** The Dashboard numbers for a workspace's tasks and projects, looking back `range` days from `now`. */
 export function summarizeDashboard(tasks: Task[], projects: MockProject[], range: DashboardRange, now: Date): DashboardSummary {
@@ -30,6 +43,10 @@ export function summarizeDashboard(tasks: Task[], projects: MockProject[], range
       category,
       count: tasks.filter((t) => t.status.category === category).length,
     })),
+    projects: projects
+      .map((p) => ({key: p.key, name: p.name, progress: summarize(p, tasks).progress}))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    workload: workload(open),
   };
 }
 
