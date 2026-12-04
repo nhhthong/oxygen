@@ -76,6 +76,25 @@ test.describe('settings', () => {
     await expect(main.getByLabel(l.apiKey)).toBeVisible();
     await expect(main.getByText('••••1234')).toHaveCount(0);
   });
+
+  test('MCP guide: server URL, Claude Code and Claude Desktop config with a token placeholder, tools, link to tokens', async ({page}) => {
+    const m = t.mcp;
+    await page.goto('/acme/settings/mcp');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', {level: 2, name: m.title})).toBeVisible();
+    const url = 'http://localhost:3100/mcp';
+    await expect(main.getByText(url, {exact: true})).toBeVisible();
+    await expect(main.getByText(`claude mcp add --transport http oxygen ${url}`)).toBeVisible();
+    await expect(main.getByText(`"AUTH_HEADER": "Bearer ${m.tokenPlaceholder}"`)).toBeVisible();
+    await expect(main.getByRole('button', {name: /copy/i}).first()).toBeVisible();
+    for (const kind of ['read', 'write'] as const) {
+      await expect(main.getByRole('list', {name: m.tools[kind]}).getByRole('listitem')).toHaveCount(4);
+    }
+    await expect(main.getByText('create_task')).toBeVisible();
+
+    await main.getByRole('link', {name: 'Create an API token'}).click();
+    await expect(page).toHaveURL('/acme/settings/tokens');
+  });
 });
 
 test.describe('settings as a member', () => {

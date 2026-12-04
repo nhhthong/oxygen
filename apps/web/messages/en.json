@@ -409,7 +409,8 @@
     "title": "Settings",
     "nav": {
       "tokens": "API tokens",
-      "llm": "LLM key"
+      "llm": "LLM key",
+      "mcp": "MCP"
     },
     "tokens": {
       "title": "API tokens",
@@ -476,6 +477,41 @@
       "loadFailed": "The LLM key could not be loaded.",
       "loading": "Loading the LLM key",
       "managersOnly": "Only workspace owners and admins can change the LLM key."
+    },
+    "mcp": {
+      "title": "MCP",
+      "description": "Connect an AI agent, like Claude Code or Claude Desktop, to Oxygen over the Model Context Protocol. The agent acts with your permissions, and every change it makes is labelled \"via agent\".",
+      "tokenPlaceholder": "YOUR_TOKEN",
+      "step1": {
+        "title": "1. Create a token",
+        "body": "<link>Create an API token</link> for the agent and copy it. Use one token per agent so you can revoke it alone."
+      },
+      "step2": {
+        "title": "2. Server URL",
+        "body": "Oxygen serves MCP over Streamable HTTP at this address."
+      },
+      "serverUrl": "Server URL",
+      "step3": {
+        "title": "3. Add Oxygen to your client",
+        "claudeCode": "In a terminal, replace YOUR_TOKEN with your token and run:",
+        "claudeDesktop": "For Claude Desktop, add this to <code>claude_desktop_config.json</code> and restart the app:"
+      },
+      "tools": {
+        "title": "Tools the agent gets",
+        "body": "The same tools the in-app assistant uses.",
+        "read": "Read",
+        "write": "Write",
+        "descriptions": {
+          "list_projects": "Projects in your workspaces.",
+          "list_tasks": "Tasks, filtered by project, status or assignee.",
+          "get_task": "One task with its comments and activity.",
+          "search": "Projects and tasks matching a query.",
+          "create_task": "Create a task in a project.",
+          "update_task": "Change a task's title, status, priority or due date.",
+          "assign": "Assign a task to a member, or unassign it.",
+          "comment": "Add a comment to a task."
+        }
+      }
     }
   }
 }
