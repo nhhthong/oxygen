@@ -4,7 +4,7 @@
 **Parent:** settings
 **Requirements:** R10.2
 **Blocked by:** T-28
-**Status:** in-review
+**Status:** done
 **Tracker:** https://github.com/nhhthong/playbook-chapter-1/issues/67
 **New infrastructure:** none
 **Files:** packages/shared/src/auth.ts, packages/shared/src/auth.test.ts, apps/web/src/mocks/handlers/auth.ts, apps/web/src/mocks/handlers/auth.test.ts, apps/web/src/api/auth.ts, apps/web/src/app/[ws]/settings/profile/page.tsx, apps/web/src/components/settings/ProfileForm.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/settings.spec.ts, apps/web/e2e/shell.spec.ts, apps/web/src/components/settings/sections.ts, apps/web/src/components/shell/UserMenu.tsx, apps/web/src/components/shell/AppFrame.tsx

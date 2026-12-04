@@ -5,7 +5,7 @@ import {
   type CreateWorkspaceRequest,
   type InviteMembersRequest,
 } from '@oxygen-pm/shared';
-import {useMutation, useQuery} from '@tanstack/react-query';
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {apiRequest} from './client';
 
 export function getWorkspaceHome(slug: string) {
@@ -33,5 +33,9 @@ export function inviteMembers(slug: string, body: InviteMembersRequest) {
 }
 
 export function useInviteMembers(slug: string) {
-  return useMutation({mutationFn: (body: InviteMembersRequest) => inviteMembers(slug, body)});
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: InviteMembersRequest) => inviteMembers(slug, body),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug, 'invites']}),
+  });
 }

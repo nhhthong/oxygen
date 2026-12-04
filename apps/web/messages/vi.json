@@ -409,6 +409,7 @@
     "title": "Cài đặt",
     "nav": {
       "profile": "Hồ sơ",
+      "members": "Thành viên",
       "tokens": "API token",
       "llm": "Khóa LLM",
       "mcp": "MCP"
@@ -526,6 +527,46 @@
       "saved": "Đã lưu hồ sơ.",
       "saveFailed": "Không lưu được hồ sơ. Hãy thử lại.",
       "loading": "Đang tải hồ sơ"
+    },
+    "members": {
+      "title": "Thành viên",
+      "description": "Những người trong workspace này và quyền của họ. Owner và admin quản lý thành viên.",
+      "columns": {
+        "member": "Thành viên",
+        "role": "Vai trò",
+        "actions": "Thao tác"
+      },
+      "you": "{name} (bạn)",
+      "roleOf": "Vai trò của {name}",
+      "roles": {
+        "owner": "Owner",
+        "admin": "Admin",
+        "member": "Thành viên",
+        "guest": "Khách"
+      },
+      "invite": "Mời",
+      "inviteTitle": "Mời thành viên",
+      "inviteEmails": "Địa chỉ email",
+      "inviteHint": "Tối đa {max}, cách nhau bằng dấu phẩy, khoảng trắng hoặc xuống dòng. Họ tham gia với vai trò thành viên.",
+      "inviteError": "Nhập từ 1 đến {max} email hợp lệ, không trùng nhau.",
+      "invited": "Đã gửi {count} lời mời",
+      "pending": "Lời mời đang chờ",
+      "pendingBadge": "Đang chờ",
+      "cancel": "Hủy",
+      "remove": "Xóa",
+      "leave": "Rời đi",
+      "removeTitle": "Xóa {name}?",
+      "removeDescription": "Họ mất quyền truy cập workspace này và các project. Task của họ vẫn còn.",
+      "leaveTitle": "Rời workspace này?",
+      "leaveDescription": "Bạn mất quyền truy cập workspace này và các project.",
+      "errors": {
+        "lastOwner": "Workspace cần ít nhất một owner. Hãy chọn thêm owner khác trước.",
+        "forbidden": "Bạn không có quyền thực hiện việc này.",
+        "failed": "Không lưu được thay đổi. Hãy thử lại.",
+        "inviteFailed": "Không gửi được lời mời. Hãy thử lại."
+      },
+      "loadFailed": "Không tải được danh sách thành viên.",
+      "loading": "Đang tải thành viên"
     }
   }
 }
