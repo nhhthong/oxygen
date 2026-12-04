@@ -3,13 +3,25 @@ import {AuthModule} from './auth/auth.module';
 import {DashboardModule} from './dashboard/dashboard.module';
 import {FilesModule} from './files/files.module';
 import {HealthController} from './health.controller';
+import {McpModule} from './mcp/mcp.module';
 import {ProjectsModule} from './projects/projects.module';
 import {RealtimeModule} from './realtime/realtime.module';
 import {TasksModule} from './tasks/tasks.module';
+import {TokensModule} from './tokens/tokens.module';
 import {WorkspacesModule} from './workspaces/workspaces.module';
 
 @Module({
-  imports: [AuthModule, WorkspacesModule, ProjectsModule, TasksModule, DashboardModule, FilesModule, RealtimeModule],
+  imports: [
+    AuthModule,
+    WorkspacesModule,
+    ProjectsModule,
+    TasksModule,
+    DashboardModule,
+    FilesModule,
+    RealtimeModule,
+    TokensModule,
+    McpModule,
+  ],
   controllers: [HealthController],
 })
 export class AppModule {}
