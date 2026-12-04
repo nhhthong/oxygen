@@ -17,6 +17,7 @@
 
 ## Domain
 - User → Workspace → Project → Task. Workspace roles: Owner, Admin, Member, Guest; every member sees every project. Keep a project-member table for later private projects.
+- Members: Owners and Admins invite, change roles and remove; everyone else sees the list and may leave. Only an Owner grants or changes the Owner role, and a workspace always keeps at least one Owner. A non-member gets 404, like an unknown workspace.
 - Project: name, key (task prefix), icon/color, description, lead, members, status (Active/Paused/Completed/Archived), start/end date.
 - Task: key (`OXY-123`), title, rich-text description, status, priority (None/Low/Medium/High/Urgent), one assignee, due date, labels, creator, timestamps. Later: subtasks, estimate, watchers.
 - Statuses defined per project; new projects get Backlog, Todo, In Progress, In Review, Done, Canceled.

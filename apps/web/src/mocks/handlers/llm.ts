@@ -1,6 +1,7 @@
-import {LLM_KEY_MANAGERS, SaveLlmKeyRequest, type ApiErrorBody, type LlmKeySettings, type Workspace} from '@oxygen-pm/shared';
+import {LLM_KEY_MANAGERS, SaveLlmKeyRequest, type ApiErrorBody, type LlmKeySettings} from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
 import {db} from '../db';
+import {workspaceAccess} from './access';
 
 const error = (code: string, status: number) => HttpResponse.json({code} satisfies ApiErrorBody, {status});
 
@@ -19,18 +20,9 @@ export function saveLlmKey(workspaceId: string, request: SaveLlmKeyRequest, now:
   return llmKeySettings(workspaceId);
 }
 
-/**
- * Who may do what with a workspace's key. Any member reads it; only owners and admins change it.
- * A non-member gets the same answer as for a workspace that does not exist, so slugs do not leak.
- */
-export function llmKeyAccess(userId: string | null, slug: unknown, write: boolean): {workspace: Workspace} | {code: string; status: number} {
-  if (!userId) return {code: 'unauthenticated', status: 401};
-  const workspace = db.workspaces.find((w) => w.slug === slug);
-  const membership = workspace && db.memberships.find((m) => m.workspaceId === workspace.id && m.userId === userId);
-  if (!workspace || !membership) return {code: 'workspace_not_found', status: 404};
-  if (write && !(LLM_KEY_MANAGERS as readonly string[]).includes(membership.role)) return {code: 'forbidden', status: 403};
-  return {workspace};
-}
+/** Any member reads the key; only owners and admins change it. */
+export const llmKeyAccess = (userId: string | null, slug: unknown, write: boolean) =>
+  workspaceAccess(userId, slug, write ? LLM_KEY_MANAGERS : undefined);
 
 export const llmHandlers = [
   http.get('*/api/workspaces/:slug/llm-key', ({params}) => {
