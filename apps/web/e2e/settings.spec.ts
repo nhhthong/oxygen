@@ -19,7 +19,8 @@ test.describe('settings', () => {
     await main.getByRole('button', {name: t.tokens.create}).click();
     const dialog = page.getByRole('dialog', {name: t.tokens.dialogTitle});
     await dialog.getByRole('button', {name: t.tokens.create}).click();
-    await expect(dialog.getByText(t.tokens.nameError)).toBeVisible();
+    // The dialog repeats the error in its live region.
+    await expect(dialog.getByText(t.tokens.nameError).first()).toBeVisible();
     await dialog.getByRole('textbox', {name: t.tokens.name}).fill('CI bot');
     const created = page.waitForResponse((res) => res.url().endsWith('/api/tokens') && res.request().method() === 'POST');
     await dialog.getByRole('button', {name: t.tokens.create}).click();
