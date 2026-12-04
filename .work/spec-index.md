@@ -54,7 +54,7 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 - work-tracking: R1.1–R1.4, R3.3 quick create, R8.1, R8.2, R9.1–R9.7 (R11.1 seed and R1.3 Task schema arrive with T-10). Cut: epic #30, tickets #31–#42 (two-way: ran).
 - insights: R7.1–R7.3. Cut: epic #54, tickets #55–#58 (two-way: skipped, 4 tickets, no named system or reshaped data). T-24 (#55): status chart, charts library by prototype. T-25 (#56): stat cards, range. T-26 (#57): project progress, workload. T-27 (#58): recent activity.
 - settings: R10.1, R10.2. Cut: T-28..T-32 (#63). T-28 API tokens create, copy once, revoke. T-29 workspace LLM key, masked. T-30 MCP connection guide. T-31 profile name. T-32 members, roles, invites. Two-way: skipped, 5 tickets, UI-only mock, no named system.
-- backend: R0.7–R0.10, R2.1, R2.2. Not cut; after phase 1.
+- backend: R0.7–R0.10, R2.1, R2.2. Cut: epic #82, tickets #83–#94 (two-way: ran). T-33 (#83)..T-44 (#94).
 
 ## Decisions
 - D-1: Settings phase 1 includes profile and members as UI only (routes vs Phase 1 UI list differed).
