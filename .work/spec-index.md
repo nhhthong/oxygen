@@ -52,7 +52,7 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 - public-and-auth: R0.1–R0.6, R4.1, R5.1–R5.3, R11.2. Cut: epic #3, tickets #4–#11. T-1 (#4): monorepo, Astryx hero, i18n, CI smoke. T-2 (#5): forgot-password on zod contract, MSW, TanStack Query. T-3 (#6): workspace home placeholder, slug rules. T-4 (#7): login with login-split, mocked session. T-5 (#8): sign up with verify-email state. T-6 (#9): onboarding step 1 creates the workspace. T-7 (#10): invites, Get started, en/vi journey. T-8 (#11): landing sections, language switch. Done.
 - app-shell-home: R3.1–R3.3, R6.1, R6.2 (+ R11.1, R1.3 first needed by Home). Cut: epic #21, tickets #22–#24. T-9 (#22): side-nav shell, ⌘K palette, session guard, logout. T-10 (#23): Task schema, faker seed, chat landing with my tasks. T-11 (#24): chat conversation, history sidebar, mocked replies.
 - work-tracking: R1.1–R1.4, R3.3 quick create, R8.1, R8.2, R9.1–R9.7 (R11.1 seed and R1.3 Task schema arrive with T-10). Cut: epic #30, tickets #31–#42 (two-way: ran).
-- insights: R7.1–R7.3. Not cut.
+- insights: R7.1–R7.3. Cut: epic #54, tickets #55–#58 (two-way: skipped, 4 tickets, no named system or reshaped data). T-24 (#55): status chart, charts library by prototype. T-25 (#56): stat cards, range. T-26 (#57): project progress, workload. T-27 (#58): recent activity.
 - settings: R10.1, R10.2. Not cut.
 - backend: R0.7–R0.10, R2.1, R2.2. Not cut; after phase 1.
 
@@ -66,7 +66,7 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 | `next-intl` | R0.2 | built by T-1 |
 | GitHub Actions + Playwright | R0.6 | built by T-1 |
 | zod + TanStack Query + MSW + seeded faker | R0.5, R11.1 | built by T-2; faker seed by T-10 |
-| `@astryxdesign/charts` (canary; Recharts fallback) | R7.2 | to prototype |
+| `@astryxdesign/charts` (canary; Recharts fallback) | R7.2 | built by T-24: `0.7.17-canary.g4493a3c` (D-5) |
 | NestJS, PostgreSQL, Prisma | R0.7 | backend phase |
 | Better Auth | R0.7, R5.1 | backend phase; prototype NestJS integration first |
 | S3/MinIO | R0.8, R9.6 | backend phase |

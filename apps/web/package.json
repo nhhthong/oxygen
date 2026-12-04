@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@astryxdesign/charts": "0.7.17-canary.g4493a3c",
     "@astryxdesign/core": "0.7.17",
     "@astryxdesign/theme-neutral": "0.7.17",
     "@faker-js/faker": "10.6.0",

@@ -58,6 +58,7 @@
   - Tasks by status, progress per project, workload per person, recent activity.
   - Range: 7, 30 or 90 days.
   - Charts: `@astryxdesign/charts` (canary). Fall back to Recharts if it fails a prototype.
+    - Prototype passed (D-5): pinned `0.7.17-canary.g4493a3c`, the last canary before core 0.7.17; its exact canary peer on core only warns.
 - Projects: table by default, grid toggle.
   - Columns: name, lead, progress %, open tasks, status, end date.
   - Status filter. "New project" opens a dialog.
