@@ -28,7 +28,7 @@ ASK: diff ~650 lines, over the ~400 cap: split? -> two PRs under this ticket: (1
 D-4: task status shape and faker seed (see notes).
 Goal: Home greets with the `ai-chat-landing` prompt box, suggested prompts and my 5 nearest-due open tasks.
 - PR 1: shared Task schemas, seed (120 tasks), `GET /api/workspaces/:slug/tasks`.
-- PR 2: `ChatLanding` (ChatComposer + ClickableCard prompts that fill the box), `MyTasks` (List, due badges, overdue marked), Home page keeps the unknown-workspace state.
+- PR 2: `ChatLanding` (centered ChatComposer + compact prompt chips that fill the box), `MyTasks` (List, due badges, overdue marked), Home page keeps the unknown-workspace state.
 - Proof: `pnpm lint` 0 problems; `pnpm typecheck` ok; `pnpm test` 73 passed (shared 64, web 9); `pnpm exec playwright test` 37 passed. VERIFIED.
 - Sending a message is a no-op until T-11.
 - ClickableCard content covers its invisible button: e2e clicks the card heading, as a user would.

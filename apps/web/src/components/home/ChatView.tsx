@@ -1,6 +1,8 @@
 'use client';
 
+import type {CSSProperties} from 'react';
 import {useTranslations} from 'next-intl';
+import {SparklesIcon} from '@heroicons/react/24/outline';
 import type {ChatMessage as Message} from '@oxygen-pm/shared';
 import {
   ChatComposer,
@@ -10,11 +12,15 @@ import {
   ChatMessageList,
   ChatMessageMetadata,
 } from '@astryxdesign/core/Chat';
-import {Avatar} from '@astryxdesign/core/Avatar';
-import {Badge} from '@astryxdesign/core/Badge';
-import {Timestamp} from '@astryxdesign/core/Timestamp';
+import {Icon} from '@astryxdesign/core/Icon';
 
-/** Astryx `ai-chat` conversation: messages above, composer docked below. */
+const columnStyle: CSSProperties = {
+  width: '100%',
+  maxWidth: 740,
+  marginInline: 'auto',
+};
+
+/** Minimal AI chat conversation (Gemini / ChatGPT / Claude style): centered prose stream and docked composer. */
 export function ChatView({
   messages,
   pendingText,
@@ -38,44 +44,41 @@ export function ChatView({
       density="spacious"
       style={{height: '100%'}}
       composer={
-        <ChatComposer
-          value={draft}
-          onChange={onDraftChange}
-          onSubmit={onSubmit}
-          placeholder={tHome('placeholder')}
-          isDisabled={pendingText !== null}
-          status={error ? {type: 'error', message: t('sendFailed')} : undefined}
-        />
+        <div style={columnStyle}>
+          <ChatComposer
+            value={draft}
+            onChange={onDraftChange}
+            onSubmit={onSubmit}
+            placeholder={tHome('placeholder')}
+            isDisabled={pendingText !== null}
+            status={error ? {type: 'error', message: t('sendFailed')} : undefined}
+          />
+        </div>
       }>
-      <ChatMessageList isStreaming={pendingText !== null}>
-        {messages.map((message) =>
-          message.role === 'user' ? (
-            <ChatMessage key={message.id} sender="user">
-              <ChatMessageBubble
-                metadata={<ChatMessageMetadata timestamp={<Timestamp value={message.createdAt} format="time" />} />}>
-                {message.text}
-              </ChatMessageBubble>
+      <div style={columnStyle}>
+        <ChatMessageList isStreaming={pendingText !== null}>
+          {messages.map((message) =>
+            message.role === 'user' ? (
+              <ChatMessage key={message.id} sender="user">
+                <ChatMessageBubble>{message.text}</ChatMessageBubble>
+              </ChatMessage>
+            ) : (
+              <ChatMessage
+                key={message.id}
+                sender="assistant"
+                name={t('assistantName')}
+                avatar={<Icon icon={SparklesIcon} size="md" color="accent" />}>
+                <ChatMessageBubble variant="ghost">{message.text}</ChatMessageBubble>
+              </ChatMessage>
+            ),
+          )}
+          {pendingText !== null && (
+            <ChatMessage sender="user">
+              <ChatMessageBubble metadata={<ChatMessageMetadata status="sending" />}>{pendingText}</ChatMessageBubble>
             </ChatMessage>
-          ) : (
-            <ChatMessage
-              key={message.id}
-              sender="assistant"
-              name={t('assistantName')}
-              avatar={<Avatar name={t('assistantName')} size="md" tooltip={false} />}>
-              <ChatMessageBubble
-                variant="ghost"
-                metadata={<ChatMessageMetadata footer={<Badge variant="info" label={t('preview')} />} />}>
-                {message.text}
-              </ChatMessageBubble>
-            </ChatMessage>
-          ),
-        )}
-        {pendingText !== null && (
-          <ChatMessage sender="user">
-            <ChatMessageBubble metadata={<ChatMessageMetadata status="sending" />}>{pendingText}</ChatMessageBubble>
-          </ChatMessage>
-        )}
-      </ChatMessageList>
+          )}
+        </ChatMessageList>
+      </div>
     </ChatLayout>
   );
 }

@@ -7,13 +7,19 @@ import {VStack, HStack} from '@astryxdesign/core/Layout';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {ChatComposer} from '@astryxdesign/core/Chat';
 import {ClickableCard} from '@astryxdesign/core/ClickableCard';
-import {Grid} from '@astryxdesign/core/Grid';
 import {Icon} from '@astryxdesign/core/Icon';
 
 const SUGGESTIONS = ['week', 'today', 'blockers', 'create'] as const;
-const composerStyle: CSSProperties = {minHeight: 84};
+const composerStyle: CSSProperties = {minHeight: 72, borderRadius: 20};
+const headerStyle: CSSProperties = {textAlign: 'center'};
+const chipListStyle: CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  justifyContent: 'center',
+  gap: 8,
+};
 
-/** Astryx `ai-chat-landing`: greeting, a large prompt box and suggested prompts that fill it. */
+/** Minimal AI chat landing (Gemini / ChatGPT / Claude style): centered greeting, composer, and compact prompt chips. */
 export function ChatLanding({
   firstName,
   value,
@@ -29,11 +35,11 @@ export function ChatLanding({
 }) {
   const t = useTranslations('Home');
   return (
-    <VStack gap={6}>
-      <VStack gap={1}>
-        <HStack gap={2} vAlign="center">
+    <VStack gap={5}>
+      <VStack gap={2} hAlign="center" style={headerStyle}>
+        <HStack gap={2} vAlign="center" hAlign="center">
           <Icon icon={SparklesIcon} size="md" color="accent" />
-          <Text type="large" as="p">
+          <Text type="large" color="secondary" as="p">
             {t('greeting', {name: firstName})}
           </Text>
         </HStack>
@@ -49,24 +55,19 @@ export function ChatLanding({
         placeholder={t('placeholder')}
         style={composerStyle}
       />
-      <Grid columns={{minWidth: 240}} gap={3} role="list" aria-label={t('suggestionsLabel')}>
+      <div role="list" aria-label={t('suggestionsLabel')} style={chipListStyle}>
         {SUGGESTIONS.map((id) => (
           <div role="listitem" key={id}>
             <ClickableCard
               label={t(`suggestions.${id}.heading`)}
               variant="muted"
-              padding={3}
+              padding={2}
               onClick={() => onChange(t(`suggestions.${id}.prompt`))}>
-              <VStack gap={0.5}>
-                <Heading level={4}>{t(`suggestions.${id}.heading`)}</Heading>
-                <Text type="body" color="secondary" size="xsm">
-                  {t(`suggestions.${id}.prompt`)}
-                </Text>
-              </VStack>
+              <Heading level={4}>{t(`suggestions.${id}.heading`)}</Heading>
             </ClickableCard>
           </div>
         ))}
-      </Grid>
+      </div>
     </VStack>
   );
 }
