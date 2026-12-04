@@ -88,8 +88,45 @@ export type TaskListQuery = z.infer<typeof TaskListQuery>;
 export const TaskList = z.object({tasks: z.array(Task)});
 export type TaskList = z.infer<typeof TaskList>;
 
+export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+
+export const TaskAttachment = z.object({
+  id: z.string(),
+  taskId: z.string(),
+  filename: z.string().min(1).max(255),
+  contentType: z.string().min(1).max(127),
+  sizeBytes: z.number().int().min(1).max(MAX_ATTACHMENT_BYTES),
+  uploaderId: z.string(),
+  downloadUrl: z.string().url().optional(),
+  createdAt: z.iso.datetime(),
+});
+export type TaskAttachment = z.infer<typeof TaskAttachment>;
+
+export const PresignAttachmentRequest = z.object({
+  filename: z.string().trim().min(1).max(255),
+  contentType: z.string().trim().min(1).max(127),
+  sizeBytes: z.number().int().min(1).max(MAX_ATTACHMENT_BYTES),
+});
+export type PresignAttachmentRequest = z.infer<typeof PresignAttachmentRequest>;
+
+export const PresignAttachmentResponse = z.object({
+  objectKey: z.string(),
+  uploadUrl: z.string().url(),
+});
+export type PresignAttachmentResponse = z.infer<typeof PresignAttachmentResponse>;
+
+export const ConfirmAttachmentRequest = PresignAttachmentRequest.extend({
+  objectKey: z.string().min(1),
+});
+export type ConfirmAttachmentRequest = z.infer<typeof ConfirmAttachmentRequest>;
+
 /** `GET /api/workspaces/:slug/tasks/:key`: a task with its comments and history, oldest first. */
-export const TaskDetail = z.object({task: Task, comments: z.array(TaskComment), activity: z.array(TaskActivity)});
+export const TaskDetail = z.object({
+  task: Task,
+  comments: z.array(TaskComment),
+  activity: z.array(TaskActivity),
+  attachments: z.array(TaskAttachment).optional(),
+});
 export type TaskDetail = z.infer<typeof TaskDetail>;
 
 /** `GET /api/workspaces/:slug/projects/:key`: the project and its statuses in board order. */
