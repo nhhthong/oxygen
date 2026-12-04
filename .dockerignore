@@ -1,0 +1,11 @@
+**/node_modules
+.git
+.work
+**/.next
+**/dist
+**/test-results
+**/.turbo
+**/.env*
+!.env.example
+*.pem
+*.key
