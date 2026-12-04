@@ -402,6 +402,8 @@
     "workload": "Việc đang mở theo người",
     "openTasks": "Việc đang mở",
     "unassigned": "Chưa giao",
-    "progressLabel": "Tiến độ {name}"
+    "progressLabel": "Tiến độ {name}",
+    "activity": "Hoạt động gần đây",
+    "noActivity": "Không có hoạt động trong khoảng này."
   }
 }

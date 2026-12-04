@@ -4,8 +4,8 @@ import {DashboardQuery, DashboardSummary} from './dashboard';
 describe('DashboardSummary', () => {
   it('accepts status counts and rejects an unknown category', () => {
     const stats = {open: 1, overdue: 0, doneInRange: 2, activeProjects: 1};
-    expect(DashboardSummary.safeParse({range: '7', stats, byStatus: [{category: 'done', count: 3}], projects: [], workload: []}).success).toBe(true);
-    expect(DashboardSummary.safeParse({range: '7', stats, byStatus: [{category: 'blocked', count: 3}], projects: [], workload: []}).success).toBe(false);
+    expect(DashboardSummary.safeParse({range: '7', stats, byStatus: [{category: 'done', count: 3}], projects: [], workload: [], activity: []}).success).toBe(true);
+    expect(DashboardSummary.safeParse({range: '7', stats, byStatus: [{category: 'blocked', count: 3}], projects: [], workload: [], activity: []}).success).toBe(false);
   });
 });
 

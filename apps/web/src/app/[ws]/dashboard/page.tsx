@@ -15,6 +15,7 @@ import {StatusChart} from '@/components/dashboard/StatusChart';
 import {StatCards} from '@/components/dashboard/StatCards';
 import {ProjectProgressChart} from '@/components/dashboard/ProjectProgressChart';
 import {WorkloadChart} from '@/components/dashboard/WorkloadChart';
+import {RecentActivity} from '@/components/dashboard/RecentActivity';
 
 /** The workspace's numbers and charts over a 7, 30 or 90 day range (`?range=`, 7 by default). */
 export default function DashboardPage({params}: {params: Promise<{ws: string}>}) {
@@ -49,6 +50,7 @@ export default function DashboardPage({params}: {params: Promise<{ws: string}>})
           <ProjectProgressChart ws={ws} projects={dashboard.data.projects} />
         </Grid>
         <WorkloadChart workload={dashboard.data.workload} />
+        <RecentActivity ws={ws} activity={dashboard.data.activity} />
       </VStack>
     );
   }

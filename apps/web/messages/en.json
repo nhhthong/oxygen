@@ -402,6 +402,8 @@
     "workload": "Open tasks per person",
     "openTasks": "Open tasks",
     "unassigned": "Unassigned",
-    "progressLabel": "{name} progress"
+    "progressLabel": "{name} progress",
+    "activity": "Recent activity",
+    "noActivity": "No activity in this range."
   }
 }
