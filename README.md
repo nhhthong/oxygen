@@ -1,45 +1,71 @@
-# Oxygen
+<p align="center">
+  <a href="#quick-start">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
+      <img src="docs/brand/logo-light.svg" alt="Oxygen" width="320">
+    </picture>
+  </a>
+</p>
 
-Open-source project management for humans and AI agents.
+<p align="center"><b>Open-source project management for humans and AI agents</b></p>
 
-![Oxygen landing page](docs/images/landing.jpg)
+<p align="center">
+  <a href="#quick-start"><b>Quick start</b></a> •
+  <a href="#features"><b>Features</b></a> •
+  <a href="docs/DECISIONS.md"><b>Decisions</b></a> •
+  <a href="#roadmap"><b>Roadmap</b></a> •
+  <a href="LICENSE"><b>License</b></a>
+</p>
 
-> **Status: phase 1, front-end only.** The UI runs on in-memory mock data, so a page reload resets it. The NestJS and PostgreSQL backend comes next.
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/status-phase%201%20%C2%B7%20front--end-orange" alt="Phase 1, front-end only">
+</p>
+
+<p align="center">
+  <img src="docs/images/landing.jpg" alt="Oxygen landing page" width="100%">
+</p>
+
+> **Phase 1: front-end only.** The UI runs on in-memory mock data, so a reload resets it. The NestJS and PostgreSQL backend is next.
 
 ## Features
 
 - **Projects and tasks:** list and Kanban board, filters, grouping, bulk edit, quick create, `⌘K` palette.
-- **Dashboard:** open and overdue counts, tasks by status, progress per project, workload per person, recent activity.
-- **AI agents:** connection guide for MCP, personal API tokens, a workspace LLM key, and a chat on Home (replies are mocked for now).
+- **Dashboard:** open and overdue counts, status chart, progress per project, workload, recent activity.
+- **AI agents:** MCP connection guide, personal API tokens, workspace LLM key, chat on Home (mocked replies).
 - **Workspaces:** members with roles (Owner, Admin, Member, Guest), invites, profile.
 - **Interface:** English and Vietnamese, light and dark.
 
-![Kanban board](docs/images/board.jpg)
-
-![Dashboard](docs/images/dashboard.jpg)
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/board.jpg" alt="Kanban board"></td>
+    <td width="50%"><img src="docs/images/dashboard.jpg" alt="Dashboard"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Kanban board</sub></td>
+    <td align="center"><sub>Dashboard</sub></td>
+  </tr>
+</table>
 
 ## Quick start
 
-Needs Node.js 22.13 or later and [pnpm](https://pnpm.io) 10.
+Needs Node.js 22.13+ and [pnpm](https://pnpm.io) 10.
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-Open <http://localhost:3000> and log in with `ada@oxygen.dev` and `oxygen-demo`.
-
-## Commands
+Open <http://localhost:3000> and log in with `ada@oxygen.dev` / `oxygen-demo`.
 
 | Command | What it does |
 |---|---|
-| `pnpm dev` | Start the web app |
 | `pnpm lint` | Lint all packages |
 | `pnpm typecheck` | Type-check all packages |
-| `pnpm test` | Run unit tests (Vitest) |
+| `pnpm test` | Unit tests (Vitest) |
 | `pnpm e2e` | Build, start and test the web app (Playwright) |
 
-## Project layout
+## Layout
 
 ```
 apps/web         Next.js app (App Router)
@@ -47,18 +73,14 @@ packages/shared  zod schemas shared by the UI, the mocks and the future API
 docs             Decisions and agent workflow notes
 ```
 
-## Built with
-
-Next.js 16, React 19, [Astryx](https://github.com/meta/astryx) design system, next-intl, TanStack Query, MSW, zod, Vitest, Playwright.
+Built with Next.js 16, React 19, [Astryx](https://github.com/meta/astryx), next-intl, TanStack Query, MSW, zod, Vitest and Playwright.
 
 ## Roadmap
 
 - Backend: NestJS, PostgreSQL, authentication.
-- Writing comments, file attachments and real-time updates.
+- Comments, file attachments, real-time updates.
 - A real MCP server and in-app assistant.
 - Docker Compose for self-hosting.
-
-Settled design choices are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## License
 
