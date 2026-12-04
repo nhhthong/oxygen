@@ -4,7 +4,7 @@
 **Parent:** work-tracking
 **Requirements:** R8.1, R8.2
 **Blocked by:** T-12
-**Status:** in-review
+**Status:** done
 **Tracker:** #40
 **New infrastructure:** none
 **Files:** apps/web/src/app/[ws]/projects/page.tsx, apps/web/src/components/projects/ProjectsGrid.tsx, apps/web/src/components/projects/ProjectsToolbar.tsx, apps/web/src/components/projects/ProjectsTable.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/projects.spec.ts

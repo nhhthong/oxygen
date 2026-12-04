@@ -38,3 +38,15 @@ export type ProjectSummary = z.infer<typeof ProjectSummary>;
 
 export const ProjectList = z.object({projects: z.array(ProjectSummary)});
 export type ProjectList = z.infer<typeof ProjectList>;
+
+/**
+ * `POST /api/workspaces/:slug/projects`: answers the new project's `ProjectSummary` (201), or 409 `project_key_taken`.
+ * The project starts active, with the default statuses, the creator as lead and member, and the first colour no
+ * other project of the workspace uses.
+ */
+export const CreateProjectRequest = z.object({
+  name: z.string().trim().min(1).max(80),
+  key: ProjectKey,
+  description: z.string().trim().max(2000).default(''),
+});
+export type CreateProjectRequest = z.input<typeof CreateProjectRequest>;

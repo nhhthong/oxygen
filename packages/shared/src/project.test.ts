@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {Project, ProjectSummary} from './project';
+import {CreateProjectRequest, Project, ProjectSummary} from './project';
 
 const project = {
   id: 'p_oxy',
@@ -31,5 +31,17 @@ describe('ProjectSummary', () => {
     expect(ProjectSummary.safeParse({...project, progress: 50, openTasks: 3}).success).toBe(true);
     expect(ProjectSummary.safeParse({...project, progress: 50.5, openTasks: 3}).success).toBe(false);
     expect(ProjectSummary.safeParse({...project, progress: 101, openTasks: 3}).success).toBe(false);
+  });
+});
+
+describe('CreateProjectRequest', () => {
+  it('trims the name and defaults the description', () => {
+    expect(CreateProjectRequest.parse({name: '  Design ', key: 'DSN'})).toEqual({name: 'Design', key: 'DSN', description: ''});
+  });
+  it('rejects a bad key or an empty name', () => {
+    for (const key of ['dsn', 'D', '1AB', 'D-S', 'ABCDEFGHIJK']) {
+      expect(CreateProjectRequest.safeParse({name: 'Design', key}).success).toBe(false);
+    }
+    expect(CreateProjectRequest.safeParse({name: '   ', key: 'DSN'}).success).toBe(false);
   });
 });
