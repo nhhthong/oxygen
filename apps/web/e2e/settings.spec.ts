@@ -1,4 +1,4 @@
-import {CreateApiTokenResponse} from '@oxygen-pm/shared';
+import {CreateApiTokenResponse, MemberList} from '@oxygen-pm/shared';
 import en from '../messages/en.json' with {type: 'json'};
 import {expect, test} from './fixtures';
 import {signIn} from './helpers';
@@ -32,6 +32,54 @@ test.describe('settings', () => {
     // The mock data lives in the page: a reload brings back the seed.
     await page.reload();
     await expect(main.getByRole('textbox', {name: p.name})).toHaveValue('Ada Lovelace');
+  });
+
+  test.describe('members', () => {
+    // The browser logs the 409 of demoting the only owner, which the test does on purpose.
+    test.use({allowedConsoleError: /409.*\/api\/workspaces\/acme\/members\/u_ada\)$/});
+
+    test('members: roles, invite shows pending, change a role, remove, the last owner stays', async ({page}) => {
+      const m = t.members;
+      const response = page.waitForResponse((res) => res.url().endsWith('/api/workspaces/acme/members'));
+      await page.goto('/acme/settings/members');
+      const {members} = MemberList.parse(await (await response).json());
+      expect(members).toHaveLength(8);
+      const main = page.getByRole('main');
+      const row = (name: string) => main.getByRole('row').filter({hasText: name});
+      const [ada, admin, member] = members;
+      await expect(main.getByRole('heading', {level: 2, name: m.title})).toBeVisible();
+      await expect(row(ada!.email)).toContainText(m.you.replace('{name}', 'Ada Lovelace'));
+      await expect(row(ada!.email).getByRole('combobox')).toContainText(m.roles.owner);
+      await expect(row(admin!.email).getByRole('combobox')).toContainText(m.roles.admin);
+
+      // Invite: the address shows as pending.
+      await main.getByRole('button', {name: m.invite}).click();
+      const dialog = page.getByRole('dialog', {name: m.inviteTitle});
+      await dialog.getByRole('button', {name: m.invite}).click();
+      await expect(dialog.getByText(m.inviteError.replace('{max}', '20')).first()).toBeVisible();
+      await dialog.getByRole('textbox', {name: m.inviteEmails}).fill('new.hire@example.com');
+      await dialog.getByRole('button', {name: m.invite}).click();
+      await expect(dialog).toBeHidden();
+      await expect(main.getByRole('list', {name: m.pending}).getByText('new.hire@example.com')).toBeVisible();
+
+      // Change a role.
+      const pick = async (email: string, role: string) => {
+        await row(email).getByRole('combobox').click();
+        await page.getByRole('option', {name: role, exact: true}).click();
+      };
+      await pick(member!.email, m.roles.admin);
+      await expect(row(member!.email).getByRole('combobox')).toContainText(m.roles.admin);
+
+      // The only owner cannot be demoted.
+      await pick(ada!.email, m.roles.admin);
+      await expect(main.getByText(m.errors.lastOwner)).toBeVisible();
+      await expect(row(ada!.email).getByRole('combobox')).toContainText(m.roles.owner);
+
+      // Remove a member.
+      await row(admin!.email).getByRole('button', {name: m.remove}).click();
+      await page.getByRole('alertdialog', {name: m.removeTitle.replace('{name}', admin!.name)}).getByRole('button', {name: m.remove}).click();
+      await expect(row(admin!.email)).toBeHidden();
+    });
   });
 
   test('API tokens: create shows the secret once, the list shows its prefix, revoke removes it', async ({page}) => {
@@ -131,5 +179,20 @@ test.describe('settings as a member', () => {
     await expect(main.getByText(t.llm.managersOnly)).toBeVisible();
     await expect(main.getByLabel(t.llm.apiKey)).toHaveCount(0);
     await expect(main.getByRole('button', {name: t.llm.save})).toHaveCount(0);
+  });
+});
+
+test.describe('members as a member', () => {
+  test.beforeEach(({page}) => signIn(page, 'u_p2'));
+
+  test('a member sees the list but cannot invite, change roles or see pending invites', async ({page}) => {
+    await page.goto('/acme/settings/members');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('row')).toHaveCount(9);
+    await expect(main.getByRole('button', {name: t.members.invite})).toHaveCount(0);
+    await expect(main.getByRole('combobox')).toHaveCount(0);
+    // Leaving is always possible: only the member's own row has a button.
+    await expect(main.getByRole('button', {name: t.members.leave})).toHaveCount(1);
+    await expect(main.getByRole('button', {name: t.members.remove})).toHaveCount(0);
   });
 });

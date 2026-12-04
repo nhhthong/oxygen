@@ -409,6 +409,7 @@
     "title": "Settings",
     "nav": {
       "profile": "Profile",
+      "members": "Members",
       "tokens": "API tokens",
       "llm": "LLM key",
       "mcp": "MCP"
@@ -526,6 +527,46 @@
       "saved": "Profile saved.",
       "saveFailed": "The profile could not be saved. Try again.",
       "loading": "Loading your profile"
+    },
+    "members": {
+      "title": "Members",
+      "description": "People in this workspace and what they can do. Owners and admins manage members.",
+      "columns": {
+        "member": "Member",
+        "role": "Role",
+        "actions": "Actions"
+      },
+      "you": "{name} (you)",
+      "roleOf": "Role of {name}",
+      "roles": {
+        "owner": "Owner",
+        "admin": "Admin",
+        "member": "Member",
+        "guest": "Guest"
+      },
+      "invite": "Invite",
+      "inviteTitle": "Invite members",
+      "inviteEmails": "Email addresses",
+      "inviteHint": "Up to {max}, separated by commas, spaces or new lines. They join as members.",
+      "inviteError": "Enter 1 to {max} different, valid email addresses.",
+      "invited": "{count, plural, one {# invite sent} other {# invites sent}}",
+      "pending": "Pending invites",
+      "pendingBadge": "Pending",
+      "cancel": "Cancel",
+      "remove": "Remove",
+      "leave": "Leave",
+      "removeTitle": "Remove {name}?",
+      "removeDescription": "They lose access to this workspace and its projects. Their tasks stay.",
+      "leaveTitle": "Leave this workspace?",
+      "leaveDescription": "You lose access to this workspace and its projects.",
+      "errors": {
+        "lastOwner": "A workspace needs at least one owner. Make someone else an owner first.",
+        "forbidden": "You do not have permission to do that.",
+        "failed": "The change could not be saved. Try again.",
+        "inviteFailed": "The invites could not be sent. Try again."
+      },
+      "loadFailed": "Members could not be loaded.",
+      "loading": "Loading members"
     }
   }
 }
