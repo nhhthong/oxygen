@@ -1,9 +1,6 @@
 <p align="center">
   <a href="#quick-start">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
-      <img src="docs/brand/logo-light.svg" alt="Oxygen" width="320">
-    </picture>
+    <img src="docs/brand/logo-dark.svg" alt="Oxygen" width="320">
   </a>
 </p>
 
@@ -42,12 +39,28 @@ Oxygen is a self-hosted project management platform built for teams and AI codin
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/board.jpg" alt="Kanban board"></td>
+    <td width="50%"><img src="docs/images/home.jpg" alt="Home AI assistant"></td>
     <td width="50%"><img src="docs/images/dashboard.jpg" alt="Dashboard"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Kanban board</sub></td>
+    <td align="center"><sub>Home AI assistant</sub></td>
     <td align="center"><sub>Dashboard</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/board.jpg" alt="Kanban board"></td>
+    <td width="50%"><img src="docs/images/tasks.jpg" alt="Task list"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Kanban board</sub></td>
+    <td align="center"><sub>Task list</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/task-detail.jpg" alt="Task detail drawer"></td>
+    <td width="50%"><img src="docs/images/mcp-settings.jpg" alt="MCP server setup"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Task detail drawer</sub></td>
+    <td align="center"><sub>MCP server setup</sub></td>
   </tr>
 </table>
 
