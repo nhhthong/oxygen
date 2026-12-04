@@ -231,7 +231,25 @@
     "statusClause": "Status: {value}",
     "noMatch": "No projects with this status.",
     "openTasksCount": "{count, plural, one {# open task} other {# open tasks}}",
-    "countFiltered": "{shown} of {count} projects"
+    "countFiltered": "{shown} of {count} projects",
+    "create": {
+      "newProject": "New project",
+      "dialogTitle": "New project",
+      "fields": {
+        "name": "Name",
+        "key": "Key",
+        "keyHint": "Prefix of task keys, like OXY in OXY-123: 2–10 capital letters or digits.",
+        "description": "Description"
+      },
+      "errors": {
+        "name": "Enter a name.",
+        "key": "Use 2–10 capital letters or digits, starting with a letter.",
+        "keyTaken": "Another project already uses {key}.",
+        "failed": "Could not create the project."
+      },
+      "cancel": "Cancel",
+      "create": "Create project"
+    }
   },
   "Tasks": {
     "title": "Tasks",

@@ -55,4 +55,34 @@ test.describe('projects', () => {
     await cards.first().getByRole('heading').click();
     await expect(page).toHaveURL(`/acme/projects/${paused[0]!.key}`);
   });
+
+  test.describe('new project', () => {
+    // The browser logs the expected 409 for a taken key.
+    test.use({allowedConsoleError: /409.*\/api\/workspaces\/acme\/projects\)$/});
+
+    test('creates a project that shows in the table and the side nav until reload; a taken key is refused', async ({page}) => {
+      await page.goto('/acme/projects');
+      const main = page.getByRole('main');
+      await main.getByRole('button', {name: t.create.newProject}).click();
+      const dialog = page.getByRole('dialog', {name: t.create.dialogTitle});
+      await dialog.getByRole('textbox', {name: t.create.fields.name}).fill('Design');
+      const key = dialog.getByRole('textbox', {name: t.create.fields.key});
+      await expect(key).toHaveValue('DES');
+
+      await key.fill('OXY');
+      await dialog.getByRole('button', {name: t.create.create}).click();
+      await expect(dialog.getByText(t.create.errors.keyTaken.replace('{key}', 'OXY')).first()).toBeVisible();
+
+      await key.fill('DSN');
+      await dialog.getByRole('button', {name: t.create.create}).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(main.getByRole('row').filter({hasText: 'Design'})).toContainText(t.status.active);
+      await expect(main.getByText('5 projects')).toBeVisible();
+      await expect(page.getByRole('navigation').getByRole('link', {name: 'Design'})).toBeVisible();
+
+      await page.reload();
+      await expect(main.getByText('4 projects')).toBeVisible();
+      await expect(main.getByRole('row').filter({hasText: 'Design'})).toHaveCount(0);
+    });
+  });
 });

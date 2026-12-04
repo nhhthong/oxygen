@@ -231,7 +231,25 @@
     "statusClause": "Trạng thái: {value}",
     "noMatch": "Không có dự án nào ở trạng thái này.",
     "openTasksCount": "{count} việc đang mở",
-    "countFiltered": "{shown} / {count} dự án"
+    "countFiltered": "{shown} / {count} dự án",
+    "create": {
+      "newProject": "Dự án mới",
+      "dialogTitle": "Dự án mới",
+      "fields": {
+        "name": "Tên",
+        "key": "Mã",
+        "keyHint": "Tiền tố của mã công việc, như OXY trong OXY-123: 2–10 chữ in hoa hoặc số.",
+        "description": "Mô tả"
+      },
+      "errors": {
+        "name": "Hãy nhập tên.",
+        "key": "Dùng 2–10 chữ in hoa hoặc số, bắt đầu bằng chữ.",
+        "keyTaken": "Đã có dự án dùng mã {key}.",
+        "failed": "Không tạo được dự án."
+      },
+      "cancel": "Hủy",
+      "create": "Tạo dự án"
+    }
   },
   "Tasks": {
     "title": "Công việc",
