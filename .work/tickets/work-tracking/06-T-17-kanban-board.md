@@ -4,7 +4,7 @@
 **Parent:** work-tracking
 **Requirements:** R9.5
 **Blocked by:** T-16
-**Status:** in-review
+**Status:** done
 **Tracker:** #36
 **New infrastructure:** none
 **Files:** apps/web/src/app/[ws]/projects/[key]/page.tsx, apps/web/src/components/projects/KanbanBoard.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/project.spec.ts
