@@ -408,6 +408,7 @@
   "Settings": {
     "title": "Cài đặt",
     "nav": {
+      "profile": "Hồ sơ",
       "tokens": "API token",
       "llm": "Khóa LLM",
       "mcp": "MCP"
@@ -512,6 +513,19 @@
           "comment": "Thêm bình luận vào task."
         }
       }
+    },
+    "profile": {
+      "title": "Hồ sơ",
+      "description": "Cách đồng đội nhìn thấy bạn.",
+      "name": "Tên",
+      "nameError": "Nhập tên tối đa 80 ký tự.",
+      "email": "Email",
+      "emailHint": "Địa chỉ đăng nhập của bạn. Hiện chưa đổi được ở đây.",
+      "avatarHint": "Ảnh đại diện hiển thị chữ cái đầu tên bạn.",
+      "save": "Lưu",
+      "saved": "Đã lưu hồ sơ.",
+      "saveFailed": "Không lưu được hồ sơ. Hãy thử lại.",
+      "loading": "Đang tải hồ sơ"
     }
   }
 }

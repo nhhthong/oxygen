@@ -98,7 +98,7 @@ export function AppFrame({ws, session, children}: {ws: string; session: Session;
                   onClick={() => setPaletteOpen(true)}
                 />
                 <QuickCreateTask ws={ws} projects={projects} />
-                <UserMenu user={session.user} />
+                <UserMenu ws={ws} user={session.user} />
               </>
             }
           />

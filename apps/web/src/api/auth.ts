@@ -1,5 +1,5 @@
-import {ForgotPasswordResponse, Session, type ForgotPasswordRequest, type LoginRequest, type SignupRequest} from '@oxygen-pm/shared';
-import {useMutation, useQuery} from '@tanstack/react-query';
+import {ForgotPasswordResponse, Session, type ForgotPasswordRequest, type LoginRequest, type SignupRequest, type UpdateProfileRequest} from '@oxygen-pm/shared';
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 import {apiRequest} from './client';
 
@@ -41,6 +41,15 @@ export function getSession() {
 
 export function useSession() {
   return useQuery({queryKey: ['session'], queryFn: getSession});
+}
+
+export function useUpdateProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateProfileRequest) => apiRequest('/auth/me', {method: 'PATCH', body, response: Session}),
+    // The shell reads the name from the session.
+    onSuccess: (session) => queryClient.setQueryData(['session'], session),
+  });
 }
 
 export function logout() {

@@ -408,6 +408,7 @@
   "Settings": {
     "title": "Settings",
     "nav": {
+      "profile": "Profile",
       "tokens": "API tokens",
       "llm": "LLM key",
       "mcp": "MCP"
@@ -512,6 +513,19 @@
           "comment": "Add a comment to a task."
         }
       }
+    },
+    "profile": {
+      "title": "Profile",
+      "description": "How you appear to your teammates.",
+      "name": "Name",
+      "nameError": "Enter a name of up to 80 characters.",
+      "email": "Email",
+      "emailHint": "Your sign-in address. It cannot be changed here yet.",
+      "avatarHint": "Your avatar shows your initials.",
+      "save": "Save",
+      "saved": "Profile saved.",
+      "saveFailed": "The profile could not be saved. Try again.",
+      "loading": "Loading your profile"
     }
   }
 }
