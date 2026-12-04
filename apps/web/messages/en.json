@@ -372,5 +372,20 @@
     "cardActions": "Actions for {key}",
     "moveTo": "Move to {status}",
     "empty": "No tasks"
+  },
+  "Dashboard": {
+    "title": "Dashboard",
+    "loading": "Loading the dashboard",
+    "loadFailed": "Could not load the dashboard.",
+    "byStatus": "Tasks by status",
+    "tasks": "Tasks",
+    "countLine": "{label}: {count}",
+    "category": {
+      "backlog": "Backlog",
+      "unstarted": "To do",
+      "started": "In progress",
+      "done": "Done",
+      "canceled": "Canceled"
+    }
   }
 }

@@ -372,5 +372,20 @@
     "cardActions": "Thao tác cho {key}",
     "moveTo": "Chuyển sang {status}",
     "empty": "Không có công việc"
+  },
+  "Dashboard": {
+    "title": "Bảng điều khiển",
+    "loading": "Đang tải bảng điều khiển",
+    "loadFailed": "Không tải được bảng điều khiển.",
+    "byStatus": "Công việc theo trạng thái",
+    "tasks": "Công việc",
+    "countLine": "{label}: {count}",
+    "category": {
+      "backlog": "Tồn đọng",
+      "unstarted": "Cần làm",
+      "started": "Đang làm",
+      "done": "Hoàn thành",
+      "canceled": "Đã hủy"
+    }
   }
 }

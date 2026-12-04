@@ -66,7 +66,7 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 | `next-intl` | R0.2 | built by T-1 |
 | GitHub Actions + Playwright | R0.6 | built by T-1 |
 | zod + TanStack Query + MSW + seeded faker | R0.5, R11.1 | built by T-2; faker seed by T-10 |
-| `@astryxdesign/charts` (canary; Recharts fallback) | R7.2 | to prototype |
+| `@astryxdesign/charts` (canary; Recharts fallback) | R7.2 | built by T-24: `0.7.17-canary.g4493a3c` (D-5) |
 | NestJS, PostgreSQL, Prisma | R0.7 | backend phase |
 | Better Auth | R0.7, R5.1 | backend phase; prototype NestJS integration first |
 | S3/MinIO | R0.8, R9.6 | backend phase |
