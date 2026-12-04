@@ -409,7 +409,8 @@
     "title": "Cài đặt",
     "nav": {
       "tokens": "API token",
-      "llm": "Khóa LLM"
+      "llm": "Khóa LLM",
+      "mcp": "MCP"
     },
     "tokens": {
       "title": "API token",
@@ -476,6 +477,41 @@
       "loadFailed": "Không tải được khóa LLM.",
       "loading": "Đang tải khóa LLM",
       "managersOnly": "Chỉ owner và admin của workspace được thay đổi khóa LLM."
+    },
+    "mcp": {
+      "title": "MCP",
+      "description": "Kết nối AI agent như Claude Code hoặc Claude Desktop với Oxygen qua Model Context Protocol. Agent hành động với quyền của bạn, và mọi thay đổi nó tạo đều gắn nhãn \"qua agent\".",
+      "tokenPlaceholder": "TOKEN_CUA_BAN",
+      "step1": {
+        "title": "1. Tạo token",
+        "body": "<link>Tạo API token</link> cho agent và sao chép nó. Mỗi agent một token để có thể thu hồi riêng."
+      },
+      "step2": {
+        "title": "2. Server URL",
+        "body": "Oxygen phục vụ MCP qua Streamable HTTP tại địa chỉ này."
+      },
+      "serverUrl": "Server URL",
+      "step3": {
+        "title": "3. Thêm Oxygen vào client",
+        "claudeCode": "Trong terminal, thay TOKEN_CUA_BAN bằng token của bạn rồi chạy:",
+        "claudeDesktop": "Với Claude Desktop, thêm đoạn này vào <code>claude_desktop_config.json</code> rồi khởi động lại ứng dụng:"
+      },
+      "tools": {
+        "title": "Công cụ agent nhận được",
+        "body": "Cùng bộ công cụ mà trợ lý trong ứng dụng dùng.",
+        "read": "Đọc",
+        "write": "Ghi",
+        "descriptions": {
+          "list_projects": "Các project trong workspace của bạn.",
+          "list_tasks": "Task, lọc theo project, trạng thái hoặc người nhận.",
+          "get_task": "Một task kèm bình luận và lịch sử.",
+          "search": "Project và task khớp với từ khóa.",
+          "create_task": "Tạo task trong một project.",
+          "update_task": "Đổi tiêu đề, trạng thái, độ ưu tiên hoặc hạn của task.",
+          "assign": "Giao task cho thành viên, hoặc bỏ giao.",
+          "comment": "Thêm bình luận vào task."
+        }
+      }
     }
   }
 }

@@ -4,7 +4,7 @@
 **Parent:** settings
 **Requirements:** R10.1
 **Blocked by:** T-28
-**Status:** in-review
+**Status:** done
 **Tracker:** https://github.com/nhhthong/playbook-chapter-1/issues/65
 **New infrastructure:** none
 **Files:** packages/shared/src/llm.ts, packages/shared/src/llm.test.ts, packages/shared/src/index.ts, apps/web/src/mocks/db.ts, apps/web/src/mocks/handlers/llm.ts, apps/web/src/mocks/handlers/llm.test.ts, apps/web/src/mocks/handlers/index.ts, apps/web/src/api/llm.ts, apps/web/src/app/[ws]/settings/llm/page.tsx, apps/web/src/components/settings/LlmKeyForm.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/settings.spec.ts, apps/web/src/components/settings/sections.ts
