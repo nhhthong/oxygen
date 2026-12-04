@@ -11,7 +11,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Icon} from '@astryxdesign/core/Icon';
 
 const sidebarStyle: CSSProperties = {
-  width: 260,
+  width: 240,
   flexShrink: 0,
   borderInlineEnd: '1px solid var(--color-border-subtle, rgba(127, 127, 127, 0.2))',
   overflowY: 'auto',

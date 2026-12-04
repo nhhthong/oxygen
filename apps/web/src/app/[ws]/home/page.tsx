@@ -20,7 +20,7 @@ import {ConversationList} from '@/components/home/ConversationList';
 import {MyTasks} from '@/components/home/MyTasks';
 
 const fill: CSSProperties = {height: '100%', minHeight: 0};
-const landingStyle: CSSProperties = {width: '100%', maxWidth: 720, marginInline: 'auto', overflowY: 'auto'};
+const landingStyle: CSSProperties = {width: '100%', maxWidth: 680, marginInline: 'auto', paddingTop: 40, overflowY: 'auto'};
 
 /**
  * AI chat Home. Before a conversation is open: prompt box, suggested prompts and my nearest-due tasks.

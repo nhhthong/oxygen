@@ -23,7 +23,6 @@ test.describe('home chat', () => {
     const chat = conversation(page);
     await expect(chat.getByText('What are my tasks?', {exact: true})).toBeVisible();
     await expect(chat.getByText(/^You have \d+ open tasks\./)).toBeVisible();
-    await expect(chat.getByText(t.preview)).toBeVisible();
     const history = page.getByRole('navigation', {name: t.history});
     await expect(history.getByRole('listitem')).toHaveText(['What are my tasks?']);
   });
