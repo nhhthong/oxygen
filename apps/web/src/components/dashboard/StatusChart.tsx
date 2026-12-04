@@ -22,7 +22,7 @@ export function StatusChart({byStatus}: {byStatus: DashboardSummary['byStatus']}
         grid={<ChartGrid />}
         axes={
           <>
-            <ChartAxis position="bottom" />
+            <ChartAxis position="bottom" maxTicks={byStatus.length} />
             <ChartAxis position="left" />
           </>
         }
