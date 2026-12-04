@@ -1,9 +1,18 @@
 import {describe, expect, it} from 'vitest';
-import {DashboardSummary} from './dashboard';
+import {DashboardQuery, DashboardSummary} from './dashboard';
 
 describe('DashboardSummary', () => {
   it('accepts status counts and rejects an unknown category', () => {
-    expect(DashboardSummary.safeParse({byStatus: [{category: 'done', count: 3}]}).success).toBe(true);
-    expect(DashboardSummary.safeParse({byStatus: [{category: 'blocked', count: 3}]}).success).toBe(false);
+    const stats = {open: 1, overdue: 0, doneInRange: 2, activeProjects: 1};
+    expect(DashboardSummary.safeParse({range: '7', stats, byStatus: [{category: 'done', count: 3}]}).success).toBe(true);
+    expect(DashboardSummary.safeParse({range: '7', stats, byStatus: [{category: 'blocked', count: 3}]}).success).toBe(false);
+  });
+});
+
+describe('DashboardQuery', () => {
+  it('defaults to 7 days and takes only 7, 30 or 90', () => {
+    expect(DashboardQuery.parse({})).toEqual({range: '7'});
+    expect(DashboardQuery.parse({range: '90'})).toEqual({range: '90'});
+    expect(DashboardQuery.safeParse({range: '14'}).success).toBe(false);
   });
 });

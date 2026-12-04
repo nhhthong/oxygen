@@ -386,6 +386,17 @@
       "started": "In progress",
       "done": "Done",
       "canceled": "Canceled"
+    },
+    "stats": {
+      "label": "Summary",
+      "open": "Open tasks",
+      "overdue": "Overdue",
+      "doneInRange": "Done in {days} days",
+      "activeProjects": "Active projects"
+    },
+    "range": {
+      "label": "Time range",
+      "option": "{days} days"
     }
   }
 }

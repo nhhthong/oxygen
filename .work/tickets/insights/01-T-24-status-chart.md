@@ -4,7 +4,7 @@
 **Parent:** insights
 **Requirements:** R7.2
 **Blocked by:** None (can start immediately)
-**Status:** in-review
+**Status:** done
 **Tracker:** #55
 **New infrastructure:** charting library: `@astryxdesign/charts` canary if a prototype renders it with Astryx 0.7.17 and React 19.3 without console errors; else Recharts (DECISIONS fallback)
 **Files:** packages/shared/src/dashboard.ts, packages/shared/src/dashboard.test.ts, packages/shared/src/index.ts, apps/web/src/mocks/handlers/dashboard.ts, apps/web/src/mocks/handlers/dashboard.test.ts, apps/web/src/mocks/handlers/index.ts, apps/web/src/api/dashboard.ts, apps/web/src/app/[ws]/dashboard/page.tsx, apps/web/src/components/dashboard/StatusChart.tsx, apps/web/package.json, pnpm-lock.yaml, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/dashboard.spec.ts, docs/DECISIONS.md, .work/spec-index.md

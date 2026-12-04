@@ -4,12 +4,14 @@ import {expect, test} from './fixtures';
 import {signIn} from './helpers';
 
 const t = en.Dashboard;
+const dashboardResponse = (page: import('@playwright/test').Page, range: string) =>
+  page.waitForResponse((res) => res.url().endsWith(`/api/workspaces/acme/dashboard?range=${range}`));
 
 test.describe('dashboard', () => {
   test.beforeEach(({page}) => signIn(page));
 
   test('charts tasks by status with the counts the API gives', async ({page}) => {
-    const response = page.waitForResponse((res) => new URL(res.url()).pathname === '/api/workspaces/acme/dashboard');
+    const response = dashboardResponse(page, '7');
     await page.goto('/acme/dashboard');
     const summary = DashboardSummary.parse(await (await response).json());
     expect(summary.byStatus.reduce((n, s) => n + s.count, 0)).toBe(120);
@@ -19,5 +21,27 @@ test.describe('dashboard', () => {
     await expect(main.getByRole('img', {name: t.byStatus})).toBeVisible();
     const counts = main.getByRole('list', {name: t.byStatus}).getByRole('listitem');
     await expect(counts).toHaveText(summary.byStatus.map(({category, count}) => `${t.category[category]}: ${count}`));
+  });
+
+  test('stat cards follow the range, which stays in the URL', async ({page}) => {
+    const week = dashboardResponse(page, '7');
+    await page.goto('/acme/dashboard');
+    const summary7 = DashboardSummary.parse(await (await week).json());
+    const tiles = page.getByRole('main').getByRole('list', {name: t.stats.label});
+    const tile = (name: string) => tiles.getByRole('listitem', {name});
+    await expect(tile(t.stats.open)).toContainText(String(summary7.stats.open));
+    await expect(tile(t.stats.overdue)).toContainText(String(summary7.stats.overdue));
+    await expect(tile(t.stats.activeProjects)).toContainText(String(summary7.stats.activeProjects));
+    await expect(tile(t.stats.doneInRange.replace('{days}', '7'))).toContainText(String(summary7.stats.doneInRange));
+
+    const month = dashboardResponse(page, '30');
+    await page.getByRole('radio', {name: t.range.option.replace('{days}', '30')}).click();
+    const summary30 = DashboardSummary.parse(await (await month).json());
+    await expect(page).toHaveURL('/acme/dashboard?range=30');
+    expect(summary30.stats.doneInRange).toBeGreaterThanOrEqual(summary7.stats.doneInRange);
+    await expect(tile(t.stats.doneInRange.replace('{days}', '30'))).toContainText(String(summary30.stats.doneInRange));
+
+    await page.reload();
+    await expect(tile(t.stats.doneInRange.replace('{days}', '30'))).toBeVisible();
   });
 });

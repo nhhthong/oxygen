@@ -386,6 +386,17 @@
       "started": "Đang làm",
       "done": "Hoàn thành",
       "canceled": "Đã hủy"
+    },
+    "stats": {
+      "label": "Tổng quan",
+      "open": "Việc đang mở",
+      "overdue": "Quá hạn",
+      "doneInRange": "Hoàn thành trong {days} ngày",
+      "activeProjects": "Dự án đang chạy"
+    },
+    "range": {
+      "label": "Khoảng thời gian",
+      "option": "{days} ngày"
     }
   }
 }
