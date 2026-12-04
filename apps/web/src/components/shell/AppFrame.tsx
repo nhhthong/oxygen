@@ -54,7 +54,7 @@ export function AppFrame({ws, session, children}: {ws: string; session: Session;
 
   const item = (id: (typeof sections)[number]['id']) => {
     const section = sections.find((s) => s.id === id)!;
-    return <SideNavItem key={id} label={t(`nav.${id}`)} icon={section.icon} href={href(id)} isSelected={isCurrent(href(id))} />;
+    return <SideNavItem key={id} label={t(`nav.${id}`)} icon={section.icon} href={href(id)} isSelected={id === 'settings' ? pathname.startsWith(href(id)) : isCurrent(href(id))} />;
   };
 
   return (

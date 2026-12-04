@@ -1,4 +1,4 @@
-import {Project, type TaskStatus, type ChatMessage, type Conversation, type Session, type WorkspaceRole} from '@oxygen-pm/shared';
+import {Project, type ApiToken, type TaskStatus, type ChatMessage, type Conversation, type Session, type WorkspaceRole} from '@oxygen-pm/shared';
 import {buildSeed} from './seed';
 
 /** In-memory mock data. Lives as long as the page: a full reload resets it. */
@@ -8,6 +8,8 @@ export type MockMembership = {userId: string; workspaceId: string; role: Workspa
 export type MockProject = Omit<Project, 'memberIds'> & {workspaceId: string; statuses: TaskStatus[]};
 export type MockProjectMember = {projectId: string; userId: string};
 export type MockConversation = Conversation & {workspaceId: string; userId: string};
+/** The mock keeps the secret to show it once; a real API stores only its hash. */
+export type MockApiToken = ApiToken & {userId: string; secret: string};
 
 /** Keeps the mock sign-in across reloads in this tab, so deep links work in dev and tests. */
 export const MOCK_SESSION_KEY = 'oxygen.mock.session';
@@ -21,6 +23,7 @@ export const db = {
   invites: [] as {workspaceId: string; email: string}[],
   conversations: [] as MockConversation[],
   messages: [] as ChatMessage[],
+  apiTokens: [] as MockApiToken[],
   /** The signed-in user, set by login and signup, cleared by logout. */
   get sessionUserId(): string | null {
     const id = storage()?.getItem(MOCK_SESSION_KEY) ?? null;

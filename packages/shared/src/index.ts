@@ -7,3 +7,4 @@ export * from './invite';
 export * from './task';
 export * from './chat';
 export * from './dashboard';
+export * from './token';

@@ -4,7 +4,7 @@
 **Parent:** insights
 **Requirements:** R7.2, R7.3
 **Blocked by:** T-25
-**Status:** in-review
+**Status:** done
 **Tracker:** #58
 **New infrastructure:** none
 **Files:** packages/shared/src/dashboard.ts, packages/shared/src/dashboard.test.ts, apps/web/src/mocks/handlers/dashboard.ts, apps/web/src/mocks/handlers/dashboard.test.ts, apps/web/src/app/[ws]/dashboard/page.tsx, apps/web/src/components/dashboard/RecentActivity.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/dashboard.spec.ts
