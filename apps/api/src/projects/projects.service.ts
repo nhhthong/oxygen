@@ -24,9 +24,16 @@ type ProjectRow = {
   startDate: string | null;
   endDate: string | null;
   members: {userId: string}[];
+  tasks?: {status: {category: string}}[];
 };
 
 function toProjectSummary(p: ProjectRow): ProjectSummary {
+  const tasks = p.tasks ?? [];
+  const counted = tasks.filter((t) => t.status.category !== 'canceled');
+  const done = counted.filter((t) => t.status.category === 'done').length;
+  const openTasks = tasks.filter((t) => t.status.category !== 'done' && t.status.category !== 'canceled').length;
+  const progress = counted.length === 0 ? 0 : Math.round((done / counted.length) * 100);
+
   return {
     id: p.id,
     key: p.key,
@@ -38,8 +45,8 @@ function toProjectSummary(p: ProjectRow): ProjectSummary {
     memberIds: p.members.map((m) => m.userId),
     startDate: p.startDate,
     endDate: p.endDate,
-    progress: 0,
-    openTasks: 0,
+    progress,
+    openTasks,
   };
 }
 
@@ -83,7 +90,7 @@ export class ProjectsService {
           })),
         });
 
-        return toProjectSummary({...project, members: [{userId}]});
+        return toProjectSummary({...project, members: [{userId}], tasks: []});
       });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
@@ -96,7 +103,10 @@ export class ProjectsService {
   async listProjects(workspaceId: string): Promise<ProjectList> {
     const rows = await this.prisma.project.findMany({
       where: {workspaceId},
-      include: {members: {select: {userId: true}}},
+      include: {
+        members: {select: {userId: true}},
+        tasks: {select: {status: {select: {category: true}}}},
+      },
       orderBy: {createdAt: 'asc'},
     });
 
@@ -112,6 +122,7 @@ export class ProjectsService {
       include: {
         members: {select: {userId: true}},
         statuses: {orderBy: {position: 'asc'}},
+        tasks: {select: {status: {select: {category: true}}}},
       },
     });
     if (!project) {
