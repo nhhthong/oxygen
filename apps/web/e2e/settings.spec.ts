@@ -43,4 +43,37 @@ test.describe('settings', () => {
     await expect(row).toBeHidden();
     await expect(main.getByText(t.tokens.empty.title)).toBeVisible();
   });
+
+  test('LLM key: save an Anthropic key, see it masked, replace with OpenAI-compatible, remove it', async ({page}) => {
+    const l = t.llm;
+    await page.goto('/acme/settings/tokens');
+    const main = page.getByRole('main');
+    // A client-side visit keeps the in-memory mock data for the whole test.
+    await main.getByRole('link', {name: t.nav.llm}).click();
+    await expect(page).toHaveURL('/acme/settings/llm');
+    await expect(main.getByRole('heading', {level: 2, name: l.title})).toBeVisible();
+
+    await main.getByRole('button', {name: l.save}).click();
+    await expect(main.getByText(l.apiKeyError)).toBeVisible();
+    await main.getByLabel(l.apiKey).fill('sk-ant-demo-secret-wxyz');
+    await main.getByRole('button', {name: l.save}).click();
+    await expect(main.getByText('••••wxyz')).toBeVisible();
+    await expect(main.getByText(l.providers.anthropic.label)).toBeVisible();
+    await expect(main.getByText('sk-ant-demo-secret-wxyz')).toHaveCount(0);
+
+    await main.getByRole('button', {name: l.replace}).click();
+    await main.getByRole('radio', {name: l.providers['openai-compatible'].label}).check();
+    await main.getByLabel(l.apiKey).fill('sk-openai-1234');
+    await main.getByRole('button', {name: l.save}).click();
+    await expect(main.getByText(l.baseUrlError)).toBeVisible();
+    await main.getByLabel(l.baseUrl).fill('https://llm.example.com/v1');
+    await main.getByRole('button', {name: l.save}).click();
+    await expect(main.getByText('••••1234')).toBeVisible();
+    await expect(main.getByText('https://llm.example.com/v1')).toBeVisible();
+
+    await main.getByRole('button', {name: l.remove}).click();
+    await page.getByRole('alertdialog', {name: l.removeTitle}).getByRole('button', {name: l.remove}).click();
+    await expect(main.getByLabel(l.apiKey)).toBeVisible();
+    await expect(main.getByText('••••1234')).toHaveCount(0);
+  });
 });
