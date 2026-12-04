@@ -69,6 +69,7 @@ model Workspace {
   members   WorkspaceMember[]
   invites   WorkspaceInvite[]
   projects  Project[]
+  llmKey    WorkspaceLlmKey?
 }
 
 model WorkspaceMember {
@@ -201,4 +202,15 @@ model ApiToken {
   createdAt  DateTime  @default(now())
   lastUsedAt DateTime?
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model WorkspaceLlmKey {
+  id           String    @id @default(cuid())
+  workspaceId  String    @unique
+  provider     String
+  encryptedKey String
+  last4        String
+  baseUrl      String?
+  updatedAt    DateTime  @updatedAt
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 }
