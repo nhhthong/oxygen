@@ -1,0 +1,130 @@
+import {ConflictException, Injectable, NotFoundException} from '@nestjs/common';
+import {
+  type ApiErrorBody,
+  type CreateProjectRequest,
+  DEFAULT_TASK_STATUSES,
+  ProjectColor,
+  type ProjectDetail,
+  type ProjectList,
+  type ProjectStatus,
+  type ProjectSummary,
+  type TaskStatusCategory,
+} from '@oxygen-pm/shared';
+import {Prisma} from '@prisma/client';
+import {PrismaService} from '../prisma/prisma.service';
+
+type ProjectRow = {
+  id: string;
+  key: string;
+  name: string;
+  status: string;
+  color: string;
+  description: string;
+  leadId: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  members: {userId: string}[];
+};
+
+function toProjectSummary(p: ProjectRow): ProjectSummary {
+  return {
+    id: p.id,
+    key: p.key,
+    name: p.name,
+    status: p.status as ProjectStatus,
+    color: p.color as ProjectColor,
+    description: p.description,
+    leadId: p.leadId,
+    memberIds: p.members.map((m) => m.userId),
+    startDate: p.startDate,
+    endDate: p.endDate,
+    progress: 0,
+    openTasks: 0,
+  };
+}
+
+@Injectable()
+export class ProjectsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async createProject(workspaceId: string, userId: string, body: CreateProjectRequest): Promise<ProjectSummary> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        // Lock workspace row so concurrent creates pick distinct unused colors.
+        await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspaceId} FOR UPDATE`;
+        const siblings = await tx.project.findMany({
+          where: {workspaceId},
+          select: {color: true},
+        });
+        const usedColors = new Set(siblings.map((p) => p.color));
+        const color = ProjectColor.options.find((c) => !usedColors.has(c)) ?? 'blue';
+
+        const project = await tx.project.create({
+          data: {
+            workspaceId,
+            key: body.key,
+            name: body.name,
+            status: 'active',
+            color,
+            description: body.description ?? '',
+            leadId: userId,
+          },
+        });
+        await tx.projectMember.create({
+          data: {projectId: project.id, userId},
+        });
+        await tx.taskStatus.createMany({
+          data: DEFAULT_TASK_STATUSES.map((s, idx) => ({
+            projectId: project.id,
+            slug: s.id,
+            name: s.name,
+            category: s.category,
+            position: idx,
+          })),
+        });
+
+        return toProjectSummary({...project, members: [{userId}]});
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException({code: 'project_key_taken'} satisfies ApiErrorBody);
+      }
+      throw err;
+    }
+  }
+
+  async listProjects(workspaceId: string): Promise<ProjectList> {
+    const rows = await this.prisma.project.findMany({
+      where: {workspaceId},
+      include: {members: {select: {userId: true}}},
+      orderBy: {createdAt: 'asc'},
+    });
+
+    return {projects: rows.map(toProjectSummary)};
+  }
+
+  async getProjectDetail(workspaceId: string, key: string): Promise<ProjectDetail> {
+    if (key.includes('\0')) {
+      throw new NotFoundException({code: 'project_not_found'} satisfies ApiErrorBody);
+    }
+    const project = await this.prisma.project.findUnique({
+      where: {workspaceId_key: {workspaceId, key}},
+      include: {
+        members: {select: {userId: true}},
+        statuses: {orderBy: {position: 'asc'}},
+      },
+    });
+    if (!project) {
+      throw new NotFoundException({code: 'project_not_found'} satisfies ApiErrorBody);
+    }
+
+    return {
+      project: toProjectSummary(project),
+      statuses: project.statuses.map((s) => ({
+        id: s.slug,
+        name: s.name,
+        category: s.category as TaskStatusCategory,
+      })),
+    };
+  }
+}

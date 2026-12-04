@@ -4,18 +4,19 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type {
-  ApiErrorBody,
-  CreateWorkspaceRequest,
-  InviteList,
-  InviteMembersRequest,
-  InviteMembersResponse,
-  MemberList,
-  ProjectColor,
-  ProjectStatus,
-  Workspace,
-  WorkspaceHome,
-  WorkspaceRole,
+import {
+  type ApiErrorBody,
+  type CreateWorkspaceRequest,
+  DEFAULT_TASK_STATUSES,
+  type InviteList,
+  type InviteMembersRequest,
+  type InviteMembersResponse,
+  type MemberList,
+  type ProjectColor,
+  type ProjectStatus,
+  type Workspace,
+  type WorkspaceHome,
+  type WorkspaceRole,
 } from '@oxygen-pm/shared';
 import {Prisma} from '@prisma/client';
 import {PrismaService} from '../prisma/prisma.service';
@@ -48,6 +49,15 @@ export class WorkspacesService {
         });
         await tx.projectMember.create({
           data: {projectId: project.id, userId},
+        });
+        await tx.taskStatus.createMany({
+          data: DEFAULT_TASK_STATUSES.map((s, idx) => ({
+            projectId: project.id,
+            slug: s.id,
+            name: s.name,
+            category: s.category,
+            position: idx,
+          })),
         });
         return workspace;
       });
