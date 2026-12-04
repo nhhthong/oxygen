@@ -12,7 +12,7 @@ describe('API tokens', () => {
     const second = issueToken('u_ada', 'Laptop', new Date('2026-12-02T00:00:00.000Z'));
     issueToken('u_other', 'Not mine', new Date('2026-12-03T00:00:00.000Z'));
 
-    expect(first.secret).toMatch(/^oxy_[a-z0-9]{32}$/);
+    expect(first.secret).toMatch(/^oxy_[a-z2-7]{32}$/);
     expect(first.token.prefix).toBe(first.secret.slice(0, 8));
     const {tokens} = listTokens('u_ada');
     expect(tokens.map((t) => t.name)).toEqual(['Laptop', 'CI bot']);

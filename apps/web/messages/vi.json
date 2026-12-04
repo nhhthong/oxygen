@@ -463,7 +463,7 @@
       "apiKeyError": "Nhập API key (ít nhất 8 ký tự).",
       "baseUrl": "Base URL",
       "baseUrlHint": "Gốc của API, trước /chat/completions.",
-      "baseUrlError": "Nhập URL http hoặc https.",
+      "baseUrlError": "Nhập URL https (http thường chỉ dùng cho localhost).",
       "save": "Lưu khóa",
       "cancel": "Hủy",
       "replace": "Thay khóa",
@@ -474,7 +474,8 @@
       "saveFailed": "Không lưu được khóa. Hãy thử lại.",
       "removeFailed": "Không gỡ được khóa. Hãy thử lại.",
       "loadFailed": "Không tải được khóa LLM.",
-      "loading": "Đang tải khóa LLM"
+      "loading": "Đang tải khóa LLM",
+      "managersOnly": "Chỉ owner và admin của workspace được thay đổi khóa LLM."
     }
   }
 }

@@ -2,7 +2,7 @@
 
 import {useState, type FormEvent} from 'react';
 import {useTranslations} from 'next-intl';
-import {LlmProvider, SaveLlmKeyRequest, type LlmKeySettings} from '@oxygen-pm/shared';
+import {LLM_KEY_MANAGERS, LlmProvider, SaveLlmKeyRequest, type LlmKeySettings} from '@oxygen-pm/shared';
 import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
@@ -16,12 +16,16 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {Timestamp} from '@astryxdesign/core/Timestamp';
 import {Center} from '@astryxdesign/core/Center';
 import {Spinner} from '@astryxdesign/core/Spinner';
+import {useSession} from '@/api/auth';
 import {useLlmKey, useRemoveLlmKey, useSaveLlmKey} from '@/api/llm';
 
 /** The workspace's LLM provider and key for the assistant: saved, shown masked, replaced or removed. */
 export function LlmKeyForm({ws}: {ws: string}) {
   const t = useTranslations('Settings.llm');
   const settings = useLlmKey(ws);
+  const role = useSession().data?.workspaces.find((w) => w.slug === ws)?.role;
+  // The API refuses changes from anyone else; the page only reflects it.
+  const canManage = role !== undefined && (LLM_KEY_MANAGERS as readonly string[]).includes(role);
   const [isEditing, setEditing] = useState(false);
 
   let body;
@@ -31,6 +35,13 @@ export function LlmKeyForm({ws}: {ws: string}) {
       <Center axis="both" padding={6}>
         <Spinner aria-label={t('loading')} />
       </Center>
+    );
+  else if (!canManage)
+    body = (
+      <VStack gap={4}>
+        <Banner status="info" title={t('managersOnly')} />
+        {settings.data.key && <SavedKey ws={ws} saved={settings.data.key} />}
+      </VStack>
     );
   else if (settings.data.key && !isEditing) body = <SavedKey ws={ws} saved={settings.data.key} onReplace={() => setEditing(true)} />;
   else body = <KeyForm ws={ws} onCancel={settings.data.key ? () => setEditing(false) : undefined} onSaved={() => setEditing(false)} />;
@@ -48,7 +59,8 @@ export function LlmKeyForm({ws}: {ws: string}) {
   );
 }
 
-function SavedKey({ws, saved, onReplace}: {ws: string; saved: NonNullable<LlmKeySettings['key']>; onReplace: () => void}) {
+/** The saved key, masked; without `onReplace` it is read-only. */
+function SavedKey({ws, saved, onReplace}: {ws: string; saved: NonNullable<LlmKeySettings['key']>; onReplace?: () => void}) {
   const t = useTranslations('Settings.llm');
   const remove = useRemoveLlmKey(ws);
   const [isConfirming, setConfirming] = useState(false);
@@ -72,10 +84,12 @@ function SavedKey({ws, saved, onReplace}: {ws: string; saved: NonNullable<LlmKey
             <Timestamp value={saved.updatedAt} format="relative" />
           </MetadataListItem>
         </MetadataList>
-        <HStack gap={2}>
-          <Button label={t('replace')} onClick={onReplace} />
-          <Button label={t('remove')} variant="ghost" onClick={() => setConfirming(true)} />
-        </HStack>
+        {onReplace && (
+          <HStack gap={2}>
+            <Button label={t('replace')} onClick={onReplace} />
+            <Button label={t('remove')} variant="ghost" onClick={() => setConfirming(true)} />
+          </HStack>
+        )}
       </VStack>
       <AlertDialog
         isOpen={isConfirming}

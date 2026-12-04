@@ -463,7 +463,7 @@
       "apiKeyError": "Enter the API key (at least 8 characters).",
       "baseUrl": "Base URL",
       "baseUrlHint": "The API root, ending before /chat/completions.",
-      "baseUrlError": "Enter an http or https URL.",
+      "baseUrlError": "Enter an https URL (plain http only for localhost).",
       "save": "Save key",
       "cancel": "Cancel",
       "replace": "Replace key",
@@ -474,7 +474,8 @@
       "saveFailed": "The key could not be saved. Try again.",
       "removeFailed": "The key could not be removed. Try again.",
       "loadFailed": "The LLM key could not be loaded.",
-      "loading": "Loading the LLM key"
+      "loading": "Loading the LLM key",
+      "managersOnly": "Only workspace owners and admins can change the LLM key."
     }
   }
 }

@@ -28,6 +28,7 @@
   - Write tools: `create_task`, `update_task`, `assign`, `comment`.
   - The agent has its token owner's permissions. Every write is logged and labelled "via agent".
 - AI chat: in-app assistant using the same tools as MCP. Each workspace brings its own LLM key (Anthropic or OpenAI-compatible).
+  - Only workspace Owners and Admins save, replace or remove the LLM key; every member sees it masked (last 4 characters). An OpenAI-compatible base URL must be https, or http to localhost only.
 
 ## Routes
 ```

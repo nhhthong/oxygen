@@ -4,7 +4,7 @@
 **Parent:** settings
 **Requirements:** R10.1
 **Blocked by:** None (can start immediately)
-**Status:** in-review
+**Status:** done
 **Tracker:** https://github.com/nhhthong/playbook-chapter-1/issues/64
 **New infrastructure:** none
 **Files:** packages/shared/src/token.ts, packages/shared/src/token.test.ts, packages/shared/src/index.ts, apps/web/src/mocks/db.ts, apps/web/src/mocks/handlers/tokens.ts, apps/web/src/mocks/handlers/tokens.test.ts, apps/web/src/mocks/handlers/index.ts, apps/web/src/api/tokens.ts, apps/web/src/app/[ws]/settings/layout.tsx, apps/web/src/app/[ws]/settings/page.tsx, apps/web/src/app/[ws]/settings/tokens/page.tsx, apps/web/src/components/settings/SettingsNav.tsx, apps/web/src/components/settings/ApiTokens.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/settings.spec.ts, apps/web/e2e/shell.spec.ts, apps/web/src/components/settings/sections.ts, apps/web/src/components/shell/AppFrame.tsx

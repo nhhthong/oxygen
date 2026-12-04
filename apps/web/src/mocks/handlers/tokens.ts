@@ -3,9 +3,10 @@ import {HttpResponse, http} from 'msw/http';
 import {db} from '../db';
 
 const error = (code: string, status: number) => HttpResponse.json({code} satisfies ApiErrorBody, {status});
-const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
+/** 32 symbols: 256 is a multiple of 32, so `byte % 32` picks each one equally often. */
+const ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 
-/** Makes a token for the user; the secret is `oxy_` and 32 random characters. */
+/** Makes a token for the user; the secret is `oxy_` and 32 random base32 characters (160 bits). */
 export function issueToken(userId: string, name: string, now: Date): CreateApiTokenResponse {
   const random = crypto.getRandomValues(new Uint8Array(32));
   const secret = `oxy_${Array.from(random, (byte) => ALPHABET[byte % ALPHABET.length]).join('')}`;

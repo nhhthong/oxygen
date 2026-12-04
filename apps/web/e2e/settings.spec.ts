@@ -77,3 +77,15 @@ test.describe('settings', () => {
     await expect(main.getByText('••••1234')).toHaveCount(0);
   });
 });
+
+test.describe('settings as a member', () => {
+  test.beforeEach(({page}) => signIn(page, 'u_p2'));
+
+  test('LLM key is read-only for a member: no form, a note on who may change it', async ({page}) => {
+    await page.goto('/acme/settings/llm');
+    const main = page.getByRole('main');
+    await expect(main.getByText(t.llm.managersOnly)).toBeVisible();
+    await expect(main.getByLabel(t.llm.apiKey)).toHaveCount(0);
+    await expect(main.getByRole('button', {name: t.llm.save})).toHaveCount(0);
+  });
+});
