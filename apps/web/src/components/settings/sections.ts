@@ -1,0 +1,4 @@
+import {KeyIcon} from '@heroicons/react/24/outline';
+
+/** Settings sections in nav order; each ticket that builds a section adds it here. Not a client module: the settings index redirects with it on the server. */
+export const SETTINGS_SECTIONS = [{id: 'tokens', icon: KeyIcon}] as const;

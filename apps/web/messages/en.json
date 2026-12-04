@@ -169,8 +169,7 @@
     "body": "This page arrives in a later step.",
     "dashboard": "Dashboard",
     "projects": "Projects",
-    "tasks": "Tasks",
-    "settings": "Settings"
+    "tasks": "Tasks"
   },
   "Home": {
     "greeting": "Hi, {name}",
@@ -405,5 +404,45 @@
     "progressLabel": "{name} progress",
     "activity": "Recent activity",
     "noActivity": "No activity in this range."
+  },
+  "Settings": {
+    "title": "Settings",
+    "nav": {
+      "tokens": "API tokens"
+    },
+    "tokens": {
+      "title": "API tokens",
+      "description": "Personal tokens let AI agents and scripts act as you through MCP and the API. Treat them like a password.",
+      "create": "New token",
+      "dialogTitle": "New API token",
+      "name": "Name",
+      "nameHint": "Where you will use it, like \"Claude Code on my laptop\".",
+      "nameError": "Enter a name of up to 64 characters.",
+      "createFailed": "The token could not be created. Try again.",
+      "cancel": "Cancel",
+      "done": "Done",
+      "created": {
+        "title": "Copy your token",
+        "warning": "Copy this token now. You will not see it again."
+      },
+      "columns": {
+        "name": "Name",
+        "token": "Token",
+        "created": "Created",
+        "lastUsed": "Last used",
+        "actions": "Actions"
+      },
+      "never": "Never",
+      "revoke": "Revoke",
+      "revokeTitle": "Revoke \"{name}\"?",
+      "revokeDescription": "Agents and scripts using this token lose access at once. This cannot be undone.",
+      "revokeFailed": "The token could not be revoked. Try again.",
+      "loadFailed": "Tokens could not be loaded.",
+      "loading": "Loading tokens",
+      "empty": {
+        "title": "No tokens yet",
+        "description": "Create a token to connect an AI agent over MCP."
+      }
+    }
   }
 }

@@ -34,11 +34,14 @@ test.describe('app shell', () => {
       await page.goto('/acme/home');
       const nav = page.getByRole('navigation').filter({has: page.getByRole('link', {name: t.nav.home})});
       await expect(nav.getByText('Acme').first()).toBeVisible();
-      for (const id of ['dashboard', 'projects', 'tasks', 'settings'] as const) {
+      for (const id of ['dashboard', 'projects', 'tasks'] as const) {
         await nav.getByRole('link', {name: t.nav[id], exact: true}).click();
         await expect(page).toHaveURL(`/acme/${id}`);
         await expect(page.getByRole('main').getByRole('heading', {name: en.Placeholder[id]})).toBeVisible();
       }
+      await nav.getByRole('link', {name: t.nav.settings, exact: true}).click();
+      await expect(page).toHaveURL('/acme/settings/tokens');
+      await expect(page.getByRole('main').getByRole('heading', {name: en.Settings.title})).toBeVisible();
       await nav.getByRole('link', {name: 'Getting started'}).click();
       await expect(page).toHaveURL('/acme/projects/GS');
       await nav.getByRole('link', {name: t.nav.home}).click();

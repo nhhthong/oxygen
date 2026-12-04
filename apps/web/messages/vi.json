@@ -169,8 +169,7 @@
     "body": "Trang này sẽ có ở bước sau.",
     "dashboard": "Bảng điều khiển",
     "projects": "Dự án",
-    "tasks": "Công việc",
-    "settings": "Cài đặt"
+    "tasks": "Công việc"
   },
   "Home": {
     "greeting": "Chào {name}",
@@ -405,5 +404,45 @@
     "progressLabel": "Tiến độ {name}",
     "activity": "Hoạt động gần đây",
     "noActivity": "Không có hoạt động trong khoảng này."
+  },
+  "Settings": {
+    "title": "Cài đặt",
+    "nav": {
+      "tokens": "API token"
+    },
+    "tokens": {
+      "title": "API token",
+      "description": "Token cá nhân cho phép AI agent và script thay bạn thao tác qua MCP và API. Hãy giữ nó như mật khẩu.",
+      "create": "Tạo token",
+      "dialogTitle": "Tạo API token",
+      "name": "Tên",
+      "nameHint": "Nơi bạn sẽ dùng, ví dụ \"Claude Code trên laptop\".",
+      "nameError": "Nhập tên tối đa 64 ký tự.",
+      "createFailed": "Không tạo được token. Hãy thử lại.",
+      "cancel": "Hủy",
+      "done": "Xong",
+      "created": {
+        "title": "Sao chép token",
+        "warning": "Hãy sao chép token ngay. Bạn sẽ không thấy lại nó."
+      },
+      "columns": {
+        "name": "Tên",
+        "token": "Token",
+        "created": "Ngày tạo",
+        "lastUsed": "Dùng lần cuối",
+        "actions": "Thao tác"
+      },
+      "never": "Chưa dùng",
+      "revoke": "Thu hồi",
+      "revokeTitle": "Thu hồi \"{name}\"?",
+      "revokeDescription": "Agent và script đang dùng token này mất quyền truy cập ngay. Không thể hoàn tác.",
+      "revokeFailed": "Không thu hồi được token. Hãy thử lại.",
+      "loadFailed": "Không tải được danh sách token.",
+      "loading": "Đang tải token",
+      "empty": {
+        "title": "Chưa có token",
+        "description": "Tạo token để kết nối AI agent qua MCP."
+      }
+    }
   }
 }

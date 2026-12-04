@@ -1,9 +1,8 @@
-'use client';
+import {redirect} from 'next/navigation';
+import {SETTINGS_SECTIONS} from '@/components/settings/sections';
 
-import {useTranslations} from 'next-intl';
-import {PlaceholderPage} from '@/components/shell/PlaceholderPage';
-
-export default function Page() {
-  const t = useTranslations('Placeholder');
-  return <PlaceholderPage title={t('settings')} />;
+/** `/[ws]/settings` opens the first section. */
+export default async function Page({params}: {params: Promise<{ws: string}>}) {
+  const {ws} = await params;
+  redirect(`/${ws}/settings/${SETTINGS_SECTIONS[0].id}`);
 }
