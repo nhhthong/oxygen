@@ -108,6 +108,7 @@ model Project {
   updatedAt   DateTime        @updatedAt
   workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   members     ProjectMember[]
+  statuses    TaskStatus[]
 
   @@unique([workspaceId, key])
 }
@@ -120,4 +121,16 @@ model ProjectMember {
   user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([projectId, userId])
+}
+
+model TaskStatus {
+  id        String  @id @default(cuid())
+  projectId String
+  slug      String
+  name      String
+  category  String
+  position  Int
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, slug])
 }

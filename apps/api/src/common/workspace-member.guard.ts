@@ -29,6 +29,9 @@ export class WorkspaceMemberGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const slug = typeof req.params.slug === 'string' ? req.params.slug : '';
+    if (!slug || slug.includes('\0')) {
+      throw new NotFoundException({code: 'workspace_not_found'} satisfies ApiErrorBody);
+    }
 
     const workspace = await this.prisma.workspace.findUnique({
       where: {slug},
