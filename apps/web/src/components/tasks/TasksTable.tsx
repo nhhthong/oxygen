@@ -2,15 +2,18 @@
 
 import {useState} from 'react';
 import {useFormatter, useTranslations} from 'next-intl';
-import type {Project, Task, TaskPriority, WorkspaceMember} from '@oxygen-pm/shared';
-import {HStack} from '@astryxdesign/core/Layout';
+import {DEFAULT_TASK_STATUSES, type BulkUpdateTasksRequest, type Project, type Task, type TaskPriority, type TaskStatus, type WorkspaceMember} from '@oxygen-pm/shared';
+import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {Text} from '@astryxdesign/core/Text';
 import {Link} from '@astryxdesign/core/Link';
 import {Avatar} from '@astryxdesign/core/Avatar';
 import {Badge} from '@astryxdesign/core/Badge';
+import {Banner} from '@astryxdesign/core/Banner';
 import {
   Table,
   useTableGroupedRows,
+  useTableSelection,
+  useTableSelectionState,
   useTableSortable,
   useTableSortableState,
   pixel,
@@ -19,12 +22,25 @@ import {
   type TableSortState,
 } from '@astryxdesign/core/Table';
 import {groupKey, groupOrder, type GroupField, type SortKey} from './groupTasks';
+import {BulkBar, type BulkChange} from './BulkBar';
 
 type Row = Task & Record<string, unknown>;
 
 /** Key prefix the grouped-rows plugin gives its synthetic section-header rows. */
 const GROUP_ROW_PREFIX = '__group_';
 const NO_ROWS: Row[] = [];
+
+const statusRank = (status: TaskStatus) => {
+  const i = DEFAULT_TASK_STATUSES.findIndex((s) => s.id === status.id);
+  return i === -1 ? DEFAULT_TASK_STATUSES.length : i;
+};
+
+/** Bulk editing: rows get checkboxes and a bar to change the status or assignee of the selected ones. */
+export type TasksTableBulk = {
+  apply: (request: BulkUpdateTasksRequest) => Promise<unknown>;
+  isPending: boolean;
+  isError: boolean;
+};
 
 const PRIORITY_RANK: Record<TaskPriority, number> = {urgent: 0, high: 1, medium: 2, low: 3, none: 4};
 
@@ -47,6 +63,7 @@ export function TasksTable({
   groupBy = null,
   sort,
   onSortChange,
+  bulk,
 }: {
   ws: string;
   tasks: Task[];
@@ -56,6 +73,7 @@ export function TasksTable({
   groupBy?: GroupField | null;
   sort?: TableSortState<SortKey>;
   onSortChange?: (sort: TableSortState<SortKey>) => void;
+  bulk?: TasksTableBulk;
 }) {
   const t = useTranslations('Tasks');
   const format = useFormatter();
@@ -89,6 +107,33 @@ export function TasksTable({
     getRowKey: (task) => task.id,
     groupOrder: groupBy ? groupOrder(groupBy, tasks, members) : [],
   });
+  // The table renders every cell of a section-header row before the plugin drops them; those rows are not tasks.
+  const isHeader = (row: Row) => groupBy !== null && grouped.idKey(row).startsWith(GROUP_ROW_PREFIX);
+
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const {selectionConfig, selectionState} = useTableSelectionState<Row>({
+    data: sortedData,
+    idKey: 'id',
+    selectedKeys,
+    setSelectedKeys,
+  });
+  const selection = useTableSelection<Row>({
+    ...selectionConfig,
+    getIsItemSelectable: (row) => !isHeader(row),
+    getRowLabel: (task) => task.key,
+  });
+  const applyBulk = (change: BulkChange) => {
+    // Only rows still shown: a filter may have hidden some selected ones.
+    const taskIds = sortedData.filter((task) => selectedKeys.has(task.id)).map((task) => task.id);
+    if (bulk && taskIds.length > 0) {
+      bulk.apply({taskIds, ...change}).then(selectionState.clearSelection, () => {
+        // bulk.isError shows the failure; the selection stays for a retry.
+      });
+    }
+  };
+  const statuses = [...new Map(tasks.map((task) => [task.status.id, task.status])).values()].sort(
+    (a, b) => statusRank(a) - statusRank(b),
+  );
 
   const columns: TableColumn<Row>[] = [
     {key: 'key', header: t('columns.key'), width: pixel(96), sortable: true, renderCell: (task) => <Text type="body">{task.key}</Text>},
@@ -164,35 +209,33 @@ export function TasksTable({
     });
   }
 
-  if (!groupBy) {
-    return (
-      <Table<Row>
-        data={sortedData}
-        columns={columns}
-        idKey="id"
-        density="compact"
-        dividers="rows"
-        textOverflow="truncate"
-        hasHover
-        plugins={{sortable}}
-      />
-    );
-  }
-  // The table renders every cell of a section-header row before the plugin drops them; those rows are not tasks.
-  const isHeader = (row: Row) => grouped.idKey(row).startsWith(GROUP_ROW_PREFIX);
-  const safeColumns = columns.map((col) =>
-    col.renderCell ? {...col, renderCell: (row: Row) => (isHeader(row) ? null : col.renderCell!(row))} : col,
-  );
-  return (
+  const plugins = {sortable, ...(bulk && {selection}), ...(groupBy && {grouped: grouped.plugin})};
+  const table = (
     <Table<Row>
-      data={grouped.data}
-      columns={safeColumns}
-      idKey={grouped.idKey}
+      data={groupBy ? grouped.data : sortedData}
+      columns={
+        groupBy
+          ? columns.map((col) =>
+              col.renderCell ? {...col, renderCell: (row: Row) => (isHeader(row) ? null : col.renderCell!(row))} : col,
+            )
+          : columns
+      }
+      idKey={groupBy ? grouped.idKey : 'id'}
       density="compact"
       dividers="rows"
       textOverflow="truncate"
       hasHover
-      plugins={{sortable, grouped: grouped.plugin}}
+      plugins={plugins}
     />
+  );
+  // One parent either way, so the table is not remounted when the bar appears.
+  return (
+    <VStack gap={0}>
+      {bulk?.isError && <Banner status="error" title={t('bulk.failed')} />}
+      {bulk && selectionState.hasSelection && (
+        <BulkBar selection={selectionState} statuses={statuses} members={members} isPending={bulk.isPending} onApply={applyBulk} />
+      )}
+      {table}
+    </VStack>
   );
 }

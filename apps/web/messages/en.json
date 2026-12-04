@@ -270,6 +270,14 @@
       "status": "Status",
       "assignee": "Assignee",
       "priority": "Priority"
+    },
+    "bulk": {
+      "label": "Bulk actions",
+      "selected": "{count, plural, one {# selected} other {# selected}}",
+      "clear": "Clear selection",
+      "setStatus": "Set status",
+      "setAssignee": "Set assignee",
+      "failed": "Could not update the tasks."
     }
   },
   "TaskDetail": {

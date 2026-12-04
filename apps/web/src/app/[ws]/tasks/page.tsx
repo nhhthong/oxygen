@@ -9,7 +9,7 @@ import {Heading, Text} from '@astryxdesign/core/Text';
 import {Center} from '@astryxdesign/core/Center';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {Tab, TabList} from '@astryxdesign/core/TabList';
-import {useTasks} from '@/api/tasks';
+import {useBulkUpdateTasks, useTasks} from '@/api/tasks';
 import {useMembers} from '@/api/members';
 import {useWorkspaceHome} from '@/api/workspaces';
 import {TasksTable} from '@/components/tasks/TasksTable';
@@ -40,6 +40,7 @@ export default function TasksPage({params}: {params: Promise<{ws: string}>}) {
   const tasks = useTasks(ws, view === 'mine' ? {assignee: 'me'} : {});
   const members = useMembers(ws);
   const home = useWorkspaceHome(ws);
+  const bulkUpdate = useBulkUpdateTasks(ws);
 
   const shown = tasks.data && filterTasks(tasks.data.tasks, filters);
 
@@ -74,6 +75,7 @@ export default function TasksPage({params}: {params: Promise<{ws: string}>}) {
         groupBy={groupBy}
         sort={sort}
         onSortChange={(next) => setParam('sort', formatSort(next))}
+        bulk={{apply: bulkUpdate.mutateAsync, isPending: bulkUpdate.isPending, isError: bulkUpdate.isError}}
       />
     );
   }

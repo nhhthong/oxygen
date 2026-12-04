@@ -92,3 +92,16 @@ export type TaskDetail = z.infer<typeof TaskDetail>;
 /** `GET /api/workspaces/:slug/projects/:key`: the project and its statuses in board order. */
 export const ProjectDetail = z.object({project: ProjectSummary, statuses: z.array(TaskStatus)});
 export type ProjectDetail = z.infer<typeof ProjectDetail>;
+
+/**
+ * `PATCH /api/workspaces/:slug/tasks`: set the status or assignee of several tasks at once; answers the updated tasks.
+ * `statusId` names a status of each task's own project; `assigneeId: null` unassigns.
+ */
+export const BulkUpdateTasksRequest = z
+  .object({
+    taskIds: z.array(z.string()).min(1).max(500),
+    statusId: z.string().optional(),
+    assigneeId: z.string().nullable().optional(),
+  })
+  .refine((r) => r.statusId !== undefined || r.assigneeId !== undefined, {message: 'Nothing to change'});
+export type BulkUpdateTasksRequest = z.infer<typeof BulkUpdateTasksRequest>;

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {DEFAULT_TASK_STATUSES, Task, TaskKey, TaskListQuery, isOpenStatus} from './task';
+import {BulkUpdateTasksRequest, DEFAULT_TASK_STATUSES, Task, TaskKey, TaskListQuery, isOpenStatus} from './task';
 
 const task = {
   id: 't_1',
@@ -60,5 +60,14 @@ describe('TaskListQuery', () => {
   it('rejects a limit out of range', () => {
     expect(TaskListQuery.safeParse({limit: '0'}).success).toBe(false);
     expect(TaskListQuery.safeParse({limit: '501'}).success).toBe(false);
+  });
+});
+
+describe('BulkUpdateTasksRequest', () => {
+  it('needs a task and something to change', () => {
+    expect(BulkUpdateTasksRequest.safeParse({taskIds: ['t1'], statusId: 'done'}).success).toBe(true);
+    expect(BulkUpdateTasksRequest.safeParse({taskIds: ['t1'], assigneeId: null}).success).toBe(true);
+    expect(BulkUpdateTasksRequest.safeParse({taskIds: ['t1']}).success).toBe(false);
+    expect(BulkUpdateTasksRequest.safeParse({taskIds: [], statusId: 'done'}).success).toBe(false);
   });
 });
