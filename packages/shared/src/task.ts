@@ -105,3 +105,15 @@ export const BulkUpdateTasksRequest = z
   })
   .refine((r) => r.statusId !== undefined || r.assigneeId !== undefined, {message: 'Nothing to change'});
 export type BulkUpdateTasksRequest = z.infer<typeof BulkUpdateTasksRequest>;
+
+/**
+ * `POST /api/workspaces/:slug/tasks`: answers the new `Task` (201). It gets the next key of its project and the
+ * project's first `unstarted` status (Todo by default).
+ */
+export const CreateTaskRequest = z.object({
+  projectId: z.string(),
+  title: z.string().trim().min(1).max(200),
+  priority: TaskPriority.default('none'),
+  assigneeId: z.string().nullable().default(null),
+});
+export type CreateTaskRequest = z.input<typeof CreateTaskRequest>;

@@ -1,5 +1,6 @@
 import {
   BulkUpdateTasksRequest,
+  CreateTaskRequest,
   TaskListQuery,
   isOpenStatus,
   type ApiErrorBody,
@@ -52,7 +53,55 @@ export function bulkUpdate(
   return {tasks: tasks as Task[]};
 }
 
+let nextTask = 1;
+
+/** Adds a task to the mock db with the project's next key and first unstarted status, or answers the error. */
+export function createTask(
+  workspaceId: string,
+  request: CreateTaskRequest,
+  actorId: string,
+  now: Date,
+): Task | {code: string; status: number} {
+  const {projectId, title, priority, assigneeId} = CreateTaskRequest.parse(request);
+  const project = db.projects.find((p) => p.id === projectId && p.workspaceId === workspaceId);
+  if (!project) return {code: 'project_not_found', status: 404};
+  if (assigneeId && !db.memberships.some((m) => m.workspaceId === workspaceId && m.userId === assigneeId)) {
+    return {code: 'invalid_assignee', status: 400};
+  }
+  const numbers = db.tasks.filter((t) => t.projectId === project.id).map((t) => Number(t.key.split('-')[1]));
+  const at = now.toISOString();
+  const task: Task = {
+    id: `t_new_${nextTask++}`,
+    key: `${project.key}-${Math.max(0, ...numbers) + 1}`,
+    projectId: project.id,
+    title,
+    description: '',
+    status: project.statuses.find((s) => s.category === 'unstarted') ?? project.statuses[0]!,
+    priority,
+    assigneeId,
+    dueDate: null,
+    labels: [],
+    creatorId: actorId,
+    createdAt: at,
+    updatedAt: at,
+  };
+  db.tasks.push(task);
+  db.activity.push({id: `a_${task.id}_0`, taskId: task.id, actorId, type: 'created', viaAgent: false, createdAt: at});
+  return task;
+}
+
 export const taskHandlers = [
+  http.post('*/api/workspaces/:slug/tasks', async ({params, request}) => {
+    const userId = db.sessionUserId;
+    if (!userId) return error('unauthenticated', 401);
+    const workspace = db.workspaces.find((w) => w.slug === params.slug);
+    if (!workspace) return error('workspace_not_found', 404);
+    const body = CreateTaskRequest.safeParse(await request.json().catch(() => null));
+    if (!body.success) return error('invalid_request', 400);
+    const result = createTask(workspace.id, body.data, userId, new Date());
+    if ('code' in result) return error(result.code, result.status);
+    return HttpResponse.json(result satisfies Task, {status: 201});
+  }),
   http.patch('*/api/workspaces/:slug/tasks', async ({params, request}) => {
     const userId = db.sessionUserId;
     if (!userId) return error('unauthenticated', 401);

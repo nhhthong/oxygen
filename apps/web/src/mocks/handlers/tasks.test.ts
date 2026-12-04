@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {db} from '../db';
-import {bulkUpdate} from './tasks';
+import {bulkUpdate, createTask} from './tasks';
 
 const workspace = db.workspaces.find((w) => w.slug === 'acme')!;
 const [a, b] = db.tasks.filter((t) => t.status.id !== 'done' && t.assigneeId !== 'u_p1');
@@ -37,5 +37,30 @@ describe('bulkUpdate', () => {
       status: 400,
     });
     expect(a!.status).toEqual(status);
+  });
+});
+
+describe('createTask', () => {
+  const oxy = db.projects.find((p) => p.key === 'OXY')!;
+
+  it('gives the next key of the project, the Todo status and a created activity', () => {
+    const max = Math.max(...db.tasks.filter((t) => t.projectId === oxy.id).map((t) => Number(t.key.split('-')[1])));
+    const result = createTask(workspace.id, {projectId: oxy.id, title: 'Ship it', priority: 'high', assigneeId: null}, 'u_ada', now);
+    if ('code' in result) throw new Error(result.code);
+    expect(result).toMatchObject({key: `OXY-${max + 1}`, title: 'Ship it', priority: 'high', creatorId: 'u_ada'});
+    expect(result.status.id).toBe('todo');
+    expect(db.tasks).toContain(result);
+    expect(db.activity.at(-1)).toMatchObject({taskId: result.id, type: 'created', actorId: 'u_ada'});
+  });
+
+  it('rejects an unknown project or a non-member assignee', () => {
+    expect(createTask(workspace.id, {projectId: 'nope', title: 'x', priority: 'none', assigneeId: null}, 'u_ada', now)).toEqual({
+      code: 'project_not_found',
+      status: 404,
+    });
+    expect(createTask(workspace.id, {projectId: oxy.id, title: 'x', priority: 'none', assigneeId: 'u_x'}, 'u_ada', now)).toEqual({
+      code: 'invalid_assignee',
+      status: 400,
+    });
   });
 });

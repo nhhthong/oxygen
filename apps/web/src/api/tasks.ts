@@ -1,4 +1,4 @@
-import {TaskDetail, TaskList, type BulkUpdateTasksRequest, type TaskListQuery} from '@oxygen-pm/shared';
+import {Task, TaskDetail, TaskList, type BulkUpdateTasksRequest, type CreateTaskRequest, type TaskListQuery} from '@oxygen-pm/shared';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {apiRequest} from './client';
 
@@ -25,5 +25,15 @@ export function useBulkUpdateTasks(slug: string) {
     mutationFn: (request: BulkUpdateTasksRequest) =>
       apiRequest(`/workspaces/${encodeURIComponent(slug)}/tasks`, {method: 'PATCH', body: request, response: TaskList}),
     onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug, 'tasks']}),
+  });
+}
+
+/** Creates a task, then refetches the workspace's queries (task lists, project numbers, Home). */
+export function useCreateTask(slug: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: CreateTaskRequest) =>
+      apiRequest(`/workspaces/${encodeURIComponent(slug)}/tasks`, {method: 'POST', body: request, response: Task}),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug]}),
   });
 }

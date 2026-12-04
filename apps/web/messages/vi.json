@@ -150,7 +150,20 @@
     "accountMenu": "Menu tài khoản",
     "logOut": "Đăng xuất",
     "loading": "Đang tải",
-    "loadFailed": "Không tải được phiên đăng nhập."
+    "loadFailed": "Không tải được phiên đăng nhập.",
+    "quickCreate": {
+      "button": "Công việc mới",
+      "title": "Công việc mới",
+      "project": "Dự án",
+      "taskTitle": "Tiêu đề",
+      "titleError": "Hãy nhập tiêu đề.",
+      "projectError": "Hãy chọn dự án.",
+      "priority": "Độ ưu tiên",
+      "assignee": "Người phụ trách",
+      "cancel": "Hủy",
+      "create": "Tạo công việc",
+      "failed": "Không tạo được công việc."
+    }
   },
   "Placeholder": {
     "body": "Trang này sẽ có ở bước sau.",
