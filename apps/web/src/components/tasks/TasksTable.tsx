@@ -1,5 +1,6 @@
 'use client';
 
+import {useState} from 'react';
 import {useFormatter, useTranslations} from 'next-intl';
 import type {Project, Task, TaskPriority, WorkspaceMember} from '@oxygen-pm/shared';
 import {HStack} from '@astryxdesign/core/Layout';
@@ -7,41 +8,87 @@ import {Text} from '@astryxdesign/core/Text';
 import {Link} from '@astryxdesign/core/Link';
 import {Avatar} from '@astryxdesign/core/Avatar';
 import {Badge} from '@astryxdesign/core/Badge';
-import {Table, useTableSortable, useTableSortableState, pixel, proportional, type TableColumn} from '@astryxdesign/core/Table';
+import {
+  Table,
+  useTableGroupedRows,
+  useTableSortable,
+  useTableSortableState,
+  pixel,
+  proportional,
+  type TableColumn,
+  type TableSortState,
+} from '@astryxdesign/core/Table';
+import {groupKey, groupOrder, type GroupField, type SortKey} from './groupTasks';
 
 type Row = Task & Record<string, unknown>;
 
+/** Key prefix the grouped-rows plugin gives its synthetic section-header rows. */
+const GROUP_ROW_PREFIX = '__group_';
+const NO_ROWS: Row[] = [];
+
 const PRIORITY_RANK: Record<TaskPriority, number> = {urgent: 0, high: 1, medium: 2, low: 3, none: 4};
 
-const comparators = {
+const comparators: Partial<Record<SortKey, (a: Row, b: Row) => number>> = {
   key: (a: Row, b: Row) => a.key.localeCompare(b.key, undefined, {numeric: true}),
   priority: (a: Row, b: Row) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority],
   status: (a: Row, b: Row) => a.status.name.localeCompare(b.status.name),
   dueDate: (a: Row, b: Row) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'),
 };
 
-/** Tasks as a sortable table; the project column shows only in the workspace-wide view. */
+/**
+ * Tasks as a sortable table (`table-grouped`), optionally in collapsible sections.
+ * The project column shows only in the workspace-wide view. Pass `sort` and `onSortChange` to control the sort.
+ */
 export function TasksTable({
   ws,
   tasks,
   members,
   projects,
+  groupBy = null,
+  sort,
+  onSortChange,
 }: {
   ws: string;
   tasks: Task[];
   members: WorkspaceMember[];
   /** Pass to show the project column. */
   projects?: Project[];
+  groupBy?: GroupField | null;
+  sort?: TableSortState<SortKey>;
+  onSortChange?: (sort: TableSortState<SortKey>) => void;
 }) {
   const t = useTranslations('Tasks');
   const format = useFormatter();
-  const {sortedData, sortConfig} = useTableSortableState<Row>({
+  const {sortedData, sortConfig} = useTableSortableState<Row, SortKey>({
     data: tasks as Row[],
     defaultSort: [{sortKey: 'key', direction: 'ascending'}],
+    sort,
+    onSortChange,
     comparators,
   });
-  const sortable = useTableSortable<Row>(sortConfig);
+  const sortable = useTableSortable<Row, SortKey>(sortConfig);
   const nameOf = (id: string | null) => members.find((m) => m.id === id)?.name;
+
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const groupLabel = (key: string) => {
+    if (groupBy === 'assignee') return nameOf(key) ?? t('unassigned');
+    if (groupBy === 'priority') return t(`priority.${key as Task['priority']}`);
+    return key;
+  };
+  const grouped = useTableGroupedRows<Row>({
+    data: groupBy ? sortedData : NO_ROWS,
+    groupBy: (task) => (groupBy ? groupKey(task, groupBy) : ''),
+    collapsedGroups: collapsed,
+    onToggleGroup: (key) =>
+      setCollapsed((prev) => {
+        const next = new Set(prev);
+        if (!next.delete(key)) next.add(key);
+        return next;
+      }),
+    renderGroupHeader: (key, count) => t('groupHeader', {label: groupLabel(key), count}),
+    getRowKey: (task) => task.id,
+    groupOrder: groupBy ? groupOrder(groupBy, tasks, members) : [],
+  });
 
   const columns: TableColumn<Row>[] = [
     {key: 'key', header: t('columns.key'), width: pixel(96), sortable: true, renderCell: (task) => <Text type="body">{task.key}</Text>},
@@ -117,16 +164,35 @@ export function TasksTable({
     });
   }
 
+  if (!groupBy) {
+    return (
+      <Table<Row>
+        data={sortedData}
+        columns={columns}
+        idKey="id"
+        density="compact"
+        dividers="rows"
+        textOverflow="truncate"
+        hasHover
+        plugins={{sortable}}
+      />
+    );
+  }
+  // The table renders every cell of a section-header row before the plugin drops them; those rows are not tasks.
+  const isHeader = (row: Row) => grouped.idKey(row).startsWith(GROUP_ROW_PREFIX);
+  const safeColumns = columns.map((col) =>
+    col.renderCell ? {...col, renderCell: (row: Row) => (isHeader(row) ? null : col.renderCell!(row))} : col,
+  );
   return (
     <Table<Row>
-      data={sortedData}
-      columns={columns}
-      idKey="id"
+      data={grouped.data}
+      columns={safeColumns}
+      idKey={grouped.idKey}
       density="compact"
       dividers="rows"
       textOverflow="truncate"
       hasHover
-      plugins={{sortable}}
+      plugins={{sortable, grouped: grouped.plugin}}
     />
   );
 }
