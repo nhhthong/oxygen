@@ -14,7 +14,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
-Where only `gh api` (REST) is available (for example cloud agent sessions), use the REST equivalents on `repos/nhhthong/playbook-chapter-1`: `POST issues` (create), `GET issues/<n>` and `GET issues/<n>/comments` (read), `POST issues/<n>/comments` (comment), `POST issues/<n>/labels` / `DELETE issues/<n>/labels/<name>` (labels), `PATCH issues/<n> -f state=closed` (close), `POST pulls` (open a PR).
+Where only `gh api` (REST) is available (for example cloud agent sessions), use the REST equivalents on `repos/nhhthong/oxygen`: `POST issues` (create), `GET issues/<n>` and `GET issues/<n>/comments` (read), `POST issues/<n>/comments` (comment), `POST issues/<n>/labels` / `DELETE issues/<n>/labels/<name>` (labels), `PATCH issues/<n> -f state=closed` (close), `POST pulls` (open a PR).
 
 
 ## When a skill says "publish to the issue tracker"

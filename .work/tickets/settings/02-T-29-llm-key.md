@@ -5,7 +5,7 @@
 **Requirements:** R10.1
 **Blocked by:** T-28
 **Status:** done
-**Tracker:** https://github.com/nhhthong/playbook-chapter-1/issues/65
+**Tracker:** https://github.com/nhhthong/oxygen/issues/65
 **New infrastructure:** none
 **Files:** packages/shared/src/llm.ts, packages/shared/src/llm.test.ts, packages/shared/src/index.ts, apps/web/src/mocks/db.ts, apps/web/src/mocks/handlers/llm.ts, apps/web/src/mocks/handlers/llm.test.ts, apps/web/src/mocks/handlers/index.ts, apps/web/src/api/llm.ts, apps/web/src/app/[ws]/settings/llm/page.tsx, apps/web/src/components/settings/LlmKeyForm.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/settings.spec.ts, apps/web/src/components/settings/sections.ts
 **Proof:** Vitest: saving stores the key and answers only its last 4 characters; OpenAI-compatible needs a base URL. Playwright: save an Anthropic key, the page shows it masked; remove clears it; zero console errors.
@@ -30,6 +30,6 @@ Goal: the workspace's LLM provider and key, saved and shown masked. Added shared
 
 Proof: `pnpm typecheck` 0, `pnpm lint` 0, `pnpm test` (shared 82, web 54 passed), `pnpm exec playwright test --trace off` 62 passed, zero console errors. Screenshots: `.work/proof/t29-form.png`, `.work/proof/t29-saved.png`. VERIFIED.
 
-- ASK: Who may change the key? -> Any member in phase 1: the mock has no role checks anywhere yet. Follow-up: owner/admin only once the API enforces roles.
+- ASK: Who may change the key? -> Any member at first. Superseded by D-6 in the security fix: only Owners and Admins change it; members read it masked.
 - ASK: Provider ids? -> `anthropic` and `openai-compatible` (DECISIONS: "Anthropic or OpenAI-compatible").
 - Applied: test-plan (light), test-tdd, review: one pass by me (light).

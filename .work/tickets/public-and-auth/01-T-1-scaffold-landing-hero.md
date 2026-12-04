@@ -25,7 +25,7 @@
 
 Tier: light (scaffold; mistakes show on first look and revert cleanly).
 Proof: `pnpm lint && pnpm typecheck && pnpm --filter @oxygen-pm/web e2e` (Playwright against `next build && next start`).
-- smoke.spec `/` en: h1 = "Open-source project management, built for humans and AI agents" (source: DECISIONS.md landing); GitHub CTA href = https://github.com/nhhthong/playbook-chapter-1; `html[lang=en]`; zero console errors/pageerrors.
+- smoke.spec `/` en: h1 = "Open-source project management, built for humans and AI agents" (source: DECISIONS.md landing); GitHub CTA href = https://github.com/nhhthong/oxygen; `html[lang=en]`; zero console errors/pageerrors.
 - smoke.spec `/` with locale vi-VN: `html[lang=vi]`, h1 is the vi message.
 - smoke.spec colorScheme dark vs light: computed body background differs.
 - Pins: `grep` shows no `^`/`~` for @astryxdesign/*; LICENSE first line "MIT License".

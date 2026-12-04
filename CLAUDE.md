@@ -115,11 +115,11 @@ Rules:
 
 ### Issue tracker
 
-GitHub Issues on `nhhthong/playbook-chapter-1`. See `docs/agents/issue-tracker.md`.
+GitHub Issues on `nhhthong/oxygen`. See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 
-Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+Single-context. `GLOSSARY.md` and `docs/adr/` are not created yet; use `docs/DECISIONS.md` and `.work/notes.md`. See `docs/agents/domain.md`.
 
 ### Workflow
 

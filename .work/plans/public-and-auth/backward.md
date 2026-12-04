@@ -33,7 +33,7 @@ Working back from that run, each screen needs a request the mock answers (MSW), 
 - `apps/api` is not created; the workspace glob lists `apps/*` so it can be added later.
 - Lint is ESLint flat config with `eslint-config-next`; typecheck is `tsc --noEmit` per package.
 - Vitest enters in B2, the first ticket with logic worth a unit test; CI gains the step there.
-- The GitHub CTA points at `github.com/nhhthong/playbook-chapter-1` until an Oxygen repo exists.
+- The GitHub CTA points at `github.com/nhhthong/oxygen` until an Oxygen repo exists.
 
 ## Considered and rejected
 - B1 = scaffold + the whole landing page: rejected; configs, CI, Playwright and i18n already take most of the ~400-line cap, so the landing rest became B8.

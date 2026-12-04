@@ -5,7 +5,7 @@
 **Requirements:** R10.2
 **Blocked by:** T-28
 **Status:** done
-**Tracker:** https://github.com/nhhthong/playbook-chapter-1/issues/68
+**Tracker:** https://github.com/nhhthong/oxygen/issues/68
 **New infrastructure:** none
 **Files:** packages/shared/src/workspace.ts, packages/shared/src/workspace.test.ts, apps/web/src/mocks/handlers/workspaces.ts, apps/web/src/mocks/handlers/workspaces.test.ts, apps/web/src/api/members.ts, apps/web/src/app/[ws]/settings/members/page.tsx, apps/web/src/components/settings/MembersTable.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/settings.spec.ts, apps/web/src/mocks/handlers/access.ts, apps/web/src/mocks/handlers/llm.ts, apps/web/src/mocks/handlers/llm.test.ts, apps/web/src/api/workspaces.ts, apps/web/src/components/settings/sections.ts, docs/DECISIONS.md
 **Proof:** Vitest: role change keeps at least one owner; removing a member drops them from the list. Playwright: the 8 members show with roles; invite an email shows it pending; make a member Admin; zero console errors.

@@ -80,3 +80,10 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 - Task subtasks, estimate, watchers.
 - Private projects and project-level permissions.
 - Coverage target.
+
+## Open follow-ups (phase 1 left as is)
+- Mock handlers for project, task, dashboard and workspace-home do not check workspace membership; the API must enforce it everywhere (T-32).
+- Kanban: Escape does not cancel a drag in progress (T-17).
+- Seed: "Getting started" is Completed while its tasks are 7 % done (T-21).
+- Landing: replace `public/landing/screenshot.svg` with a real capture (T-8).
+- Dashboard: chart titles and the progress card heading differ in style (T-26).
