@@ -31,4 +31,28 @@ test.describe('projects', () => {
     await row.getByRole('link', {name: 'Oxygen Web'}).click();
     await expect(page).toHaveURL('/acme/projects/OXY');
   });
+
+  test('grid shows a card per project; the status filter narrows; both stay in the URL', async ({page}) => {
+    const responsePromise = page.waitForResponse((res) => new URL(res.url()).pathname === '/api/workspaces/acme/projects');
+    await page.goto('/acme/projects');
+    const {projects} = ProjectList.parse(await (await responsePromise).json());
+    const main = page.getByRole('main');
+
+    await main.getByRole('radio', {name: t.views.grid}).click();
+    await expect(page).toHaveURL('/acme/projects?view=grid');
+    const cards = main.getByRole('list', {name: t.title}).getByRole('listitem');
+    await expect(cards).toHaveCount(4);
+
+    await page.getByRole('combobox', {name: t.filterStatus}).click();
+    await page.getByRole('option', {name: t.status.paused}).click();
+    await expect(page).toHaveURL('/acme/projects?view=grid&status=paused');
+    const paused = projects.filter((p) => p.status === 'paused');
+    await expect(cards).toHaveCount(paused.length);
+    for (const p of paused) await expect(cards.getByRole('heading', {name: p.name})).toBeVisible();
+
+    await page.reload();
+    await expect(cards).toHaveCount(paused.length);
+    await cards.first().getByRole('heading').click();
+    await expect(page).toHaveURL(`/acme/projects/${paused[0]!.key}`);
+  });
 });
