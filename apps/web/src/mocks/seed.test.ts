@@ -43,4 +43,13 @@ describe('seed', () => {
     const mine = seed.tasks.filter((t) => t.assigneeId === 'u_ada' && isOpenStatus(t.status) && t.dueDate);
     expect(mine.length).toBeGreaterThanOrEqual(5);
   });
+
+  it('gives completed projects zero open tasks and OXY at least two Todo tasks', () => {
+    for (const project of seed.projects.filter((p) => p.status === 'completed')) {
+      const open = seed.tasks.filter((t) => t.projectId === project.id && isOpenStatus(t.status));
+      expect(open).toHaveLength(0);
+    }
+    const oxyTodo = seed.tasks.filter((t) => t.projectId === 'p_oxy' && t.status.name === 'Todo');
+    expect(oxyTodo.length).toBeGreaterThanOrEqual(2);
+  });
 });

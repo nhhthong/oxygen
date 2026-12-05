@@ -72,13 +72,15 @@ export function buildSeed(today: Date): Seed {
     const id = `t_${i}`;
     const creator = faker.helpers.arrayElement(users);
     const createdDaysAgo = faker.number.int({min: 5, max: 60});
+    const drawnStatus = faker.helpers.arrayElement(DEFAULT_TASK_STATUSES);
+    const doneStatus = DEFAULT_TASK_STATUSES.find((s) => s.category === 'done')!;
     tasks.push({
       id,
       key: `${project.key}-${number}`,
       projectId: project.id,
       title: capitalize(`${faker.hacker.verb()} the ${faker.hacker.adjective()} ${faker.hacker.noun()}`),
       description: faker.lorem.paragraph(),
-      status: faker.helpers.arrayElement(DEFAULT_TASK_STATUSES),
+      status: project.status === 'completed' ? doneStatus : drawnStatus,
       priority: faker.helpers.arrayElement(PRIORITIES),
       assigneeId: faker.datatype.boolean(0.9) ? faker.helpers.arrayElement(users).id : null,
       dueDate: faker.datatype.boolean(0.8) ? dateOnly(now + faker.number.int({min: -10, max: 30}) * DAY) : null,
