@@ -47,6 +47,12 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 | R10.2 | Routes, Settings: profile, members | ✅ D-1 |
 | R11.1 | Phase 1 UI, Mock data: seeded set, in-memory MSW state | ✅ |
 | R11.2 | Phase 1 order, 10 steps, one verifiable commit each | ✅ |
+| R12.1 | UI polish (`#114`), Landing real screenshot, equal edges, subtle motion | ✅ |
+| R12.2 | UI polish (`#114`), Tuned Astryx theme (Light & Dark) | ✅ |
+| R12.3 | UI polish (`#114`), Dashboard heading consistency & empty/loading states | ✅ |
+| R12.4 | UI polish (`#114`), Kanban `Escape` drag cancellation | ✅ |
+| R12.5 | UI polish (`#114`), Demo seed "Getting started" status consistency | ✅ |
+| R12.6 | UI polish (`#114`), Cross-app spacing, focus rings, 375px/1280px Light/Dark | ✅ |
 
 ## Epics
 - public-and-auth: R0.1–R0.6, R4.1, R5.1–R5.3, R11.2. Cut: epic #3, tickets #4–#11. T-1 (#4): monorepo, Astryx hero, i18n, CI smoke. T-2 (#5): forgot-password on zod contract, MSW, TanStack Query. T-3 (#6): workspace home placeholder, slug rules. T-4 (#7): login with login-split, mocked session. T-5 (#8): sign up with verify-email state. T-6 (#9): onboarding step 1 creates the workspace. T-7 (#10): invites, Get started, en/vi journey. T-8 (#11): landing sections, language switch. Done.
@@ -54,7 +60,8 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 - work-tracking: R1.1–R1.4, R3.3 quick create, R8.1, R8.2, R9.1–R9.7 (R11.1 seed and R1.3 Task schema arrive with T-10). Cut: epic #30, tickets #31–#42 (two-way: ran).
 - insights: R7.1–R7.3. Cut: epic #54, tickets #55–#58 (two-way: skipped, 4 tickets, no named system or reshaped data). T-24 (#55): status chart, charts library by prototype. T-25 (#56): stat cards, range. T-26 (#57): project progress, workload. T-27 (#58): recent activity.
 - settings: R10.1, R10.2. Cut: T-28..T-32 (#63). T-28 API tokens create, copy once, revoke. T-29 workspace LLM key, masked. T-30 MCP connection guide. T-31 profile name. T-32 members, roles, invites. Two-way: skipped, 5 tickets, UI-only mock, no named system.
-- backend: R0.7–R0.10, R2.1, R2.2. Cut: epic #82, tickets #83–#94 (two-way: ran). T-33 (#83)..T-44 (#94).
+- backend: R0.7–R0.10, R2.1, R2.2. Cut: epic #82, tickets #83–#94 (two-way: ran). T-33 (#83)..T-44 (#94). Done.
+- ui-polish: R12.1–R12.6 (from `#114` / `.work/spec-ui-polish.md`). Cut: epic #115, tickets #116–#121 (two-way: ran). T-45 (#116)..T-50 (#121).
 
 ## Decisions
 - D-1: Settings phase 1 includes profile and members as UI only (routes vs Phase 1 UI list differed).
