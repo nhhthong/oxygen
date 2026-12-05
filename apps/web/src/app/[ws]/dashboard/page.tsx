@@ -37,8 +37,13 @@ export default function DashboardPage({params}: {params: Promise<{ws: string}>})
     );
   } else if (!dashboard.data) {
     content = (
-      <Center axis="both" padding={6}>
-        <Spinner size="lg" aria-label={t('loading')} />
+      <Center axis="both" padding={6} role="status" aria-busy="true">
+        <VStack gap={2} hAlign="center">
+          <Spinner size="lg" aria-label={t('loading')} />
+          <Text type="supporting" color="secondary">
+            {t('loading')}
+          </Text>
+        </VStack>
       </Center>
     );
   } else {

@@ -5,6 +5,8 @@ import type {DashboardSummary} from '@oxygen-pm/shared';
 import {Chart, ChartAxis, ChartGrid, bar} from '@astryxdesign/charts';
 import '@astryxdesign/charts/charts.css';
 import {Card} from '@astryxdesign/core/Card';
+import {VStack} from '@astryxdesign/core/Layout';
+import {Heading, Text} from '@astryxdesign/core/Text';
 import {VisuallyHidden} from '@astryxdesign/core/VisuallyHidden';
 
 const shortName = (name: string) => {
@@ -21,28 +23,41 @@ export function WorkloadChart({workload}: {workload: DashboardSummary['workload'
   const data = workload.map((w) => ({label: w.name ? shortName(w.name) : t('unassigned'), open: w.open}));
   return (
     <Card padding={4}>
-      <Chart
-        title={t('workload')}
-        data={data}
-        xKey="label"
-        height={240}
-        series={[bar('open', {label: t('openTasks')})]}
-        grid={<ChartGrid />}
-        axes={
-          <>
-            <ChartAxis position="bottom" maxTicks={data.length} />
-            <ChartAxis position="left" />
-          </>
-        }
-        tooltip
-      />
-      <VisuallyHidden>
-        <ul aria-label={t('workload')}>
-          {full.map(({label, open}) => (
-            <li key={label}>{t('countLine', {label, count: open})}</li>
-          ))}
-        </ul>
-      </VisuallyHidden>
+      {workload.length === 0 ? (
+        <VStack gap={3}>
+          <Heading level={4} accessibilityLevel={2}>
+            {t('workload')}
+          </Heading>
+          <Text type="body" color="secondary">
+            {t('noTasks')}
+          </Text>
+        </VStack>
+      ) : (
+        <>
+          <Chart
+            title={t('workload')}
+            data={data}
+            xKey="label"
+            height={240}
+            series={[bar('open', {label: t('openTasks')})]}
+            grid={<ChartGrid />}
+            axes={
+              <>
+                <ChartAxis position="bottom" maxTicks={data.length} />
+                <ChartAxis position="left" />
+              </>
+            }
+            tooltip
+          />
+          <VisuallyHidden>
+            <ul aria-label={t('workload')}>
+              {full.map(({label, open}) => (
+                <li key={label}>{t('countLine', {label, count: open})}</li>
+              ))}
+            </ul>
+          </VisuallyHidden>
+        </>
+      )}
     </Card>
   );
 }

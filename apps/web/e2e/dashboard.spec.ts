@@ -87,4 +87,11 @@ test.describe('dashboard', () => {
     await expect(page).toHaveURL(`/acme/tasks/${first!.taskKey}`);
     await expect(page.getByRole('dialog')).toBeVisible();
   });
+
+  test('renders consistent section headings', async ({page}) => {
+    await page.goto('/acme/dashboard');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', {name: t.projectProgress})).toBeVisible();
+    await expect(main.getByRole('heading', {name: t.activity})).toBeVisible();
+  });
 });
