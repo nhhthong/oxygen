@@ -403,7 +403,9 @@
     "unassigned": "Chưa giao",
     "progressLabel": "Tiến độ {name}",
     "activity": "Hoạt động gần đây",
-    "noActivity": "Không có hoạt động trong khoảng này."
+    "noActivity": "Không có hoạt động trong khoảng này.",
+    "noProjects": "Chưa có dự án nào.",
+    "noTasks": "Chưa có công việc nào trong không gian làm việc này."
   },
   "Settings": {
     "title": "Cài đặt",

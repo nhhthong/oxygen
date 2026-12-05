@@ -16,7 +16,7 @@ export function RecentActivity({ws, activity}: {ws: string; activity: DashboardS
   return (
     <Card padding={4}>
       <VStack gap={3}>
-        <Heading level={3} accessibilityLevel={2}>
+        <Heading level={4} accessibilityLevel={2}>
           {t('activity')}
         </Heading>
         {activity.length === 0 ? (

@@ -87,4 +87,36 @@ test.describe('dashboard', () => {
     await expect(page).toHaveURL(`/acme/tasks/${first!.taskKey}`);
     await expect(page.getByRole('dialog')).toBeVisible();
   });
+
+  test('renders consistent headings and clear empty states when metrics are empty', async ({page}) => {
+    await page.route('**/api/workspaces/acme/dashboard*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          range: '7',
+          stats: {open: 0, overdue: 0, doneInRange: 0, activeProjects: 0},
+          byStatus: [
+            {category: 'backlog', count: 0},
+            {category: 'unstarted', count: 0},
+            {category: 'started', count: 0},
+            {category: 'done', count: 0},
+            {category: 'canceled', count: 0},
+          ],
+          projects: [],
+          workload: [],
+          activity: [],
+        }),
+      }),
+    );
+    await page.goto('/acme/dashboard');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', {level: 2, name: t.byStatus})).toBeVisible();
+    await expect(main.getByRole('heading', {level: 2, name: t.projectProgress})).toBeVisible();
+    await expect(main.getByRole('heading', {level: 2, name: t.workload})).toBeVisible();
+    await expect(main.getByRole('heading', {level: 2, name: t.activity})).toBeVisible();
+    await expect(main.getByText(t.noProjects)).toBeVisible();
+    await expect(main.getByText(t.noActivity)).toBeVisible();
+    await expect(main.getByText(t.noTasks).first()).toBeVisible();
+  });
 });

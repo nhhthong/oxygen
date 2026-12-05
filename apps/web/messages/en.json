@@ -403,7 +403,9 @@
     "unassigned": "Unassigned",
     "progressLabel": "{name} progress",
     "activity": "Recent activity",
-    "noActivity": "No activity in this range."
+    "noActivity": "No activity in this range.",
+    "noProjects": "No projects yet.",
+    "noTasks": "No tasks in this workspace yet."
   },
   "Settings": {
     "title": "Settings",
