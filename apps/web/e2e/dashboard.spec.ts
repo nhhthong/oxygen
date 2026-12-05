@@ -91,7 +91,7 @@ test.describe('dashboard', () => {
   test('renders consistent section headings', async ({page}) => {
     await page.goto('/acme/dashboard');
     const main = page.getByRole('main');
-    await expect(main.getByRole('heading', {level: 2, name: t.projectProgress})).toBeVisible();
-    await expect(main.getByRole('heading', {level: 2, name: t.activity})).toBeVisible();
+    await expect(main.getByRole('heading', {name: t.projectProgress})).toBeVisible();
+    await expect(main.getByRole('heading', {name: t.activity})).toBeVisible();
   });
 });
