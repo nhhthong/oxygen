@@ -70,18 +70,27 @@ export function KanbanBoard({ws, tasks, statuses}: {ws: string; tasks: Task[]; s
       setDrag(null);
     };
     const onCancel = () => {
+      current = null;
       teardown.current?.();
       setDrag(null);
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        onCancel();
+      }
     };
     teardown.current = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('keydown', onKeyDown);
       teardown.current = null;
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onKeyDown);
   };
 
   const cardBody = (task: Task) => (

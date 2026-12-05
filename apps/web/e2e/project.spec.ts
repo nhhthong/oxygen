@@ -46,11 +46,21 @@ test.describe('project page', () => {
     const [a, b] = todo;
     if (!a || !b) throw new Error('the seed needs two Todo tasks in OXY');
 
-    // Pointer drag Todo → Done.
+    // Pointer drag over Done then Escape cancels the move.
     const card = column('Todo').locator(`[data-task="${a.key}"]`);
     const from = (await card.locator('span').first().boundingBox())!;
     const to = (await column('Done').boundingBox())!;
     await page.mouse.move(from.x + 2, from.y + 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + 60, {steps: 8});
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(column('Todo').locator(`[data-task="${a.key}"]`)).toBeVisible();
+    await expect(column('Done').locator('[data-task]')).toHaveCount(done);
+
+    // Pointer drag Todo → Done.
+    const fromAfterCancel = (await card.locator('span').first().boundingBox())!;
+    await page.mouse.move(fromAfterCancel.x + 2, fromAfterCancel.y + 2);
     await page.mouse.down();
     await page.mouse.move(to.x + to.width / 2, to.y + 60, {steps: 8});
     await page.mouse.up();
