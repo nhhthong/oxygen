@@ -1,0 +1,33 @@
+{
+  "name": "oxygen",
+  "like": "neutral",
+  "mode": "both",
+  "settings": [
+    {
+      "thing": "accent",
+      "value": "#4F46E5",
+      "source": "dial"
+    },
+    {
+      "thing": "corners",
+      "value": "large",
+      "source": "dial"
+    },
+    {
+      "thing": "background-color",
+      "value": "var(--color-accent-muted)",
+      "source": "property",
+      "on": "segmented-control-item",
+      "state": "selected"
+    },
+    {
+      "thing": "background-color",
+      "value": "var(--color-accent-muted)",
+      "source": "property",
+      "on": "pagination-item",
+      "state": "selected"
+    }
+  ],
+  "lifted": [],
+  "palette": "18588b28de49ec6c552c1d8b158a20500234a4b0d14e8a6d65b4ad0dbdc3edea"
+}
