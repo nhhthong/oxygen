@@ -15,7 +15,7 @@ import {Features} from '@/components/landing/Features';
 import {SelfHost} from '@/components/landing/SelfHost';
 import {Footer} from '@/components/landing/Footer';
 
-const IMAGE_URL = '/landing/screenshot.svg';
+const IMAGE_URL = '/landing/screenshot.jpg';
 
 const heroImage: CSSProperties = {
   width: '100%',
@@ -25,7 +25,9 @@ const heroImage: CSSProperties = {
 const heroFrame: CSSProperties = {
   maxWidth: 1200,
   marginInline: 'auto',
-  borderRadius: 'var(--radius-page)',
+  borderRadius: 'var(--radius-container)',
+  border: '1px solid var(--color-border)',
+  overflow: 'hidden',
 };
 
 export default function LandingPage() {

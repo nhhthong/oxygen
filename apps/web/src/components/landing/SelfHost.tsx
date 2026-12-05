@@ -20,9 +20,9 @@ export function SelfHost() {
       <Text type="body" color="secondary" justify="center" textWrap="balance">
         {t('body')}
       </Text>
-      <div style={{width: '100%'}}>
+      <VStack style={{width: '100%'}}>
         <CodeBlock code={COMMANDS} language="bash" title={t('codeTitle')} />
-      </div>
+      </VStack>
     </VStack>
   );
 }

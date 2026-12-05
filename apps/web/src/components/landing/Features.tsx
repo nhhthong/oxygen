@@ -26,7 +26,7 @@ export function Features() {
         {FEATURES.map(({key, icon}) => (
           <Card key={key} padding={6}>
             <VStack gap={3}>
-              <Icon icon={icon} size="lg" />
+              <Icon icon={icon} size="lg" color="accent" />
               <Heading level={3}>{t(`${key}.title`)}</Heading>
               <Text type="body" color="secondary">
                 {t(`${key}.body`)}
