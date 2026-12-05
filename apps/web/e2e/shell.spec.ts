@@ -68,6 +68,24 @@ test.describe('app shell', () => {
       await page.reload();
       await expect(page.getByRole('main').getByRole('heading', {name: en.Placeholder.dashboard})).toBeVisible();
     });
+
+    test('core routes have zero horizontal overflow at 375px and 1280px in light/dark and support keyboard focus', async ({page}) => {
+      for (const width of [375, 1280]) {
+        for (const colorScheme of ['light', 'dark'] as const) {
+          await page.setViewportSize({width, height: 900});
+          await page.emulateMedia({colorScheme});
+          for (const route of ['/acme/home', '/acme/dashboard', '/acme/tasks', '/acme/settings/mcp']) {
+            await page.goto(route);
+            await expect(page.getByRole('main')).toBeVisible();
+            const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+            expect(overflow, `${route} at ${width}px (${colorScheme})`).toBeLessThanOrEqual(0);
+          }
+        }
+      }
+      await page.keyboard.press('Tab');
+      const focusedTag = await page.evaluate(() => document.activeElement?.tagName ?? 'BODY');
+      expect(focusedTag).not.toBe('BODY');
+    });
   });
 
   test.describe('without a session', () => {
