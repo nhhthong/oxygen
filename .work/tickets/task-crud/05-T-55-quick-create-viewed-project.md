@@ -5,6 +5,7 @@
 **Requirements:** R13.1
 **Blocked by:** None (can start immediately)
 **Status:** ready
+**Tracker:** https://github.com/nhhthong/oxygen/issues/135
 **New infrastructure:** none
 **Files:** apps/web/src/components/shell/QuickCreateTask.tsx, apps/web/e2e/shell.spec.ts
 **Proof:** `pnpm e2e`: on a project that is not the first open one, "New task" shows that project and the created key has its prefix

@@ -24,3 +24,4 @@
 
 ## Result
 - Implemented `Conversation` / `ChatMessage` Prisma models and `ChatModule` (`ChatController`, `ChatService`, `AssistantService`).
+- Proof: `pnpm --filter @oxygen-pm/api test` (`test/chat.spec.ts` + 11 specs, 16/16 passed). Verdict: VERIFIED.

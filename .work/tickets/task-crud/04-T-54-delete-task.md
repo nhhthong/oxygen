@@ -5,6 +5,7 @@
 **Requirements:** R13.2, R13.4
 **Blocked by:** T-51, T-52
 **Status:** ready
+**Tracker:** https://github.com/nhhthong/oxygen/issues/134
 **New infrastructure:** none
 **Files:** packages/shared/src/task.ts, apps/api/src/tasks/tasks.controller.ts, apps/api/src/tasks/tasks.service.ts, apps/api/test/tasks.spec.ts, apps/web/src/api/tasks.ts, apps/web/src/components/tasks/TaskDetail.tsx, apps/web/src/mocks/handlers/tasks.ts, apps/web/src/mocks/handlers/tasks.test.ts, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/task-detail.spec.ts, docs/DECISIONS.md
 **Proof:** `pnpm --filter @oxygen-pm/api test` covers the permission matrix and cleanup; `pnpm e2e` deletes from the page and from the drawer

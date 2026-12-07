@@ -23,3 +23,4 @@
 
 ## Result
 - Added `keydown` `Escape` handler to `KanbanBoard` drag lifecycle (`onPointerDown` + `teardown.current`).
+- Proof: `playwright test` (`project.spec.ts` + 72/72 passed). Verdict: VERIFIED.

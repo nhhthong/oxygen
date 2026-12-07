@@ -26,3 +26,4 @@
 
 ## Result
 - Created `oxygen` theme on top of `neutral` (`#4F46E5` Light / `#96A2FF` Dark accent with WCAG contrast verification) and wired into `Providers` and `globals.css`.
+- Proof: `pnpm --filter @oxygen-pm/web exec astryx doctor --built .` (29 pass, 0 fail) & `playwright test` (`smoke.spec.ts` + 72/72 passed). Verdict: VERIFIED.

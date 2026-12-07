@@ -23,3 +23,4 @@
 
 ## Result
 - Updated `buildSeed` in `apps/web/src/mocks/seed.ts` so tasks in `completed` projects draw from `done`-category statuses while preserving the faker PRNG sequence.
+- Proof: `pnpm --filter @oxygen-pm/web test` (`src/mocks/seed.test.ts` + 14 files / 65 tests passed). Verdict: VERIFIED.

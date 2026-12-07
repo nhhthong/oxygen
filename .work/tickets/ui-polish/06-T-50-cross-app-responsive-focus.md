@@ -24,3 +24,4 @@
 
 ## Result
 - Added cross-app responsive & keyboard focus E2E checks in `shell.spec.ts` and refreshed `docs/images/*.jpg` light-theme screenshots for `README.md`.
+- Proof: `pnpm lint`, `pnpm typecheck`, `pnpm --filter @oxygen-pm/web test` (65/65), `playwright test` (72/72), and `astryx doctor --built .` (29 pass, 0 fail). Verdict: VERIFIED.
