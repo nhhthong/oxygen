@@ -127,5 +127,13 @@ Mode `empowerment`, delivery by PR into `main`, notes in `.work/notes.md`. See `
 
 ## Project
 
-- Commands (repo root): `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm e2e` (Playwright builds and starts the web app).
+- Commands (repo root): `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm e2e` (Playwright builds and starts the web app). Run `pnpm --filter @oxygen-pm/api prisma:generate` after `schema.prisma` changes and `pnpm --filter @oxygen-pm/web exec next typegen` before standalone `typecheck`.
 - Astryx usage guide for `apps/web`: `apps/web/AGENTS.md`. Look up components with `pnpm --filter @oxygen-pm/web exec astryx component <Name>`.
+
+## Rule table
+
+| Rule | Enforcer |
+|---|---|
+| Lock `Task` rows atomically (`FOR UPDATE OF t`) in mutating transactions (`updateTask`, `addComment`, `deleteTask`, attachment `confirm`) | `written only` |
+| Read `await request.json()` before looking up mutable records (`findTask`) in MSW handlers | `written only` |
+| Propagate `StorageService.delete` errors from storage adapters so callers log post-commit failures | `written only` |
