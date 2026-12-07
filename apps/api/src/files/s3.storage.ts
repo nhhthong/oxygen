@@ -91,6 +91,6 @@ export class S3Storage extends StorageService {
   }
 
   async delete(objectKey: string): Promise<void> {
-    await this.client.send(new DeleteObjectCommand({Bucket: this.bucket, Key: objectKey})).catch(() => {});
+    await this.client.send(new DeleteObjectCommand({Bucket: this.bucket, Key: objectKey}));
   }
 }

@@ -66,7 +66,7 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 - settings: R10.1, R10.2. Cut: T-28..T-32 (#63). T-28 API tokens create, copy once, revoke. T-29 workspace LLM key, masked. T-30 MCP connection guide. T-31 profile name. T-32 members, roles, invites. Two-way: skipped, 5 tickets, UI-only mock, no named system. Done.
 - backend: R0.7–R0.10, R2.1, R2.2. Cut: epic #82, tickets #83–#94 (two-way: ran). T-33 (#83)..T-44 (#94). Done.
 - ui-polish: R12.1–R12.6 (from `#114` / `.work/spec-ui-polish.md`). Cut: epic #115, tickets #116–#121 (two-way: ran). T-45 (#116)..T-50 (#121). Done.
-- task-crud: R13.1–R13.4. Cut: epic #130, T-51 (#131)..T-55 (#135) (two-way: ran). T-51..T-53 done in `7d9edbc`; T-55 done (preselected project); T-54 delete ready.
+- task-crud: R13.1–R13.4. Cut: epic #130, T-51 (#131)..T-55 (#135) (two-way: ran). T-51..T-55 done. Done.
 
 ## Decisions
 - D-1: Settings phase 1 includes profile and members as UI only (routes vs Phase 1 UI list differed).

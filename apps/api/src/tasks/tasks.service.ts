@@ -1,18 +1,20 @@
-import {BadRequestException, Injectable, NotFoundException, Optional} from '@nestjs/common';
-import type {
-  ApiErrorBody,
-  BulkUpdateTasksRequest,
-  CreateTaskRequest,
-  Task,
-  TaskActivity,
-  TaskAttachment,
-  TaskComment,
-  TaskDetail,
-  TaskList,
-  TaskListQuery,
-  TaskPriority,
-  TaskStatusCategory,
-  UpdateTaskRequest,
+import {BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional} from '@nestjs/common';
+import {
+  canDeleteTask,
+  type ApiErrorBody,
+  type BulkUpdateTasksRequest,
+  type CreateTaskRequest,
+  type Task,
+  type TaskActivity,
+  type TaskAttachment,
+  type TaskComment,
+  type TaskDetail,
+  type TaskList,
+  type TaskListQuery,
+  type TaskPriority,
+  type TaskStatusCategory,
+  type UpdateTaskRequest,
+  type WorkspaceRole,
 } from '@oxygen-pm/shared';
 import {Prisma} from '@prisma/client';
 import {StorageService} from '../files/storage';
@@ -59,6 +61,8 @@ export function toTaskDto(row: TaskWithStatus): Task {
 
 @Injectable()
 export class TasksService {
+  private readonly logger = new Logger(TasksService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly storage?: StorageService,
@@ -321,15 +325,17 @@ export class TasksService {
     const result = await this.prisma.$transaction(async (tx) => {
       await this.assertAssignee(tx, workspaceId, body.assigneeId);
 
-      const found = await tx.task.findFirst({
-        where: {key, project: {workspaceId}},
-        select: {id: true},
-      });
+      const locked = await tx.$queryRaw<{id: string}[]>`
+        SELECT t.id
+        FROM "Task" t
+        JOIN "Project" p ON p.id = t."projectId"
+        WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+        FOR UPDATE OF t
+      `;
+      const found = locked[0];
       if (!found) {
         throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
       }
-
-      await tx.$queryRaw`SELECT id FROM "Task" WHERE id = ${found.id} FOR UPDATE`;
 
       const task = await tx.task.findUniqueOrThrow({
         where: {id: found.id},
@@ -380,10 +386,14 @@ export class TasksService {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
     const created = await this.prisma.$transaction(async (tx) => {
-      const task = await tx.task.findFirst({
-        where: {key, project: {workspaceId}},
-        select: {id: true},
-      });
+      const locked = await tx.$queryRaw<{id: string}[]>`
+        SELECT t.id
+        FROM "Task" t
+        JOIN "Project" p ON p.id = t."projectId"
+        WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+        FOR UPDATE OF t
+      `;
+      const task = locked[0];
       if (!task) {
         throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
       }
@@ -403,5 +413,44 @@ export class TasksService {
     });
     this.realtime?.emitWorkspaceEvent(workspaceId, 'task:commented', created);
     return created;
+  }
+
+  async deleteTask(workspaceId: string, key: string, actorId: string, role: WorkspaceRole): Promise<void> {
+    if (key.includes('\0')) {
+      throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+    }
+    const objectKeys = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{id: string; creatorId: string}[]>`
+        SELECT t.id, t."creatorId"
+        FROM "Task" t
+        JOIN "Project" p ON p.id = t."projectId"
+        WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+        FOR UPDATE OF t
+      `;
+      const task = locked[0];
+      if (!task) {
+        throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+      }
+      if (!canDeleteTask(role, actorId, task.creatorId)) {
+        throw new ForbiddenException({code: 'forbidden'} satisfies ApiErrorBody);
+      }
+      const attachments = await tx.taskAttachment.findMany({
+        where: {taskId: task.id},
+        select: {objectKey: true},
+      });
+      await tx.task.delete({where: {id: task.id}});
+      return attachments.map((a) => a.objectKey);
+    });
+
+    if (this.storage && objectKeys.length > 0) {
+      const storage = this.storage;
+      await Promise.all(
+        objectKeys.map((objectKey) =>
+          storage.delete(objectKey).catch((err) => {
+            this.logger.warn(`Failed to delete attachment ${objectKey}: ${err instanceof Error ? err.message : String(err)}`);
+          }),
+        ),
+      );
+    }
   }
 }

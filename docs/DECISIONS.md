@@ -99,7 +99,7 @@
 9. Task detail.
 10. Settings, MCP tokens, LLM key.
 
-## Task deletion (not built yet, T-54)
+## Task deletion (T-54, D-11)
 
 - Owners and Admins delete any task; a Member only a task they created; a Guest none.
 - Deletion is permanent: no restore, no bulk delete.

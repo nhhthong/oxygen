@@ -375,7 +375,11 @@
     "commentLabel": "Bình luận",
     "commentPlaceholder": "Viết bình luận",
     "comment": "Bình luận",
-    "labelsPlaceholder": "bug, ui"
+    "labelsPlaceholder": "bug, ui",
+    "delete": "Xoá",
+    "deleteTitle": "Xoá {key}?",
+    "deleteDescription": "Thao tác này xoá vĩnh viễn công việc, bình luận, lịch sử và tệp đính kèm.",
+    "deleteFailed": "Không xoá được công việc. Hãy thử lại."
   },
   "Project": {
     "loading": "Đang tải dự án",

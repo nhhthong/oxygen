@@ -1,4 +1,4 @@
-import {Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, UseGuards} from '@nestjs/common';
+import {Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req, UseGuards} from '@nestjs/common';
 import {
   BulkUpdateTasksRequest,
   CreateCommentRequest,
@@ -63,5 +63,11 @@ export class TasksController {
     @Body(new ZodValidationPipe(CreateCommentRequest)) body: CreateCommentRequest,
   ) {
     return this.tasksService.addComment(req.workspace.id, key, req.user.id, body.body);
+  }
+
+  @Delete(':key')
+  @HttpCode(204)
+  deleteTask(@Req() req: WorkspaceRequest, @Param('key') key: string): Promise<void> {
+    return this.tasksService.deleteTask(req.workspace.id, key, req.user.id, req.workspaceRole);
   }
 }

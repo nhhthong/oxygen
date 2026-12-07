@@ -1,11 +1,13 @@
 'use client';
 
 import {useState, type ComponentProps} from 'react';
+import {useRouter} from 'next/navigation';
 import {useTranslations} from 'next-intl';
 import {QuestionMarkCircleIcon} from '@heroicons/react/24/outline';
-import {TaskPriority, type Project, type TaskDetail as Detail, type UpdateTaskRequest} from '@oxygen-pm/shared';
+import {canDeleteTask, TaskPriority, type Project, type TaskDetail as Detail, type UpdateTaskRequest} from '@oxygen-pm/shared';
 import {HStack, Layout, LayoutContent, LayoutHeader, LayoutPanel, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {Heading, Text} from '@astryxdesign/core/Text';
+import {AlertDialog} from '@astryxdesign/core/AlertDialog';
 import {Avatar} from '@astryxdesign/core/Avatar';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Banner} from '@astryxdesign/core/Banner';
@@ -25,19 +27,24 @@ import {Spinner} from '@astryxdesign/core/Spinner';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {Timestamp} from '@astryxdesign/core/Timestamp';
+import {useSession} from '@/api/auth';
 import {ApiError} from '@/api/client';
 import {useProject} from '@/api/projects';
-import {useAddComment, useTask, useUpdateTask, useUploadAttachment} from '@/api/tasks';
+import {useAddComment, useDeleteTask, useTask, useUpdateTask, useUploadAttachment} from '@/api/tasks';
 import {useMembers} from '@/api/members';
 import {useWorkspaceHome} from '@/api/workspaces';
 
 /** Astryx `work-item-detail`: description, attachments, comments and activity, with properties beside them. */
 export function TaskDetail({ws, taskKey, variant = 'page'}: {ws: string; taskKey: string; variant?: 'page' | 'drawer'}) {
   const t = useTranslations('TaskDetail');
+  const router = useRouter();
+  const session = useSession().data;
   const detail = useTask(ws, taskKey);
   const members = useMembers(ws);
   const home = useWorkspaceHome(ws);
   const update = useUpdateTask(ws);
+  const remove = useDeleteTask(ws);
+  const [isConfirmingDelete, setConfirmingDelete] = useState(false);
 
   if (detail.error instanceof ApiError && detail.error.status === 404) {
     return (
@@ -68,15 +75,44 @@ export function TaskDetail({ws, taskKey, variant = 'page'}: {ws: string; taskKey
   }
   const nameOf = (id: string | null) => members.data.members.find((m) => m.id === id)?.name;
   const {task} = detail.data;
+  const role = session?.workspaces.find((w) => w.slug === ws)?.role;
+  const canDelete = Boolean(session && role && canDeleteTask(role, session.user.id, task.creatorId));
   const save: Save = (change) => update.mutateAsync({key: task.key, ...change});
+  const confirmDelete = () =>
+    remove.mutate(task.key, {
+      onSuccess: () => {
+        setConfirmingDelete(false);
+        if (variant === 'drawer') router.back();
+        else router.replace(`/${ws}/tasks`);
+      },
+      onError: () => setConfirmingDelete(false),
+    });
   const header = (
     <VStack gap={1}>
-      <Text type="supporting" color="secondary">
-        {task.key}
-      </Text>
+      <HStack gap={2} vAlign="center" hAlign="between">
+        <Text type="supporting" color="secondary">
+          {task.key}
+        </Text>
+        {canDelete && (
+          <Button label={t('delete')} variant="ghost" size="sm" onClick={() => setConfirmingDelete(true)} />
+        )}
+      </HStack>
       <Title key={task.id} title={task.title} save={save} />
       {update.isError && <Banner status="error" title={t('saveFailed')} />}
+      {remove.isError && <Banner status="error" title={t('deleteFailed')} />}
     </VStack>
+  );
+  const confirmDialog = (
+    <AlertDialog
+      isOpen={isConfirmingDelete}
+      onOpenChange={setConfirmingDelete}
+      title={t('deleteTitle', {key: task.key})}
+      description={t('deleteDescription')}
+      actionLabel={t('delete')}
+      cancelLabel={t('cancel')}
+      isActionLoading={remove.isPending}
+      onAction={confirmDelete}
+    />
   );
   const properties = (
     <Properties
@@ -101,33 +137,39 @@ export function TaskDetail({ws, taskKey, variant = 'page'}: {ws: string; taskKey
   // The drawer is narrow: one column, properties right under the title.
   if (variant === 'drawer') {
     return (
-      <VStack gap={6} padding={6}>
-        {header}
-        {properties}
-        <Divider />
-        {sections}
-      </VStack>
+      <>
+        <VStack gap={6} padding={6}>
+          {header}
+          {properties}
+          <Divider />
+          {sections}
+        </VStack>
+        {confirmDialog}
+      </>
     );
   }
   return (
-    <Layout
-      height="fill"
-      header={
-        <LayoutHeader padding={6} hasDivider>
-          {header}
-        </LayoutHeader>
-      }
-      content={
-        <LayoutContent padding={6}>
-          <VStack gap={6}>{sections}</VStack>
-        </LayoutContent>
-      }
-      end={
-        <LayoutPanel width={320} padding={6} role="complementary" hasDivider>
-          {properties}
-        </LayoutPanel>
-      }
-    />
+    <>
+      <Layout
+        height="fill"
+        header={
+          <LayoutHeader padding={6} hasDivider>
+            {header}
+          </LayoutHeader>
+        }
+        content={
+          <LayoutContent padding={6}>
+            <VStack gap={6}>{sections}</VStack>
+          </LayoutContent>
+        }
+        end={
+          <LayoutPanel width={320} padding={6} role="complementary" hasDivider>
+            {properties}
+          </LayoutPanel>
+        }
+      />
+      {confirmDialog}
+    </>
   );
 }
 
