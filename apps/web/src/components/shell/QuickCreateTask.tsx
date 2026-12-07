@@ -1,7 +1,7 @@
 'use client';
 
 import {useState, type FormEvent} from 'react';
-import {useRouter} from 'next/navigation';
+import {usePathname, useRouter} from 'next/navigation';
 import {useTranslations} from 'next-intl';
 import {PlusIcon} from '@heroicons/react/24/outline';
 import {CreateTaskRequest, TaskPriority, type Project} from '@oxygen-pm/shared';
@@ -33,11 +33,13 @@ export function QuickCreateTask({ws, projects}: {ws: string; projects: Project[]
 function QuickCreateForm({ws, projects, onDone}: {ws: string; projects: Project[]; onDone: () => void}) {
   const t = useTranslations('Shell.quickCreate');
   const tTasks = useTranslations('Tasks');
+  const pathname = usePathname();
   const router = useRouter();
   const create = useCreateTask(ws);
   const members = useMembers(ws).data?.members ?? [];
   const open = projects.filter((p) => p.status === 'active' || p.status === 'paused');
-  const [projectId, setProjectId] = useState<string | null>(open[0]?.id ?? null);
+  const viewed = open.find((p) => pathname === `/${ws}/projects/${p.key}`);
+  const [projectId, setProjectId] = useState<string | null>((viewed ?? open[0])?.id ?? null);
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState<string>('none');
   const [assigneeId, setAssigneeId] = useState<string>('none');

@@ -30,6 +30,20 @@ test.describe('app shell', () => {
       await expect(row).toContainText('Todo');
     });
 
+    test('quick create preselects the viewed open project and falls back to the first open one', async ({page}) => {
+      await page.goto('/acme/projects/MOB');
+      await page.getByRole('button', {name: t.quickCreate.button}).click();
+      const dialog = page.getByRole('dialog', {name: t.quickCreate.title});
+      await expect(dialog.getByRole('combobox', {name: t.quickCreate.project})).toContainText('Mobile App');
+      await dialog.getByRole('textbox', {name: t.quickCreate.taskTitle}).fill('Fix push notifications');
+      await dialog.getByRole('button', {name: t.quickCreate.create}).click();
+      await expect(page).toHaveURL(/\/acme\/tasks\/MOB-\d+$/);
+
+      await page.goto('/acme/projects/GS');
+      await page.getByRole('button', {name: t.quickCreate.button}).click();
+      await expect(page.getByRole('dialog', {name: t.quickCreate.title}).getByRole('combobox', {name: t.quickCreate.project})).toContainText('Oxygen Web');
+    });
+
     test('side nav routes to each section and the pinned project', async ({page}) => {
       await page.goto('/acme/home');
       const nav = page.getByRole('navigation').filter({has: page.getByRole('link', {name: t.nav.home})});
