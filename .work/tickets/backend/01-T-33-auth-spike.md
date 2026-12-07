@@ -5,7 +5,7 @@
 **Parent:** backend
 **Requirements:** R0.7
 **Blocked by:** None (can start immediately)
-**Status:** in-review
+**Status:** done
 **New infrastructure:** NestJS, PostgreSQL, Prisma, Better Auth
 **Files:** apps/api/package.json, apps/api/tsconfig.json, apps/api/tsconfig.build.json, apps/api/src/main.ts, apps/api/src/app.module.ts, apps/api/src/app.setup.ts, apps/api/src/prisma/prisma.service.ts, apps/api/src/auth/auth.ts, apps/api/src/health.controller.ts, apps/api/prisma/schema.prisma, apps/api/test/auth-spike.spec.ts, .github/workflows/ci.yml
 **Proof:** `pnpm --filter @oxygen-pm/api test` passes signup -> login -> `GET /api/auth/get-session` returning 200 with `Set-Cookie` against PostgreSQL

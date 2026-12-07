@@ -13,6 +13,10 @@ COPY apps/api apps/api
 RUN pnpm --filter @oxygen-pm/api prisma:generate && \
     pnpm --filter @oxygen-pm/api build
 
+# Local attachment storage; a new named volume copies this ownership.
+RUN mkdir -p /data/uploads && chown node:node /data/uploads
+ENV STORAGE_LOCAL_DIR=/data/uploads
+
 USER node
 ENV NODE_ENV=production
 ENV PORT=3001

@@ -1,9 +1,15 @@
 # Next steps
 
-State: phase 1 (front-end, mock data) is done. 32 tickets, all `done`, all merged to `main`. Run `node .claude/skills/session-progress/state.mts` for the live view.
+State on 2026-12-07: epics up to `ui-polish` (T-1..T-50) are done and merged to `main`. Run `node .claude/skills/session-progress/state.mts` for the live view.
 
-1. Backend. Run `/dev:plan-tickets` for the `backend` epic (R0.7–R0.10, R2.1, R2.2). Prototype the Better Auth and NestJS integration first (see Infrastructure in `spec-index.md`).
-2. Fold in the follow-ups listed at the end of `spec-index.md`. Membership checks come first; the API must enforce them.
-3. Repo hygiene: delete merged remote branches (see N-5), or enable "Automatically delete head branches".
+Uncommitted on `main`:
+- Task editing, comments, attachments, local storage: tickets T-51..T-53.
+- GitHub and Google sign-in, and the LLM model setting for DeepSeek and others: no ticket; each needs its own PR. DeepSeek has not been tried against the real service.
 
-Rules to keep: `docs/DECISIONS.md` and `.work/notes.md` (D-1…D-8) bind new work. PRs stay under about 400 lines. CI must be green before merge.
+Next:
+1. Publish `task-crud` to GitHub: `bash .work/handoff/tickets-task-crud.sh` (not run yet; creates public issues).
+2. Split the uncommitted work into PRs, T-51 first.
+3. Build T-54 (delete rule D-11) and T-55.
+4. Cut tickets for the open follow-ups in `spec-index.md`.
+
+Rules to keep: `docs/DECISIONS.md` and `.work/notes.md` bind new work. PRs stay under about 400 lines. CI must be green before merge.

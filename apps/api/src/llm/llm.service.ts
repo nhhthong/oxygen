@@ -31,13 +31,14 @@ function decryptSecret(ciphertext: string): string {
   return Buffer.concat([decipher.update(Buffer.from(dataB64, 'base64')), decipher.final()]).toString('utf8');
 }
 
-function toKeySettings(row: {provider: string; last4: string; baseUrl: string | null; updatedAt: Date} | null): LlmKeySettings {
+function toKeySettings(row: {provider: string; last4: string; baseUrl: string | null; model: string | null; updatedAt: Date} | null): LlmKeySettings {
   return {
     key: row
       ? {
           provider: LlmProvider.parse(row.provider),
           last4: row.last4,
           baseUrl: row.baseUrl,
+          model: row.model,
           updatedAt: row.updatedAt.toISOString(),
         }
       : null,
@@ -63,6 +64,7 @@ export class LlmService implements OnModuleInit {
       encryptedKey: encryptSecret(body.apiKey),
       last4: body.apiKey.slice(-4),
       baseUrl: body.provider === 'openai-compatible' ? body.baseUrl : null,
+      model: body.model || null,
     };
     const saved = await this.prisma.workspaceLlmKey.upsert({
       where: {workspaceId},
@@ -78,13 +80,14 @@ export class LlmService implements OnModuleInit {
 
   async getDecryptedKey(
     workspaceId: string,
-  ): Promise<{provider: LlmProvider; apiKey: string; baseUrl: string | null} | null> {
+  ): Promise<{provider: LlmProvider; apiKey: string; baseUrl: string | null; model: string | null} | null> {
     const row = await this.prisma.workspaceLlmKey.findUnique({where: {workspaceId}});
     if (!row) return null;
     return {
       provider: LlmProvider.parse(row.provider),
       apiKey: decryptSecret(row.encryptedKey),
       baseUrl: row.baseUrl,
+      model: row.model,
     };
   }
 }

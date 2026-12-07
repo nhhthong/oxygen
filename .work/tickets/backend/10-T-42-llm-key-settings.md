@@ -5,7 +5,7 @@
 **Parent:** backend
 **Requirements:** R2.2
 **Blocked by:** T-35 (#85)
-**Status:** in-review
+**Status:** done
 **New infrastructure:** none
 **Files:** apps/api/prisma/schema.prisma, apps/api/src/app.module.ts, apps/api/src/llm/llm.module.ts, apps/api/src/llm/llm.controller.ts, apps/api/src/llm/llm.service.ts, apps/api/test/llm.spec.ts
 **Proof:** `pnpm --filter @oxygen-pm/api test` proves Owner/Admin `PUT/DELETE /api/workspaces/:slug/llm-key`, masked last-4-char `GET` for members, non-member `404`, and `D-6` base URL validation

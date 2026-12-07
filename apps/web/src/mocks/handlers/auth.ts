@@ -62,6 +62,8 @@ export const authHandlers = [
     db.sessionUserId = user.id;
     return HttpResponse.json(sessionFor(user.id) satisfies Session);
   }),
+  // The mock server has no OAuth credentials, as a real server without them.
+  http.post('*/api/auth/sign-in/social', () => HttpResponse.json({code: 'PROVIDER_NOT_FOUND'} satisfies ApiErrorBody, {status: 404})),
   http.post('*/api/auth/logout', () => {
     db.sessionUserId = null;
     return new HttpResponse(null, {status: 204});

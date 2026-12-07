@@ -6,6 +6,9 @@ export type LlmProvider = z.infer<typeof LlmProvider>;
 
 const ApiKey = z.string().trim().min(8).max(512);
 
+/** The provider's model id; left out or empty means the assistant's default for that provider. */
+const Model = z.string().trim().max(100).optional();
+
 /** The key travels to this URL: https, or plain http only to this machine (a local model server). */
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 export const LlmBaseUrl = z.url({protocol: /^https?$/}).refine((url) => {
@@ -20,8 +23,8 @@ export const LLM_KEY_MANAGERS = ['owner', 'admin'] as const;
 
 /** Body of `PUT /api/workspaces/:slug/llm-key`. An OpenAI-compatible provider needs its base URL. */
 export const SaveLlmKeyRequest = z.discriminatedUnion('provider', [
-  z.object({provider: z.literal('anthropic'), apiKey: ApiKey}),
-  z.object({provider: z.literal('openai-compatible'), apiKey: ApiKey, baseUrl: LlmBaseUrl}),
+  z.object({provider: z.literal('anthropic'), apiKey: ApiKey, model: Model}),
+  z.object({provider: z.literal('openai-compatible'), apiKey: ApiKey, baseUrl: LlmBaseUrl, model: Model}),
 ]);
 export type SaveLlmKeyRequest = z.input<typeof SaveLlmKeyRequest>;
 
@@ -33,6 +36,7 @@ export const LlmKeySettings = z.object({
       /** The key's last 4 characters, to recognise it. */
       last4: z.string().length(4),
       baseUrl: z.string().nullable(),
+      model: z.string().nullable(),
       updatedAt: z.iso.datetime(),
     })
     .nullable(),

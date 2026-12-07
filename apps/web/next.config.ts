@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
   experimental: {
     // Keeps Server Components that import from the package root from shipping every client component.
     optimizePackageImports: ['@astryxdesign/core'],
+    // The rewrite to the API buffers bodies and cuts them at 10 MB by default; attachments allow 25 MB.
+    proxyClientMaxBodySize: '26mb',
   },
   ...(apiUrl
     ? {

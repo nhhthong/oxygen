@@ -66,7 +66,9 @@
   },
   "Auth": {
     "orContinueWith": "Hoặc tiếp tục với",
-    "oauthUnavailable": "Đăng nhập bằng {provider} sẽ có khi backend hoàn thành.",
+    "oauthUnavailable": "Máy chủ này chưa cấu hình đăng nhập bằng {provider}.",
+    "oauthFailed": "Đăng nhập chưa hoàn tất. Hãy thử lại.",
+    "oauthNotLinked": "Email này đã có tài khoản. Hãy đăng nhập bằng mật khẩu.",
     "coverAlt": "Các cột Kanban với thẻ task"
   },
   "Login": {
@@ -218,7 +220,9 @@
     "preview": "Trả lời xem trước",
     "sendFailed": "Tin nhắn chưa được gửi. Hãy thử lại.",
     "loading": "Đang tải cuộc trò chuyện",
-    "conversationLabel": "Cuộc trò chuyện"
+    "conversationLabel": "Cuộc trò chuyện",
+    "noKey": "Chưa có LLM key. Thêm trong Cài đặt, mục LLM key.",
+    "providerFailed": "Nhà cung cấp model từ chối yêu cầu. Kiểm tra key, base URL và model."
   },
   "Projects": {
     "title": "Dự án",
@@ -338,7 +342,7 @@
     "noDescription": "Chưa có mô tả.",
     "attachments": "Tệp đính kèm",
     "attachmentsLabel": "Thêm tệp đính kèm",
-    "attachmentsHint": "Tệp chỉ nằm trong trình duyệt này cho đến khi có kho lưu trữ.",
+    "attachmentsHint": "Tối đa 25 MB mỗi tệp.",
     "activity": "Bình luận và hoạt động",
     "viaAgent": "qua agent",
     "events": {
@@ -360,7 +364,18 @@
       "updated": "Cập nhật"
     },
     "none": "—",
-    "drawerLabel": "Công việc {key}"
+    "drawerLabel": "Công việc {key}",
+    "editTitle": "Sửa tiêu đề",
+    "titleLabel": "Tiêu đề",
+    "editDescription": "Sửa mô tả",
+    "save": "Lưu",
+    "cancel": "Huỷ",
+    "saveFailed": "Chưa lưu được thay đổi. Hãy thử lại.",
+    "uploadFailed": "Chưa tải được tệp lên. Hãy thử lại.",
+    "commentLabel": "Bình luận",
+    "commentPlaceholder": "Viết bình luận",
+    "comment": "Bình luận",
+    "labelsPlaceholder": "bug, ui"
   },
   "Project": {
     "loading": "Đang tải dự án",
@@ -378,7 +393,8 @@
     "label": "Bảng",
     "cardActions": "Thao tác cho {key}",
     "moveTo": "Chuyển sang {status}",
-    "empty": "Không có công việc"
+    "empty": "Không có công việc",
+    "moveFailed": "Chưa chuyển được thẻ. Hãy thử lại."
   },
   "Dashboard": {
     "title": "Bảng điều khiển",
@@ -488,7 +504,9 @@
       "removeFailed": "Không gỡ được khóa. Hãy thử lại.",
       "loadFailed": "Không tải được khóa LLM.",
       "loading": "Đang tải khóa LLM",
-      "managersOnly": "Chỉ owner và admin của workspace được thay đổi khóa LLM."
+      "managersOnly": "Chỉ owner và admin của workspace được thay đổi khóa LLM.",
+      "model": "Model",
+      "modelHint": "Để trống để dùng mặc định của nhà cung cấp. DeepSeek dùng deepseek-flash."
     },
     "mcp": {
       "title": "MCP",

@@ -26,12 +26,14 @@ export function ChatLanding({
   onChange,
   onSubmit,
   isDisabled,
+  error,
 }: {
   firstName: string;
   value: string;
   onChange: (value: string) => void;
   onSubmit: (value: string) => void;
   isDisabled: boolean;
+  error: string | null;
 }) {
   const t = useTranslations('Home');
   return (
@@ -53,6 +55,7 @@ export function ChatLanding({
         onSubmit={onSubmit}
         isDisabled={isDisabled}
         placeholder={t('placeholder')}
+        status={error ? {type: 'error', message: error} : undefined}
         style={composerStyle}
       />
       <div role="list" aria-label={t('suggestionsLabel')} style={chipListStyle}>

@@ -5,7 +5,7 @@
 **Parent:** backend
 **Requirements:** R2.1
 **Blocked by:** T-37 (#87)
-**Status:** in-review
+**Status:** done
 **New infrastructure:** MCP server
 **Files:** apps/api/package.json, apps/api/prisma/schema.prisma, apps/api/src/app.module.ts, apps/api/src/projects/projects.module.ts, apps/api/src/tokens/tokens.module.ts, apps/api/src/tokens/tokens.controller.ts, apps/api/src/tokens/tokens.service.ts, apps/api/src/mcp/mcp.module.ts, apps/api/src/mcp/mcp.controller.ts, apps/api/src/mcp/workspace-tools.service.ts, apps/api/test/mcp.spec.ts
 **Proof:** `pnpm --filter @oxygen-pm/api test` creates an `oxy_` token via `POST /api/tokens`, calls `POST /mcp` over Streamable HTTP to execute all 8 read/write tools under the token owner's permissions, and verifies `viaAgent: true` in `TaskActivity`

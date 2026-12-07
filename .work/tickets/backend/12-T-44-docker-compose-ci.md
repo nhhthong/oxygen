@@ -4,7 +4,7 @@
 **Parent:** backend
 **Requirements:** R0.10
 **Blocked by:** T-38, T-39, T-40, T-43
-**Status:** in-review
+**Status:** done
 **New infrastructure:** docker-compose
 **Files:** .dockerignore, docker-compose.yml, .env.example, apps/api/Dockerfile, apps/web/Dockerfile, .github/workflows/ci.yml
 **Proof:** `docker compose up -d --build` starts healthy `web`, `api`, `postgres`, and `s3` services and `pnpm lint && pnpm typecheck && pnpm test && pnpm e2e` passes in CI

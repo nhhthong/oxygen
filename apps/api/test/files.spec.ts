@@ -41,6 +41,7 @@ describe('T-39 S3 presigned uploads and task attachments', () => {
   }
 
   beforeAll(async () => {
+    process.env.STORAGE_DRIVER = 's3';
     const moduleRef = await Test.createTestingModule({imports: [AppModule]}).compile();
     app = moduleRef.createNestApplication({bodyParser: false});
     setupApp(app);
@@ -52,6 +53,7 @@ describe('T-39 S3 presigned uploads and task attachments', () => {
   afterAll(async () => {
     await cleanup();
     await app.close();
+    delete process.env.STORAGE_DRIVER;
   });
 
   it('presigns upload, rejects > 25 MB, uploads to S3, confirms attachment, and serves downloadUrl in TaskDetail', async () => {

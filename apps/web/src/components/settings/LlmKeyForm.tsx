@@ -72,6 +72,11 @@ function SavedKey({ws, saved, onReplace}: {ws: string; saved: NonNullable<LlmKey
           <MetadataListItem label={t('provider')}>
             <Text type="body">{t(`providers.${saved.provider}.label`)}</Text>
           </MetadataListItem>
+          {saved.model && (
+            <MetadataListItem label={t('model')}>
+              <Code>{saved.model}</Code>
+            </MetadataListItem>
+          )}
           <MetadataListItem label={t('apiKey')}>
             <Code>{`••••${saved.last4}`}</Code>
           </MetadataListItem>
@@ -111,9 +116,10 @@ function KeyForm({ws, onCancel, onSaved}: {ws: string; onCancel?: () => void; on
   const [provider, setProvider] = useState<LlmProvider>('anthropic');
   const [apiKey, setApiKey] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
+  const [model, setModel] = useState('');
   const [showErrors, setShowErrors] = useState(false);
 
-  const parsed = SaveLlmKeyRequest.safeParse(provider === 'anthropic' ? {provider, apiKey} : {provider, apiKey, baseUrl});
+  const parsed = SaveLlmKeyRequest.safeParse(provider === 'anthropic' ? {provider, apiKey, model} : {provider, apiKey, baseUrl, model});
   const invalid = new Set(parsed.success ? [] : parsed.error.issues.map((issue) => issue.path[0]));
   const error = (field: string, message: string) => (showErrors && invalid.has(field) ? {type: 'error' as const, message} : undefined);
 
@@ -153,6 +159,7 @@ function KeyForm({ws, onCancel, onSaved}: {ws: string; onCancel?: () => void; on
               status={error('baseUrl', t('baseUrlError'))}
             />
           )}
+          <TextInput label={t('model')} description={t('modelHint')} isOptional value={model} onChange={setModel} autoComplete="off" />
           <HStack gap={2} hAlign="end">
             {onCancel && <Button label={t('cancel')} variant="ghost" onClick={onCancel} />}
             <Button label={t('save')} variant="primary" type="submit" isLoading={save.isPending} />

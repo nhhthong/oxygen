@@ -5,7 +5,7 @@
 **Parent:** backend
 **Requirements:** R0.7
 **Blocked by:** T-34 (#84)
-**Status:** in-review
+**Status:** done
 **New infrastructure:** none
 **Files:** apps/api/prisma/schema.prisma, apps/api/src/auth/auth.module.ts, apps/api/src/auth/auth.service.ts, apps/api/src/app.module.ts, apps/api/src/common/workspace-member.guard.ts, apps/api/src/workspaces/workspaces.module.ts, apps/api/src/workspaces/workspaces.controller.ts, apps/api/src/workspaces/workspaces.service.ts, apps/api/test/workspaces.spec.ts
 **Proof:** `pnpm --filter @oxygen-pm/api test` proves workspace creation, home, invites, role changes, `409 last_owner`, Owner-only Owner grant, and non-member `404`

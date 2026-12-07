@@ -1,6 +1,7 @@
 import en from '../messages/en.json' with {type: 'json'};
 import vi from '../messages/vi.json' with {type: 'json'};
 import {expect, test} from './fixtures';
+import {signIn} from './helpers';
 
 const t = en.Login;
 const apiCalls = (page: import('@playwright/test').Page) => {
@@ -46,13 +47,29 @@ test.describe('login', () => {
     await expect(page.getByRole('main').getByRole('heading', {name: en.Home.title})).toBeVisible();
   });
 
-  test('OAuth buttons send no request', async ({page}) => {
-    const calls = apiCalls(page);
-    await page.goto('/login');
-    await page.getByRole('button', {name: 'GitHub'}).click();
-    await page.getByRole('button', {name: 'Google'}).click();
-    await expect(page.getByText(en.Auth.oauthUnavailable.replace('{provider}', 'GitHub')).first()).toBeVisible();
-    expect(calls).toEqual([]);
+  test.describe('OAuth without server credentials', () => {
+    test.use({allowedConsoleError: /404.*\/api\/auth\/sign-in\/social\)$/});
+    test('says the provider is not set up and stays on /login', async ({page}) => {
+      const calls = apiCalls(page);
+      await page.goto('/login');
+      for (const provider of ['GitHub', 'Google']) {
+        await page.getByRole('button', {name: provider}).click();
+        await expect(page.getByText(en.Auth.oauthUnavailable.replace('{provider}', provider)).first()).toBeVisible();
+      }
+      expect(calls).toEqual(['POST /api/auth/sign-in/social', 'POST /api/auth/sign-in/social']);
+      await expect(page).toHaveURL(/\/login$/);
+    });
+  });
+
+  test('explains an email that already has a password account', async ({page}) => {
+    await page.goto('/login?error=account_not_linked');
+    await expect(page.getByRole('main').getByText(en.Auth.oauthNotLinked)).toBeVisible();
+  });
+
+  test('routes a session that returns from a provider', async ({page}) => {
+    await signIn(page);
+    await page.goto('/login?oauth=1');
+    await expect(page).toHaveURL(/\/acme\/home$/);
   });
 
   test('links to forgot password and sign up', async ({page}) => {

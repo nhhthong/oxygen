@@ -1,4 +1,4 @@
-import {ForgotPasswordResponse, Session, type ForgotPasswordRequest, type LoginRequest, type SignupRequest, type UpdateProfileRequest} from '@oxygen-pm/shared';
+import {ForgotPasswordResponse, Session, SocialSignInResponse, type ForgotPasswordRequest, type LoginRequest, type OAuthProvider, type SignupRequest, type SocialSignInRequest, type UpdateProfileRequest} from '@oxygen-pm/shared';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 import {apiRequest} from './client';
@@ -17,6 +17,16 @@ export function login(body: LoginRequest) {
 
 export function useLogin() {
   return useMutation({mutationFn: login});
+}
+
+export function useSocialSignIn() {
+  return useMutation({
+    mutationFn: (provider: OAuthProvider) => {
+      // Both outcomes return to /login, which routes the new session or shows the error (OAuthReturn).
+      const body: SocialSignInRequest = {provider, callbackURL: '/login?oauth=1', errorCallbackURL: '/login'};
+      return apiRequest('/auth/sign-in/social', {method: 'POST', body, response: SocialSignInResponse});
+    },
+  });
 }
 
 export function signup(body: SignupRequest) {
@@ -39,8 +49,8 @@ export function getSession() {
   return apiRequest('/auth/session', {response: Session});
 }
 
-export function useSession() {
-  return useQuery({queryKey: ['session'], queryFn: getSession});
+export function useSession({enabled = true}: {enabled?: boolean} = {}) {
+  return useQuery({queryKey: ['session'], queryFn: getSession, enabled});
 }
 
 export function useUpdateProfile() {

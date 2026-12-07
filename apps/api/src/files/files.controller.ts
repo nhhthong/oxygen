@@ -24,14 +24,14 @@ import {AuthGuard} from '../auth/auth.guard';
 import {WorkspaceMemberGuard, type WorkspaceRequest} from '../common/workspace-member.guard';
 import {ZodValidationPipe} from '../common/zod-validation.pipe';
 import {PrismaService} from '../prisma/prisma.service';
-import {S3Service} from './s3.service';
+import {StorageService} from './storage';
 
 @Controller('api/workspaces/:slug/tasks/:key/attachments')
 @UseGuards(AuthGuard, WorkspaceMemberGuard)
 export class FilesController {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly s3: S3Service,
+    private readonly storage: StorageService,
   ) {}
 
   private async findTask(workspaceId: string, key: string) {
@@ -58,7 +58,7 @@ export class FilesController {
     const task = await this.findTask(req.workspace.id, key);
     const safeName = body.filename.replace(/[^a-zA-Z0-9._-]/g, '_');
     const objectKey = `workspaces/${req.workspace.id}/tasks/${task.id}/${randomUUID()}-${safeName}`;
-    const uploadUrl = await this.s3.presignUpload(objectKey, body.contentType);
+    const uploadUrl = await this.storage.uploadUrl(objectKey, body.contentType);
     return {objectKey, uploadUrl};
   }
 
@@ -75,12 +75,12 @@ export class FilesController {
       throw new BadRequestException({code: 'invalid_request'} satisfies ApiErrorBody);
     }
 
-    const head = await this.s3.headObject(body.objectKey);
-    if (!head) {
+    const sizeBytes = await this.storage.size(body.objectKey);
+    if (sizeBytes === null) {
       throw new BadRequestException({code: 'upload_not_found'} satisfies ApiErrorBody);
     }
-    if (head.sizeBytes < 1 || head.sizeBytes > MAX_ATTACHMENT_BYTES) {
-      await this.s3.deleteObject(body.objectKey);
+    if (sizeBytes < 1 || sizeBytes > MAX_ATTACHMENT_BYTES) {
+      await this.storage.delete(body.objectKey);
       throw new BadRequestException({code: 'invalid_request'} satisfies ApiErrorBody);
     }
 
@@ -91,11 +91,11 @@ export class FilesController {
           objectKey: body.objectKey,
           filename: body.filename,
           contentType: body.contentType,
-          sizeBytes: head.sizeBytes,
+          sizeBytes,
           uploaderId: req.user.id,
         },
       });
-      const downloadUrl = await this.s3.presignDownload(saved.objectKey);
+      const downloadUrl = await this.storage.downloadUrl(saved.objectKey);
       return {
         id: saved.id,
         taskId: saved.taskId,

@@ -10,9 +10,9 @@
 - Frontend: Next.js App Router + Astryx (beta, pinned exact version; `swizzle` for deep changes), `theme-neutral`, light/dark following system.
 - Backend: NestJS, PostgreSQL + Prisma, Better Auth (prototype NestJS integration first).
 - Contract: zod schemas in `packages/shared`; typed fetch client + TanStack Query; MSW uses the same schemas; API validates with them.
-- Files: S3-compatible storage (MinIO for self-host), presigned upload, 25 MB default limit.
+- Files: presigned upload, 25 MB limit. Storage is a provider behind `StorageService` (`apps/api/src/files/storage.ts`): local disk by default, S3-compatible only with `STORAGE_DRIVER=s3`. Self-host needs no object storage service.
 - Realtime: NestJS WebSocket gateway (socket.io), backend phase.
-- Deploy: docker-compose (web, api, postgres, minio). Cloud later.
+- Deploy: docker-compose (web, api, postgres). Cloud later.
 - CI: GitHub Actions running lint, typecheck, Vitest, Playwright smoke (each page loads, no console errors). No coverage target.
 
 ## Domain
@@ -30,6 +30,18 @@
   - The agent has its token owner's permissions. Every write is logged and labelled "via agent".
 - AI chat: in-app assistant using the same tools as MCP. Each workspace brings its own LLM key (Anthropic or OpenAI-compatible).
   - Only workspace Owners and Admins save, replace or remove the LLM key; every member sees it masked (last 4 characters). An OpenAI-compatible base URL must be https, or http to localhost only.
+
+## OAuth
+- GitHub and Google buttons call Better Auth `POST /api/auth/sign-in/social`. A provider without credentials answers 404 and the UI says it is not set up.
+- Both outcomes return to `/login`: `?oauth=1` routes to the first workspace or onboarding, `?error=` shows a message.
+- An email that already has a password account is not linked to OAuth while its email is unverified (Better Auth default): otherwise someone could pre-register a victim's email.
+
+## Assistant models
+- The workspace may name a model; empty uses the provider default (`claude-sonnet-5-5`, `gpt-4o-mini`, or `deepseek-flash` for `api.deepseek.com`).
+- DeepSeek runs with thinking disabled: thinking with tools requires every `reasoning_content` back, and history stores text only.
+
+## Task editing
+- Task detail and the Kanban board save through the API (this replaces the phase 1 "UI only" limit).
 
 ## Routes
 ```
@@ -86,3 +98,8 @@
 8. Tasks list and Kanban.
 9. Task detail.
 10. Settings, MCP tokens, LLM key.
+
+## Task deletion (not built yet, T-54)
+
+- Owners and Admins delete any task; a Member only a task they created; a Guest none.
+- Deletion is permanent: no restore, no bulk delete.

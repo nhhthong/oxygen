@@ -1,4 +1,4 @@
-import {BadGatewayException, BadRequestException, HttpException, Injectable} from '@nestjs/common';
+import {BadGatewayException, BadRequestException, HttpException, Injectable, Logger} from '@nestjs/common';
 import {
   CreateCommentRequest,
   CreateTaskRequest,
@@ -173,15 +173,23 @@ export class AssistantService {
       return this.runAnthropicLoop(
         config.apiKey,
         config.baseUrl ?? process.env.ANTHROPIC_BASE_URL ?? 'https://api.anthropic.com',
+        config.model || process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5',
         workspaceSlug,
         userId,
         turns,
       );
     }
 
+    const baseUrl = config.baseUrl ?? process.env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1';
+    // DeepSeek thinks by default and then wants every `reasoning_content` back with the tools. History keeps text only.
+    const isDeepSeek = new URL(baseUrl).hostname === 'api.deepseek.com';
     return this.runOpenAiLoop(
       config.apiKey,
-      config.baseUrl ?? process.env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1',
+      baseUrl,
+      {
+        model: config.model || process.env.OPENAI_MODEL || (isDeepSeek ? 'deepseek-flash' : 'gpt-4o-mini'),
+        ...(isDeepSeek && {thinking: {type: 'disabled'}}),
+      },
       workspaceSlug,
       userId,
       turns,
@@ -198,6 +206,9 @@ export class AssistantService {
         signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
       });
       if (!res.ok) {
+        // The client only gets a code: the provider's reason belongs in the server log.
+        const reason = (await res.text().catch(() => '')).slice(0, 300);
+        new Logger(AssistantService.name).warn(`LLM ${res.status} from ${new URL(url).host}: ${reason}`);
         throw new BadGatewayException({code: 'llm_upstream_error'} satisfies ApiErrorBody);
       }
       return (await res.json()) as T;
@@ -212,6 +223,7 @@ export class AssistantService {
   private async runAnthropicLoop(
     apiKey: string,
     baseUrl: string,
+    model: string,
     workspaceSlug: string,
     userId: string,
     turns: ConversationTurn[],
@@ -239,8 +251,8 @@ export class AssistantService {
           'anthropic-version': '2023-06-01',
         },
         {
-          model: process.env.ANTHROPIC_MODEL ?? 'claude-3-5-sonnet-latest',
-          max_tokens: 1024,
+          model,
+          max_tokens: 8192,
           system: SYSTEM_PROMPT,
           tools,
           messages,
@@ -282,6 +294,7 @@ export class AssistantService {
   private async runOpenAiLoop(
     apiKey: string,
     baseUrl: string,
+    modelParams: {model: string; thinking?: {type: string}},
     workspaceSlug: string,
     userId: string,
     turns: ConversationTurn[],
@@ -316,7 +329,7 @@ export class AssistantService {
           authorization: `Bearer ${apiKey}`,
         },
         {
-          model: process.env.OPENAI_MODEL ?? 'gpt-4o-mini',
+          ...modelParams,
           messages,
           tools,
         },

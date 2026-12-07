@@ -4,7 +4,7 @@
 **Parent:** backend
 **Requirements:** R2.2
 **Blocked by:** T-41, T-42
-**Status:** in-review
+**Status:** done
 **New infrastructure:** none
 **Files:** apps/api/prisma/schema.prisma, apps/api/src/chat/chat.module.ts, apps/api/src/chat/chat.controller.ts, apps/api/src/chat/chat.service.ts, apps/api/src/chat/assistant.service.ts, apps/api/test/chat.spec.ts
 **Proof:** `pnpm --filter @oxygen-pm/api test` (with a local mock LLM HTTP server) proves `/api/workspaces/:slug/conversations` persists conversations/messages and executes Anthropic/OpenAI-compatible tool calls via `WorkspaceToolsService`

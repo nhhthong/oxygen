@@ -4,7 +4,7 @@
 **Parent:** ui-polish
 **Requirements:** R12.5
 **Blocked by:** None (can start immediately)
-**Status:** in-review
+**Status:** done
 **New infrastructure:** none
 **Files:** apps/web/src/mocks/seed.ts, apps/web/src/mocks/seed.test.ts
 **Proof:** `pnpm --filter @oxygen-pm/web test` passes deterministic seed and status-to-completion invariant checks on `seed.test.ts`

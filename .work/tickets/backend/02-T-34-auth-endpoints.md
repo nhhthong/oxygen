@@ -5,7 +5,7 @@
 **Parent:** backend
 **Requirements:** R0.7
 **Blocked by:** T-33 (#83)
-**Status:** in-review
+**Status:** done
 **New infrastructure:** none
 **Files:** apps/api/package.json, apps/api/src/auth/auth.module.ts, apps/api/src/auth/auth.service.ts, apps/api/src/auth/auth.controller.ts, apps/api/src/auth/auth.guard.ts, apps/api/src/auth/auth.ts, apps/api/src/app.module.ts, apps/api/src/app.setup.ts, apps/api/src/common/zod-validation.pipe.ts, apps/api/test/auth.spec.ts, apps/web/next.config.ts
 **Proof:** `pnpm --filter @oxygen-pm/api test` verifies all `/api/auth/*` endpoints against `packages/shared` schemas, and `apps/web` proxies `/api/*` to `apps/api` when `NEXT_PUBLIC_API_MOCKING=disabled` while Phase 1 MSW CI remains green

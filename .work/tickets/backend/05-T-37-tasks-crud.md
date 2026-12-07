@@ -5,7 +5,7 @@
 **Parent:** backend
 **Requirements:** R0.7
 **Blocked by:** T-36 (#86)
-**Status:** in-review
+**Status:** done
 **New infrastructure:** none
 **Files:** packages/shared/src/task.ts, apps/api/prisma/schema.prisma, apps/api/src/app.module.ts, apps/api/src/projects/projects.service.ts, apps/api/src/tasks/tasks.module.ts, apps/api/src/tasks/tasks.controller.ts, apps/api/src/tasks/tasks.service.ts, apps/api/test/projects.spec.ts, apps/api/test/tasks.spec.ts
 **Proof:** `pnpm --filter @oxygen-pm/api test` proves sequential `OXY-N` key generation, filtering/sorting, bulk `PATCH /tasks`, single-task update/comment, `TaskActivity` logging, and non-member `404`

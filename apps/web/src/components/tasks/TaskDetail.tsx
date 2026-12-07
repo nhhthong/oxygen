@@ -1,26 +1,33 @@
 'use client';
 
-import {useState} from 'react';
+import {useState, type ComponentProps} from 'react';
 import {useTranslations} from 'next-intl';
 import {QuestionMarkCircleIcon} from '@heroicons/react/24/outline';
-import type {Project, TaskDetail as Detail} from '@oxygen-pm/shared';
+import {TaskPriority, type Project, type TaskDetail as Detail, type UpdateTaskRequest} from '@oxygen-pm/shared';
 import {HStack, Layout, LayoutContent, LayoutHeader, LayoutPanel, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {Avatar} from '@astryxdesign/core/Avatar';
 import {Badge} from '@astryxdesign/core/Badge';
+import {Banner} from '@astryxdesign/core/Banner';
 import {Card} from '@astryxdesign/core/Card';
 import {Center} from '@astryxdesign/core/Center';
 import {Divider} from '@astryxdesign/core/Divider';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Button} from '@astryxdesign/core/Button';
 import {Icon} from '@astryxdesign/core/Icon';
+import {DateInput} from '@astryxdesign/core/DateInput';
 import {FileInput} from '@astryxdesign/core/FileInput';
+import {Link} from '@astryxdesign/core/Link';
 import {Markdown} from '@astryxdesign/core/Markdown';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
+import {Selector} from '@astryxdesign/core/Selector';
 import {Spinner} from '@astryxdesign/core/Spinner';
+import {TextArea} from '@astryxdesign/core/TextArea';
+import {TextInput} from '@astryxdesign/core/TextInput';
 import {Timestamp} from '@astryxdesign/core/Timestamp';
 import {ApiError} from '@/api/client';
-import {useTask} from '@/api/tasks';
+import {useProject} from '@/api/projects';
+import {useAddComment, useTask, useUpdateTask, useUploadAttachment} from '@/api/tasks';
 import {useMembers} from '@/api/members';
 import {useWorkspaceHome} from '@/api/workspaces';
 
@@ -30,6 +37,7 @@ export function TaskDetail({ws, taskKey, variant = 'page'}: {ws: string; taskKey
   const detail = useTask(ws, taskKey);
   const members = useMembers(ws);
   const home = useWorkspaceHome(ws);
+  const update = useUpdateTask(ws);
 
   if (detail.error instanceof ApiError && detail.error.status === 404) {
     return (
@@ -59,32 +67,34 @@ export function TaskDetail({ws, taskKey, variant = 'page'}: {ws: string; taskKey
     );
   }
   const nameOf = (id: string | null) => members.data.members.find((m) => m.id === id)?.name;
+  const {task} = detail.data;
+  const save: Save = (change) => update.mutateAsync({key: task.key, ...change});
   const header = (
     <VStack gap={1}>
       <Text type="supporting" color="secondary">
-        {detail.data.task.key}
+        {task.key}
       </Text>
-      <Heading level={1}>{detail.data.task.title}</Heading>
+      <Title key={task.id} title={task.title} save={save} />
+      {update.isError && <Banner status="error" title={t('saveFailed')} />}
     </VStack>
   );
   const properties = (
-    <Properties detail={detail.data} nameOf={nameOf} project={home.data.projects.find((p) => p.id === detail.data.task.projectId)} />
+    <Properties
+      ws={ws}
+      detail={detail.data}
+      members={members.data.members}
+      nameOf={nameOf}
+      project={home.data.projects.find((p) => p.id === task.projectId)}
+      save={save}
+    />
   );
   const sections = (
     <>
-      <Section title={t('description')}>
-        {detail.data.task.description ? (
-          <Markdown>{detail.data.task.description}</Markdown>
-        ) : (
-          <Text type="body" color="secondary">
-            {t('noDescription')}
-          </Text>
-        )}
-      </Section>
+      <Description key={task.id} description={task.description} save={save} />
       <Divider />
-      <Attachments />
+      <Attachments ws={ws} detail={detail.data} />
       <Divider />
-      <Activity detail={detail.data} nameOf={nameOf} />
+      <Activity ws={ws} detail={detail.data} nameOf={nameOf} />
     </>
   );
 
@@ -130,20 +140,110 @@ function Section({title, children}: {title: string; children: React.ReactNode}) 
   );
 }
 
-/** UI only: chosen files are listed but never uploaded in phase 1. */
-function Attachments() {
+/** Saves a change to the open task; rejects when the API refuses it (the header shows the error). */
+type Save = (change: UpdateTaskRequest) => Promise<unknown>;
+
+/** Resolves to true when saved, so an editor stays open with its text after a failure. */
+const saved = (save: Promise<unknown>) =>
+  save.then(
+    () => true,
+    () => false,
+  );
+
+function Title({title, save}: {title: string; save: Save}) {
   const t = useTranslations('TaskDetail');
-  const [files, setFiles] = useState<File[]>([]);
+  const [draft, setDraft] = useState<string | null>(null);
+  const submit = async () => {
+    const next = draft?.trim();
+    if (!next) return;
+    if (next === title || (await saved(save({title: next})))) setDraft(null);
+  };
+  if (draft === null) {
+    return (
+      <HStack gap={2} vAlign="center" wrap="wrap">
+        <Heading level={1}>{title}</Heading>
+        <Button label={t('editTitle')} variant="ghost" size="sm" onClick={() => setDraft(title)} />
+      </HStack>
+    );
+  }
+  return (
+    <VStack gap={2}>
+      <TextInput label={t('titleLabel')} isLabelHidden value={draft} onChange={setDraft} onEnter={submit} />
+      <HStack gap={2}>
+        <Button label={t('save')} variant="primary" size="sm" onClick={submit} />
+        <Button label={t('cancel')} variant="ghost" size="sm" onClick={() => setDraft(null)} />
+      </HStack>
+    </VStack>
+  );
+}
+
+/** Markdown; clicking it (or the Edit button) opens the editor. */
+function Description({description, save}: {description: string; save: Save}) {
+  const t = useTranslations('TaskDetail');
+  const [draft, setDraft] = useState<string | null>(null);
+  const edit = () => setDraft(description);
+  const submit = async () => {
+    if (draft !== null && (await saved(save({description: draft})))) setDraft(null);
+  };
+  return (
+    <Section title={t('description')}>
+      {draft === null ? (
+        <VStack gap={2} hAlign="start">
+          <VStack
+            width="100%"
+            style={{cursor: 'text'}}
+            onClick={(event: React.MouseEvent) => {
+              if (!(event.target as HTMLElement).closest('a, button')) edit();
+            }}>
+            {description ? (
+              <Markdown>{description}</Markdown>
+            ) : (
+              <Text type="body" color="secondary">
+                {t('noDescription')}
+              </Text>
+            )}
+          </VStack>
+          <Button label={t('editDescription')} variant="secondary" size="sm" onClick={edit} />
+        </VStack>
+      ) : (
+        <VStack gap={2}>
+          <TextArea label={t('description')} isLabelHidden value={draft} onChange={setDraft} rows={8} hasAutoFocus />
+          <HStack gap={2}>
+            <Button label={t('save')} variant="primary" size="sm" onClick={submit} />
+            <Button label={t('cancel')} variant="ghost" size="sm" onClick={() => setDraft(null)} />
+          </HStack>
+        </VStack>
+      )}
+    </Section>
+  );
+}
+
+function Attachments({ws, detail}: {ws: string; detail: Detail}) {
+  const t = useTranslations('TaskDetail');
+  const upload = useUploadAttachment(ws, detail.task.key);
+  const send = async (next: File | File[] | null) => {
+    for (const file of next === null ? [] : Array.isArray(next) ? next : [next]) {
+      if (!(await saved(upload.mutateAsync(file)))) return;
+    }
+  };
   return (
     <Section title={t('attachments')}>
+      {(detail.attachments ?? []).map((attachment) => (
+        // A plain anchor: the Next router must not handle a file download.
+        <Link key={attachment.id} as="a" href={attachment.downloadUrl} download={attachment.filename}>
+          {attachment.filename}
+        </Link>
+      ))}
       <FileInput
         label={t('attachmentsLabel')}
         description={t('attachmentsHint')}
         mode="dropzone"
         isMultiple
         maxSize={25 * 1024 * 1024}
-        value={files}
-        onChange={(next) => setFiles(next === null ? [] : Array.isArray(next) ? next : [next])}
+        value={[]}
+        isLoading={upload.isPending}
+        status={upload.isError ? {type: 'error', message: t('uploadFailed')} : undefined}
+        onChange={send}
       />
     </Section>
   );
@@ -151,17 +251,16 @@ function Attachments() {
 
 type NameOf = (id: string | null) => string | undefined;
 
-function Activity({detail, nameOf}: {detail: Detail; nameOf: NameOf}) {
+function Activity({ws, detail, nameOf}: {ws: string; detail: Detail; nameOf: NameOf}) {
   const t = useTranslations('TaskDetail');
+  // Each comment writes one `commented` entry, both oldest first. Their timestamps differ by milliseconds.
+  const commentedIds = detail.activity.filter((entry) => entry.type === 'commented').map((entry) => entry.id);
   return (
     <Section title={t('activity')}>
       <VStack gap={5} role="list">
         {detail.activity.map((entry) => {
           const author = nameOf(entry.actorId) ?? entry.actorId;
-          const comment =
-            entry.type === 'commented'
-              ? detail.comments.find((c) => c.authorId === entry.actorId && c.createdAt === entry.createdAt)
-              : undefined;
+          const comment = detail.comments[commentedIds.indexOf(entry.id)];
           return (
             <HStack key={entry.id} gap={3} vAlign="start" role="listitem">
               <Avatar name={author} size="sm" tooltip={false} />
@@ -189,13 +288,57 @@ function Activity({detail, nameOf}: {detail: Detail; nameOf: NameOf}) {
           );
         })}
       </VStack>
+      <CommentForm ws={ws} taskKey={detail.task.key} />
     </Section>
   );
 }
 
-function Properties({detail: {task}, nameOf, project}: {detail: Detail; nameOf: NameOf; project?: Project}) {
+function CommentForm({ws, taskKey}: {ws: string; taskKey: string}) {
+  const t = useTranslations('TaskDetail');
+  const add = useAddComment(ws, taskKey);
+  const [body, setBody] = useState('');
+  const submit = async () => {
+    if (body.trim() && (await saved(add.mutateAsync({body})))) setBody('');
+  };
+  return (
+    <VStack gap={2} hAlign="stretch">
+      <TextArea
+        label={t('commentLabel')}
+        isLabelHidden
+        placeholder={t('commentPlaceholder')}
+        value={body}
+        onChange={setBody}
+        rows={3}
+        status={add.isError ? {type: 'error', message: t('saveFailed')} : undefined}
+      />
+      <HStack hAlign="end">
+        <Button label={t('comment')} variant="primary" size="sm" isLoading={add.isPending} isDisabled={!body.trim()} onClick={submit} />
+      </HStack>
+    </VStack>
+  );
+}
+
+function Properties({
+  ws,
+  detail: {task},
+  members,
+  nameOf,
+  project,
+  save,
+}: {
+  ws: string;
+  detail: Detail;
+  members: {id: string; name: string}[];
+  nameOf: NameOf;
+  project?: Project;
+  save: Save;
+}) {
   const t = useTranslations('TaskDetail');
   const tTasks = useTranslations('Tasks');
+  // The key prefix is the project key; its statuses are the choices.
+  const statuses = useProject(ws, task.key.slice(0, task.key.lastIndexOf('-'))).data?.statuses ?? [task.status];
+  // Failures show in the header; the controls keep reading the saved task.
+  const change = (request: UpdateTaskRequest) => void saved(save(request));
   const person = (id: string | null) => {
     const name = nameOf(id);
     return name ? (
@@ -212,29 +355,50 @@ function Properties({detail: {task}, nameOf, project}: {detail: Detail; nameOf: 
       <Heading level={2}>{t('details')}</Heading>
       <MetadataList>
         <MetadataListItem label={t('fields.status')}>
-          <Text type="body">{task.status.name}</Text>
+          <Selector
+            label={t('fields.status')}
+            isLabelHidden
+            variant="ghost"
+            options={statuses.map((status) => ({value: status.id, label: status.name}))}
+            value={task.status.id}
+            onChange={(statusId) => statusId && change({statusId})}
+          />
         </MetadataListItem>
         <MetadataListItem label={t('fields.priority')}>
-          <Text type="body">{tTasks(`priority.${task.priority}`)}</Text>
+          <Selector
+            label={t('fields.priority')}
+            isLabelHidden
+            variant="ghost"
+            options={TaskPriority.options.map((priority) => ({value: priority, label: tTasks(`priority.${priority}`)}))}
+            value={task.priority}
+            onChange={(priority) => priority && change({priority: TaskPriority.parse(priority)})}
+          />
         </MetadataListItem>
-        <MetadataListItem label={t('fields.assignee')}>{person(task.assigneeId)}</MetadataListItem>
+        <MetadataListItem label={t('fields.assignee')}>
+          <Selector
+            label={t('fields.assignee')}
+            isLabelHidden
+            variant="ghost"
+            options={[{value: '', label: tTasks('unassigned')}, ...members.map((m) => ({value: m.id, label: m.name}))]}
+            value={task.assigneeId ?? ''}
+            onChange={(assigneeId) => change({assigneeId: assigneeId || null})}
+          />
+        </MetadataListItem>
         <MetadataListItem label={t('fields.creator')}>{person(task.creatorId)}</MetadataListItem>
         <MetadataListItem label={t('fields.project')}>
           <Text type="body">{project?.name ?? t('none')}</Text>
         </MetadataListItem>
         <MetadataListItem label={t('fields.dueDate')}>
-          {task.dueDate ? <Timestamp value={task.dueDate} format="date" type="body" color="primary" /> : <Text type="body">{t('none')}</Text>}
+          <DateInput
+            label={t('fields.dueDate')}
+            isLabelHidden
+            hasClear
+            value={(task.dueDate ?? undefined) as ComponentProps<typeof DateInput>['value']}
+            onChange={(dueDate) => change({dueDate: dueDate ?? null})}
+          />
         </MetadataListItem>
         <MetadataListItem label={t('fields.labels')}>
-          {task.labels.length > 0 ? (
-            <HStack gap={1} wrap="wrap">
-              {task.labels.map((label) => (
-                <Badge key={label} label={label} />
-              ))}
-            </HStack>
-          ) : (
-            <Text type="body">{t('none')}</Text>
-          )}
+          <Labels key={task.labels.join()} labels={task.labels} change={change} />
         </MetadataListItem>
         <MetadataListItem label={t('fields.created')}>
           <Timestamp value={task.createdAt} format="date" type="body" color="primary" />
@@ -243,6 +407,19 @@ function Properties({detail: {task}, nameOf, project}: {detail: Detail; nameOf: 
           <Timestamp value={task.updatedAt} format="date" type="body" color="primary" />
         </MetadataListItem>
       </MetadataList>
+    </VStack>
+  );
+}
+
+function Labels({labels, change}: {labels: string[]; change: (request: UpdateTaskRequest) => void}) {
+  const t = useTranslations('TaskDetail');
+  const [text, setText] = useState(labels.join(', '));
+  const next = text.split(',').map((label) => label.trim()).filter(Boolean);
+  const submit = () => change({labels: next});
+  return (
+    <VStack gap={1} hAlign="start">
+      <TextInput label={t('fields.labels')} isLabelHidden placeholder={t('labelsPlaceholder')} value={text} onChange={setText} onEnter={submit} />
+      {next.join() !== labels.join() && <Button label={t('save')} variant="secondary" size="sm" onClick={submit} />}
     </VStack>
   );
 }

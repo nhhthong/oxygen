@@ -5,7 +5,7 @@
 **Parent:** backend
 **Requirements:** R0.7
 **Blocked by:** T-35 (#85)
-**Status:** in-review
+**Status:** done
 **New infrastructure:** none
 **Files:** apps/api/prisma/schema.prisma, apps/api/src/app.module.ts, apps/api/src/common/workspace-member.guard.ts, apps/api/src/workspaces/workspaces.service.ts, apps/api/src/projects/projects.module.ts, apps/api/src/projects/projects.controller.ts, apps/api/src/projects/projects.service.ts, apps/api/test/projects.spec.ts
 **Proof:** `pnpm --filter @oxygen-pm/api test` proves `POST/GET /api/workspaces/:slug/projects` and `GET /:key` create 6 default statuses, populate `ProjectMember`, return `409 project_key_taken` on duplicate key, and return `404` for non-members

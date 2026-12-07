@@ -212,6 +212,7 @@ model WorkspaceLlmKey {
   encryptedKey String
   last4        String
   baseUrl      String?
+  model        String?
   updatedAt    DateTime  @updatedAt
   workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 }

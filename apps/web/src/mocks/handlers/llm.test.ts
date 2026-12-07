@@ -12,7 +12,7 @@ describe('workspace LLM key', () => {
   it('stores the key and answers only its last 4 characters', () => {
     expect(llmKeySettings('w_acme')).toEqual({key: null});
     const saved = saveLlmKey('w_acme', {provider: 'anthropic', apiKey: 'sk-ant-secret-wxyz'}, now);
-    expect(saved).toEqual({key: {provider: 'anthropic', last4: 'wxyz', baseUrl: null, updatedAt: now.toISOString()}});
+    expect(saved).toEqual({key: {provider: 'anthropic', last4: 'wxyz', baseUrl: null, model: null, updatedAt: now.toISOString()}});
     expect(JSON.stringify(saved)).not.toContain('secret');
   });
 

@@ -4,7 +4,7 @@
 **Parent:** ui-polish
 **Requirements:** R12.2
 **Blocked by:** None (can start immediately)
-**Status:** in-review
+**Status:** done
 **New infrastructure:** none
 **Files:** apps/web/src/app/providers.tsx, apps/web/src/app/globals.css, apps/web/eslint.config.mjs, apps/web/src/astryx-themes.ts, apps/web/themes/oxygen/*, apps/web/src/themes/oxygen/*
 **Proof:** `pnpm --filter @oxygen-pm/web build && pnpm --filter @oxygen-pm/web exec astryx doctor --built . && pnpm --filter @oxygen-pm/web exec playwright test e2e/smoke.spec.ts` passes in Light and Dark modes

@@ -5,7 +5,7 @@
 **Parent:** backend
 **Requirements:** R0.9
 **Blocked by:** T-37 (#87)
-**Status:** in-review
+**Status:** done
 **New infrastructure:** socket.io gateway
 **Files:** apps/api/package.json, apps/api/src/app.module.ts, apps/api/src/realtime/realtime.module.ts, apps/api/src/realtime/realtime.gateway.ts, apps/api/src/tasks/tasks.service.ts, apps/api/src/workspaces/workspaces.service.ts, apps/api/test/realtime.spec.ts, apps/web/package.json, apps/web/next.config.ts, apps/web/src/api/realtime.ts
 **Proof:** `pnpm --filter @oxygen-pm/api test` connects an authenticated `socket.io` client to `workspace:<slug>`, rejects non-members, and receives live events when a task or comment is created or updated

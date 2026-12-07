@@ -4,7 +4,7 @@
 **Parent:** ui-polish
 **Requirements:** R12.4
 **Blocked by:** None (can start immediately)
-**Status:** in-review
+**Status:** done
 **New infrastructure:** none
 **Files:** apps/web/src/components/projects/KanbanBoard.tsx, apps/web/e2e/project.spec.ts
 **Proof:** `pnpm --filter @oxygen-pm/web exec playwright test e2e/project.spec.ts` passes a drag-then-Escape test confirming the card stays in its original column and no status change is applied

@@ -1,10 +1,17 @@
 import {
   BulkUpdateTasksRequest,
+  ConfirmAttachmentRequest,
+  CreateCommentRequest,
   CreateTaskRequest,
+  PresignAttachmentRequest,
+  UpdateTaskRequest,
   TaskListQuery,
   isOpenStatus,
   type ApiErrorBody,
+  type PresignAttachmentResponse,
   type Task,
+  type TaskAttachment,
+  type TaskComment,
   type TaskDetail,
   type TaskList,
 } from '@oxygen-pm/shared';
@@ -90,7 +97,71 @@ export function createTask(
   return task;
 }
 
+let nextEntry = 1;
+
+/** The signed-in user's task of this workspace, or the error response. */
+function findTask(slug: unknown, key: unknown) {
+  const userId = db.sessionUserId;
+  if (!userId) return {response: error('unauthenticated', 401)};
+  const workspace = db.workspaces.find((w) => w.slug === slug);
+  if (!workspace) return {response: error('workspace_not_found', 404)};
+  const task = db.tasks.find((t) => t.key === key && db.projects.some((p) => p.id === t.projectId && p.workspaceId === workspace.id));
+  if (!task) return {response: error('task_not_found', 404)};
+  return {userId, workspace, task};
+}
+
 export const taskHandlers = [
+  http.patch('*/api/workspaces/:slug/tasks/:key', async ({params, request}) => {
+    const found = findTask(params.slug, params.key);
+    if (found.response) return found.response;
+    const {userId, workspace, task} = found;
+    const body = UpdateTaskRequest.safeParse(await request.json().catch(() => null));
+    if (!body.success) return error('invalid_request', 400);
+    const {statusId, assigneeId, ...fields} = body.data;
+    if (statusId !== undefined || assigneeId !== undefined) {
+      const result = bulkUpdate(workspace.id, {taskIds: [task.id], statusId, assigneeId}, userId, new Date());
+      if ('code' in result) return error(result.code, result.status);
+    }
+    Object.assign(task, fields, {updatedAt: new Date().toISOString()});
+    return HttpResponse.json(task satisfies Task);
+  }),
+  http.post('*/api/workspaces/:slug/tasks/:key/comments', async ({params, request}) => {
+    const found = findTask(params.slug, params.key);
+    if (found.response) return found.response;
+    const body = CreateCommentRequest.safeParse(await request.json().catch(() => null));
+    if (!body.success) return error('invalid_request', 400);
+    const at = new Date().toISOString();
+    const comment: TaskComment = {id: `c_new_${nextEntry++}`, taskId: found.task.id, authorId: found.userId, body: body.data.body, createdAt: at};
+    db.comments.push(comment);
+    db.activity.push({id: `a_comment_${nextEntry++}`, taskId: found.task.id, actorId: found.userId, type: 'commented', viaAgent: false, createdAt: at});
+    return HttpResponse.json(comment, {status: 201});
+  }),
+  http.post('*/api/workspaces/:slug/tasks/:key/attachments/presign', async ({params, request}) => {
+    const found = findTask(params.slug, params.key);
+    if (found.response) return found.response;
+    const body = PresignAttachmentRequest.safeParse(await request.json().catch(() => null));
+    if (!body.success) return error('invalid_request', 400);
+    const objectKey = `mock/${nextEntry++}`;
+    return HttpResponse.json({objectKey, uploadUrl: `/api/storage?key=${objectKey}`} satisfies PresignAttachmentResponse);
+  }),
+  http.put('*/api/storage', () => HttpResponse.json({})),
+  http.post('*/api/workspaces/:slug/tasks/:key/attachments', async ({params, request}) => {
+    const found = findTask(params.slug, params.key);
+    if (found.response) return found.response;
+    const body = ConfirmAttachmentRequest.safeParse(await request.json().catch(() => null));
+    if (!body.success) return error('invalid_request', 400);
+    const {objectKey, ...meta} = body.data;
+    const attachment: TaskAttachment = {
+      id: `f_${nextEntry++}`,
+      taskId: found.task.id,
+      uploaderId: found.userId,
+      downloadUrl: `/api/storage?key=${objectKey}`,
+      createdAt: new Date().toISOString(),
+      ...meta,
+    };
+    db.attachments.push(attachment);
+    return HttpResponse.json(attachment, {status: 201});
+  }),
   http.post('*/api/workspaces/:slug/tasks', async ({params, request}) => {
     const userId = db.sessionUserId;
     if (!userId) return error('unauthenticated', 401);
@@ -143,6 +214,7 @@ export const taskHandlers = [
       task,
       comments: db.comments.filter((c) => c.taskId === task.id).toSorted(byDate),
       activity: db.activity.filter((a) => a.taskId === task.id).toSorted(byDate),
+      attachments: db.attachments.filter((a) => a.taskId === task.id),
     } satisfies TaskDetail);
   }),
 ];

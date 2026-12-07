@@ -66,6 +66,11 @@ export default function WorkspaceHomePage({params}: {params: Promise<{ws: string
     );
   };
 
+  const errorCode = send.error instanceof ApiError ? send.error.code : null;
+  const sendError = !send.isError
+    ? null
+    : tChat(errorCode === 'llm_key_not_configured' ? 'noKey' : errorCode === 'llm_upstream_error' ? 'providerFailed' : 'sendFailed');
+
   const history = conversations.data?.conversations ?? [];
   const firstName = session.data?.user.name.split(' ')[0] ?? '';
   const pendingText = send.isPending ? send.variables.text : null;
@@ -74,7 +79,7 @@ export default function WorkspaceHomePage({params}: {params: Promise<{ws: string
   if (conversationId === null) {
     content = (
       <VStack gap={10} padding={6} style={landingStyle}>
-        <ChatLanding firstName={firstName} value={draft} onChange={setDraft} onSubmit={submit} isDisabled={send.isPending} />
+        <ChatLanding firstName={firstName} value={draft} onChange={setDraft} onSubmit={submit} isDisabled={send.isPending} error={sendError} />
         <MyTasks ws={ws} />
       </VStack>
     );
@@ -86,7 +91,7 @@ export default function WorkspaceHomePage({params}: {params: Promise<{ws: string
         draft={draft}
         onDraftChange={setDraft}
         onSubmit={submit}
-        error={send.isError}
+        error={sendError}
       />
     );
   } else {

@@ -25,7 +25,7 @@ test.describe('project page', () => {
     await expect(page).toHaveURL(/\/acme\/tasks\/OXY-\d+$/);
   });
 
-  test('shows a board with one column per status; drag and the card menu move cards until reload', async ({page}) => {
+  test('shows a board with one column per status; drag and the card menu move and save cards', async ({page}) => {
     const response = page.waitForResponse((res) => res.url().endsWith('/api/workspaces/acme/tasks?project=OXY'));
     await page.goto('/acme/projects/OXY');
     const {tasks} = TaskList.parse(await (await response).json());

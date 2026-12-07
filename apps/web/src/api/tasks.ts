@@ -2,16 +2,19 @@ import {
   PresignAttachmentResponse,
   Task,
   TaskAttachment,
+  TaskComment,
   TaskDetail,
   TaskList,
   type BulkUpdateTasksRequest,
   type ConfirmAttachmentRequest,
+  type CreateCommentRequest,
   type CreateTaskRequest,
   type PresignAttachmentRequest,
   type TaskListQuery,
+  type UpdateTaskRequest,
 } from '@oxygen-pm/shared';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
-import {apiRequest} from './client';
+import {ApiError, apiRequest} from './client';
 
 export function listTasks(slug: string, query: TaskListQuery) {
   const params = new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]));
@@ -49,26 +52,47 @@ export function useCreateTask(slug: string) {
   });
 }
 
-export function usePresignAttachment(slug: string, key: string) {
+const taskPath = (slug: string, key: string) => `/workspaces/${encodeURIComponent(slug)}/tasks/${encodeURIComponent(key)}`;
+
+/** Changes fields of one task, then refetches the workspace's queries (detail, lists, board, dashboard). */
+export function useUpdateTask(slug: string) {
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (request: PresignAttachmentRequest) =>
-      apiRequest(`/workspaces/${encodeURIComponent(slug)}/tasks/${encodeURIComponent(key)}/attachments/presign`, {
-        method: 'POST',
-        body: request,
-        response: PresignAttachmentResponse,
-      }),
+    mutationFn: ({key, ...request}: UpdateTaskRequest & {key: string}) =>
+      apiRequest(taskPath(slug, key), {method: 'PATCH', body: request, response: Task}),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug]}),
   });
 }
 
-export function useConfirmAttachment(slug: string, key: string) {
+export function useAddComment(slug: string, key: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (request: ConfirmAttachmentRequest) =>
-      apiRequest(`/workspaces/${encodeURIComponent(slug)}/tasks/${encodeURIComponent(key)}/attachments`, {
+    mutationFn: (request: CreateCommentRequest) =>
+      apiRequest(`${taskPath(slug, key)}/comments`, {method: 'POST', body: request, response: TaskComment}),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug]}),
+  });
+}
+
+/** Asks for an upload URL, sends the bytes there, then records the attachment on the task. */
+export function useUploadAttachment(slug: string, key: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (file: File) => {
+      const meta: PresignAttachmentRequest = {
+        filename: file.name,
+        contentType: file.type || 'application/octet-stream',
+        sizeBytes: file.size,
+      };
+      const {objectKey, uploadUrl} = await apiRequest(`${taskPath(slug, key)}/attachments/presign`, {
         method: 'POST',
-        body: request,
-        response: TaskAttachment,
-      }),
+        body: meta,
+        response: PresignAttachmentResponse,
+      });
+      const put = await fetch(uploadUrl, {method: 'PUT', headers: {'content-type': meta.contentType}, body: file});
+      if (!put.ok) throw new ApiError(put.status, 'upload_failed');
+      const body: ConfirmAttachmentRequest = {...meta, objectKey};
+      return apiRequest(`${taskPath(slug, key)}/attachments`, {method: 'POST', body, response: TaskAttachment});
+    },
     onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug, 'tasks', 'detail', key]}),
   });
 }

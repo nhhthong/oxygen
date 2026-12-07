@@ -8,7 +8,7 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner';
-import {Injectable} from '@nestjs/common';
+import {StorageService} from './storage';
 
 function getS3Credentials() {
   const accessKeyId = process.env.S3_ACCESS_KEY;
@@ -22,13 +22,14 @@ function getS3Credentials() {
   return {accessKeyId: 'minioadmin', secretAccessKey: 'minioadmin'};
 }
 
-@Injectable()
-export class S3Service {
+/** Any S3-compatible service. The browser uploads to and downloads from it directly. */
+export class S3Storage extends StorageService {
   readonly bucket = process.env.S3_BUCKET || 'oxygen';
   private readonly client: S3Client;
   private bucketReady: Promise<void> | null = null;
 
   constructor() {
+    super();
     this.client = new S3Client({
       region: process.env.S3_REGION || 'us-east-1',
       endpoint: process.env.S3_ENDPOINT || 'http://localhost:8333',
@@ -62,7 +63,7 @@ export class S3Service {
     return this.bucketReady;
   }
 
-  async presignUpload(objectKey: string, contentType: string): Promise<string> {
+  async uploadUrl(objectKey: string, contentType: string): Promise<string> {
     await this.ensureBucket();
     const cmd = new PutObjectCommand({
       Bucket: this.bucket,
@@ -72,7 +73,7 @@ export class S3Service {
     return getSignedUrl(this.client, cmd, {expiresIn: 600});
   }
 
-  async presignDownload(objectKey: string): Promise<string> {
+  async downloadUrl(objectKey: string): Promise<string> {
     const cmd = new GetObjectCommand({
       Bucket: this.bucket,
       Key: objectKey,
@@ -80,16 +81,16 @@ export class S3Service {
     return getSignedUrl(this.client, cmd, {expiresIn: 900});
   }
 
-  async headObject(objectKey: string): Promise<{sizeBytes: number} | null> {
+  async size(objectKey: string): Promise<number | null> {
     try {
       const res = await this.client.send(new HeadObjectCommand({Bucket: this.bucket, Key: objectKey}));
-      return {sizeBytes: res.ContentLength ?? 0};
+      return res.ContentLength ?? 0;
     } catch {
       return null;
     }
   }
 
-  async deleteObject(objectKey: string): Promise<void> {
+  async delete(objectKey: string): Promise<void> {
     await this.client.send(new DeleteObjectCommand({Bucket: this.bucket, Key: objectKey})).catch(() => {});
   }
 }

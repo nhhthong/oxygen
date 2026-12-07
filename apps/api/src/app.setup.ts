@@ -23,6 +23,11 @@ export function setupApp(app: INestApplication): void {
       void authHandler(req, res).catch(next);
       return;
     }
+    // An uploaded .json file is bytes to store, not a request body to parse.
+    if (req.method === 'PUT' && req.url.startsWith('/api/storage?')) {
+      next();
+      return;
+    }
     jsonParser(req, res, (err) => {
       if (err) {
         res.status(400).json({code: 'invalid_request'} satisfies ApiErrorBody);

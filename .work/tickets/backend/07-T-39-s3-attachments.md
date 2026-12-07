@@ -5,7 +5,7 @@
 **Parent:** backend
 **Requirements:** R0.8
 **Blocked by:** T-37 (#87)
-**Status:** in-review
+**Status:** done
 **New infrastructure:** S3/MinIO
 **Files:** packages/shared/src/task.ts, apps/api/package.json, apps/api/prisma/schema.prisma, apps/api/src/app.module.ts, apps/api/src/files/files.module.ts, apps/api/src/files/s3.service.ts, apps/api/src/files/files.controller.ts, apps/api/src/tasks/tasks.service.ts, apps/api/test/files.spec.ts, apps/web/src/api/tasks.ts, .github/workflows/ci.yml
 **Proof:** `pnpm --filter @oxygen-pm/api test` presigns upload URL (rejecting > 25 MB), uploads blob to S3, attaches metadata to task, and `GET /tasks/:key` returns attachment with download URL

@@ -34,6 +34,8 @@ export function createAuth(prisma: PrismaClient) {
     emailAndPassword: {
       enabled: true,
     },
+    // A callback whose state is lost or expired has no errorCallbackURL: send it to the login page too.
+    onAPIError: {errorURL: '/login'},
     ...(Object.keys(socialProviders).length > 0 ? {socialProviders} : {}),
   });
 }

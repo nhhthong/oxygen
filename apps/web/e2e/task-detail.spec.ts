@@ -20,12 +20,43 @@ test.describe('task detail page', () => {
     await expect(main.getByRole('heading', {name: t.activity})).toBeVisible();
     await expect(main.getByRole('list').last().getByRole('listitem')).toHaveCount(detail.activity.length);
     const details = page.getByRole('complementary');
-    await expect(details.getByText(detail.task.status.name, {exact: true})).toBeVisible();
-    await expect(details.getByText(en.Tasks.priority[detail.task.priority])).toBeVisible();
+    await expect(details.getByRole('combobox', {name: t.fields.status})).toContainText(detail.task.status.name);
+    await expect(details.getByRole('combobox', {name: t.fields.priority})).toContainText(en.Tasks.priority[detail.task.priority]);
 
-    // Attachments stay in the browser: choosing a file lists it, nothing is sent.
     await main.locator('input[type=file]').setInputFiles({name: 'spec.txt', mimeType: 'text/plain', buffer: Buffer.from('hi')});
-    await expect(main.getByText('spec.txt')).toBeVisible();
+    await expect(main.getByRole('link', {name: 'spec.txt'})).toBeVisible();
+  });
+
+  test('edits the title, description, priority and labels, and adds a comment', async ({page}) => {
+    await page.goto('/acme/tasks/OXY-1');
+    const main = page.getByRole('main');
+    const details = page.getByRole('complementary');
+
+    await main.getByRole('button', {name: t.editTitle}).click();
+    await main.getByLabel(t.titleLabel).fill('Renamed task');
+    await main.getByLabel(t.titleLabel).press('Enter');
+    await expect(main.getByRole('heading', {level: 1, name: 'Renamed task'})).toBeVisible();
+
+    await main.getByRole('button', {name: t.editDescription}).click();
+    await main.getByRole('textbox', {name: t.description}).fill('A new description');
+    await main.getByRole('button', {name: t.save, exact: true}).click();
+    await expect(main.getByText('A new description')).toBeVisible();
+    // Clicking the text opens the editor again.
+    await main.getByText('A new description').click();
+    await expect(main.getByRole('textbox', {name: t.description})).toHaveValue('A new description');
+    await main.getByRole('button', {name: t.cancel}).click();
+
+    await details.getByRole('combobox', {name: t.fields.priority}).click();
+    await page.getByRole('option', {name: en.Tasks.priority.urgent}).click();
+    await expect(details.getByRole('combobox', {name: t.fields.priority})).toContainText(en.Tasks.priority.urgent);
+
+    await details.getByLabel(t.fields.labels).fill('alpha, beta');
+    await details.getByLabel(t.fields.labels).press('Enter');
+    await expect(details.getByRole('button', {name: t.save, exact: true})).toHaveCount(0);
+
+    await main.getByRole('textbox', {name: t.commentLabel}).fill('First comment from the UI');
+    await main.getByRole('button', {name: t.comment, exact: true}).click();
+    await expect(main.getByRole('list').last().getByText('First comment from the UI')).toBeVisible();
   });
 
   test.describe('unknown key', () => {

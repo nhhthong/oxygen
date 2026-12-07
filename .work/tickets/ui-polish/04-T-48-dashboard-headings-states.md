@@ -4,7 +4,7 @@
 **Parent:** ui-polish
 **Requirements:** R12.3
 **Blocked by:** T-45, T-46
-**Status:** in-review
+**Status:** done
 **New infrastructure:** none
 **Files:** apps/web/src/app/[ws]/dashboard/page.tsx, apps/web/src/components/dashboard/StatusChart.tsx, apps/web/src/components/dashboard/ProjectProgressChart.tsx, apps/web/src/components/dashboard/WorkloadChart.tsx, apps/web/src/components/dashboard/RecentActivity.tsx, apps/web/messages/en.json, apps/web/messages/vi.json
 **Proof:** `pnpm --filter @oxygen-pm/web exec playwright test e2e/dashboard.spec.ts` passes heading consistency, loading state, and empty-state assertions, and `astryx doctor --built apps/web` exits 0

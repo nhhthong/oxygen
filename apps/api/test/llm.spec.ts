@@ -112,6 +112,7 @@ describe('T-42 workspace-scoped LLM key settings', () => {
       provider: 'openai-compatible',
       apiKey: 'sk-local-abcd1234',
       baseUrl: 'http://localhost:11434/v1',
+      model: null,
     });
 
     // Admin can save anthropic key

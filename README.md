@@ -29,7 +29,7 @@ Oxygen is a self-hosted project management platform built for teams and AI codin
 ## Features
 
 - **Workspaces and access control:** Multi-workspace support with role-based permissions (`OWNER`, `ADMIN`, `MEMBER`, `GUEST`), email invites, Better Auth sessions, and optional GitHub or Google OAuth.
-- **Projects and tasks:** Table and Kanban board views, filters, grouping, bulk updates, comments, file attachments via S3 presigned URLs, quick create, and a `⌘K` command palette.
+- **Projects and tasks:** Table and Kanban board views, filters, grouping, bulk updates, comments, file attachments (local disk or S3-compatible storage), quick create, and a `⌘K` command palette.
 - **Activity audit:** Every task mutation records an activity entry and marks agent-initiated changes with `viaAgent`.
 - **Dashboard:** Open and overdue counts, status breakdown, per-project progress, workload, and recent activity across 7, 30, or 90 days.
 - **Real-time updates:** Socket.IO room broadcasts push task and comment changes to connected workspace members.
@@ -70,13 +70,13 @@ Oxygen is a self-hosted project management platform built for teams and AI codin
 
 Requires Docker and Docker Compose.
 
-1. Copy the example environment file and replace the production secrets (`BETTER_AUTH_SECRET`, `LLM_ENCRYPTION_KEY`, and database/S3 credentials):
+1. Copy the example environment file and replace the production secrets (`BETTER_AUTH_SECRET`, `LLM_ENCRYPTION_KEY`, and database credentials):
 
    ```bash
    cp .env.example .env
    ```
 
-2. Build and start `web`, `api`, `postgres`, and `s3` (SeaweedFS):
+2. Build and start `web`, `api`, and `postgres`:
 
    ```bash
    docker compose up -d --build
@@ -101,7 +101,7 @@ Open <http://localhost:3000> and sign in with `ada@oxygen.dev` / `oxygen-demo`.
 
 ### Option 2: Full stack locally
 
-Start PostgreSQL (`5432`) and an S3-compatible server such as SeaweedFS (`8333`), then configure `.env` from [`.env.example`](.env.example).
+Start PostgreSQL (`5432`), then configure `.env` from [`.env.example`](.env.example).
 
 ```bash
 pnpm install
@@ -126,7 +126,7 @@ NEXT_PUBLIC_API_MOCKING=disabled pnpm --filter @oxygen-pm/web dev
 | `pnpm e2e` | Build, start, and test the web app (Playwright) |
 | `pnpm build` | Build all packages |
 
-API integration tests require `DATABASE_URL` and `S3_ENDPOINT` (for example `postgresql://oxygen:oxygen@localhost:5432/oxygen` and `http://localhost:8333`).
+API integration tests require `DATABASE_URL` and `S3_ENDPOINT` (for example `postgresql://oxygen:oxygen@localhost:5432/oxygen` and `http://localhost:8333`). The S3 test needs an S3-compatible server there, such as `docker run -p 8333:8333 chrislusf/seaweedfs server -s3 -s3.port=8333`.
 
 ## Repository layout
 
@@ -144,8 +144,8 @@ See [`.env.example`](.env.example) for all supported environment variables:
 - **Database:** `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DATABASE_URL`
 - **Auth:** `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, and optional `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
 - **AI keys:** `LLM_ENCRYPTION_KEY` (required when `NODE_ENV=production`)
-- **Object storage:** `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`
-- **Ports:** `API_PORT` (`3001`), `WEB_PORT` (`3000`), `POSTGRES_PORT` (`5432`), `S3_PORT` (`8333`)
+- **Attachment storage:** local disk by default (`STORAGE_LOCAL_DIR`); `STORAGE_DRIVER=s3` uses `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`
+- **Ports:** `API_PORT` (`3001`), `WEB_PORT` (`3000`), `POSTGRES_PORT` (`5432`)
 
 ## License
 

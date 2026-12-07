@@ -41,3 +41,18 @@ export const ResendVerificationRequest = z.object({
   email: Email,
 });
 export type ResendVerificationRequest = z.infer<typeof ResendVerificationRequest>;
+
+export const OAuthProvider = z.enum(['github', 'google']);
+export type OAuthProvider = z.infer<typeof OAuthProvider>;
+
+/** Body of `POST /api/auth/sign-in/social` (Better Auth). A provider without server credentials answers 404. */
+export const SocialSignInRequest = z.object({
+  provider: OAuthProvider,
+  callbackURL: z.string(),
+  errorCallbackURL: z.string(),
+});
+export type SocialSignInRequest = z.infer<typeof SocialSignInRequest>;
+
+/** The provider's consent page, where the browser goes next. */
+export const SocialSignInResponse = z.object({url: z.url()});
+export type SocialSignInResponse = z.infer<typeof SocialSignInResponse>;

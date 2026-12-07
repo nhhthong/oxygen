@@ -4,7 +4,7 @@
 **Parent:** ui-polish
 **Requirements:** R12.6
 **Blocked by:** T-47, T-48, T-49
-**Status:** in-review
+**Status:** done
 **New infrastructure:** none
 **Files:** apps/web/e2e/shell.spec.ts, docs/images/*
 **Proof:** `pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm e2e && pnpm --filter @oxygen-pm/web exec astryx doctor --built .` all exit 0 with zero horizontal overflow at 375px/1280px and visible focus indicators across Light/Dark

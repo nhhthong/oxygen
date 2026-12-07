@@ -8,7 +8,7 @@ const error = (code: string, status: number) => HttpResponse.json({code} satisfi
 /** The workspace's key as the browser may see it: only its last 4 characters. */
 export function llmKeySettings(workspaceId: string): LlmKeySettings {
   const row = db.llmKeys.find((k) => k.workspaceId === workspaceId);
-  return {key: row ? {provider: row.provider, last4: row.apiKey.slice(-4), baseUrl: row.baseUrl, updatedAt: row.updatedAt} : null};
+  return {key: row ? {provider: row.provider, last4: row.apiKey.slice(-4), baseUrl: row.baseUrl, model: row.model, updatedAt: row.updatedAt} : null};
 }
 
 /** Saves the workspace's key, replacing any earlier one. */
@@ -16,7 +16,7 @@ export function saveLlmKey(workspaceId: string, request: SaveLlmKeyRequest, now:
   const {provider, apiKey} = SaveLlmKeyRequest.parse(request);
   const baseUrl = request.provider === 'openai-compatible' ? request.baseUrl : null;
   db.llmKeys = db.llmKeys.filter((k) => k.workspaceId !== workspaceId);
-  db.llmKeys.push({workspaceId, provider, apiKey, baseUrl, updatedAt: now.toISOString()});
+  db.llmKeys.push({workspaceId, provider, apiKey, baseUrl, model: request.model || null, updatedAt: now.toISOString()});
   return llmKeySettings(workspaceId);
 }
 

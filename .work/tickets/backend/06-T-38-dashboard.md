@@ -5,7 +5,7 @@
 **Parent:** backend
 **Requirements:** R0.7
 **Blocked by:** T-37 (#87)
-**Status:** in-review
+**Status:** done
 **New infrastructure:** none
 **Files:** apps/api/src/app.module.ts, apps/api/src/dashboard/dashboard.module.ts, apps/api/src/dashboard/dashboard.controller.ts, apps/api/src/dashboard/dashboard.service.ts, apps/api/test/dashboard.spec.ts
 **Proof:** `pnpm --filter @oxygen-pm/api test` proves `GET /api/workspaces/:slug/dashboard?range=7|30|90` returns `packages/shared` `DashboardSummary` metrics from PostgreSQL and `404` for non-members

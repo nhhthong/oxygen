@@ -97,7 +97,8 @@ export const TaskAttachment = z.object({
   contentType: z.string().min(1).max(127),
   sizeBytes: z.number().int().min(1).max(MAX_ATTACHMENT_BYTES),
   uploaderId: z.string(),
-  downloadUrl: z.string().url().optional(),
+  /** Absolute (S3) or relative to the app's origin (local storage). */
+  downloadUrl: z.string().min(1).optional(),
   createdAt: z.iso.datetime(),
 });
 export type TaskAttachment = z.infer<typeof TaskAttachment>;
@@ -111,7 +112,7 @@ export type PresignAttachmentRequest = z.infer<typeof PresignAttachmentRequest>;
 
 export const PresignAttachmentResponse = z.object({
   objectKey: z.string(),
-  uploadUrl: z.string().url(),
+  uploadUrl: z.string().min(1),
 });
 export type PresignAttachmentResponse = z.infer<typeof PresignAttachmentResponse>;
 

@@ -15,7 +15,7 @@ import type {
   UpdateTaskRequest,
 } from '@oxygen-pm/shared';
 import {Prisma} from '@prisma/client';
-import {S3Service} from '../files/s3.service';
+import {StorageService} from '../files/storage';
 import {PrismaService} from '../prisma/prisma.service';
 import {RealtimeGateway} from '../realtime/realtime.gateway';
 
@@ -61,7 +61,7 @@ export function toTaskDto(row: TaskWithStatus): Task {
 export class TasksService {
   constructor(
     private readonly prisma: PrismaService,
-    @Optional() private readonly s3?: S3Service,
+    @Optional() private readonly storage?: StorageService,
     @Optional() private readonly realtime?: RealtimeGateway,
   ) {}
 
@@ -278,7 +278,7 @@ export class TasksService {
         contentType: att.contentType,
         sizeBytes: att.sizeBytes,
         uploaderId: att.uploaderId,
-        downloadUrl: this.s3 ? await this.s3.presignDownload(att.objectKey) : undefined,
+        downloadUrl: this.storage ? await this.storage.downloadUrl(att.objectKey) : undefined,
         createdAt: att.createdAt.toISOString(),
       })),
     );

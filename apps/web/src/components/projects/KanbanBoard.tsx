@@ -2,6 +2,8 @@
 
 import {useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent} from 'react';
 import {useTranslations} from 'next-intl';
+import {useToast} from '@astryxdesign/core/Toast';
+import {useUpdateTask} from '@/api/tasks';
 import type {Task, TaskStatus} from '@oxygen-pm/shared';
 import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {Heading, Text} from '@astryxdesign/core/Text';
@@ -20,7 +22,7 @@ type Drag = {id: string; x: number; y: number; offsetX: number; offsetY: number;
 
 /**
  * Astryx `kanban-board`: one column per project status. Cards move by pointer drag or the card menu.
- * Moves live in this component only: phase 1 saves nothing.
+ * A move is saved; the card shows it at once and snaps back if the API refuses.
  */
 export function KanbanBoard({ws, tasks, statuses}: {ws: string; tasks: Task[]; statuses: TaskStatus[]}) {
   const t = useTranslations('Board');
@@ -36,7 +38,23 @@ export function KanbanBoard({ws, tasks, statuses}: {ws: string; tasks: Task[]; s
     for (const task of tasks) map.get(moves[task.id] ?? task.status.id)?.push(task);
     return map;
   }, [tasks, statuses, moves]);
-  const move = (taskId: string, statusId: string) => setMoves((prev) => ({...prev, [taskId]: statusId}));
+  const update = useUpdateTask(ws);
+  const showToast = useToast();
+  const move = (taskId: string, statusId: string) => {
+    const task = tasks.find((candidate) => candidate.id === taskId);
+    if (!task || (moves[taskId] ?? task.status.id) === statusId) return;
+    setMoves((prev) => ({...prev, [taskId]: statusId}));
+    update
+      .mutateAsync({key: task.key, statusId})
+      .catch(() => showToast({body: t('moveFailed'), type: 'error'}))
+      .finally(() =>
+        setMoves((prev) => {
+          const rest = {...prev};
+          delete rest[taskId];
+          return rest;
+        }),
+      );
+  };
 
   const columnAt = (x: number, y: number) => {
     for (const [id, el] of columnEls.current) {

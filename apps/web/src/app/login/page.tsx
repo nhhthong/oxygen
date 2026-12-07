@@ -1,6 +1,6 @@
 'use client';
 
-import {useState} from 'react';
+import {Suspense, useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {useTranslations} from 'next-intl';
 import {LoginRequest} from '@oxygen-pm/shared';
@@ -14,6 +14,7 @@ import {ApiError} from '@/api/client';
 import {useLogin} from '@/api/auth';
 import {AuthSplit} from '@/components/auth/AuthSplit';
 import {OAuthButtons} from '@/components/auth/OAuthButtons';
+import {OAuthReturn, startPath} from '@/components/auth/OAuthReturn';
 
 export default function LoginPage() {
   const t = useTranslations('Login');
@@ -32,10 +33,7 @@ export default function LoginPage() {
     }
     setErrors({});
     login.mutate(parsed.data, {
-      onSuccess: (session) => {
-        const first = session.workspaces[0];
-        router.push(first ? `/${first.slug}/home` : '/onboarding');
-      },
+      onSuccess: (session) => router.push(startPath(session)),
     });
   };
 
@@ -73,6 +71,9 @@ export default function LoginPage() {
             </Text>
           </VStack>
           {failure && <Banner status="error" title={failure} />}
+          <Suspense>
+            <OAuthReturn />
+          </Suspense>
           <VStack gap={2}>
             <TextInput
               label={t('emailLabel')}

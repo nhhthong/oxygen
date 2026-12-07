@@ -1,10 +1,13 @@
 'use client';
 
 import {useTranslations} from 'next-intl';
+import type {OAuthProvider} from '@oxygen-pm/shared';
 import {Grid} from '@astryxdesign/core/Grid';
 import {Button} from '@astryxdesign/core/Button';
 import {Divider} from '@astryxdesign/core/Divider';
 import {useToast} from '@astryxdesign/core/Toast';
+import {useSocialSignIn} from '@/api/auth';
+import {ApiError} from '@/api/client';
 
 const GitHubIcon = () => (
   <svg viewBox="0 0 24 24" width={16} height={16} fill="currentColor" aria-hidden="true">
@@ -21,18 +24,26 @@ const GoogleIcon = () => (
   </svg>
 );
 
-/** GitHub and Google sign-in. UI only until the backend phase: a click explains that and sends nothing. */
+/** GitHub and Google sign-in: sends the browser to the provider, or says the server has no credentials for it. */
 export function OAuthButtons() {
   const t = useTranslations('Auth');
   const showToast = useToast();
-  const notYet = (provider: string) =>
-    showToast({body: t('oauthUnavailable', {provider}), uniqueID: `oauth-${provider}`});
+  const signIn = useSocialSignIn();
+  const start = (provider: OAuthProvider, name: string) =>
+    signIn.mutate(provider, {
+      onSuccess: ({url}) => window.location.assign(url),
+      onError: (error) => {
+        const unavailable = error instanceof ApiError && error.status === 404;
+        showToast({body: t(unavailable ? 'oauthUnavailable' : 'oauthFailed', {provider: name}), uniqueID: `oauth-${provider}`});
+      },
+    });
+  const isStarting = (provider: OAuthProvider) => signIn.isPending && signIn.variables === provider;
   return (
     <>
       <Divider label={t('orContinueWith')} />
       <Grid columns={2} gap={3} justify="stretch">
-        <Button label="GitHub" variant="secondary" icon={<GitHubIcon />} size="lg" onClick={() => notYet('GitHub')} />
-        <Button label="Google" variant="secondary" icon={<GoogleIcon />} size="lg" onClick={() => notYet('Google')} />
+        <Button label="GitHub" variant="secondary" icon={<GitHubIcon />} size="lg" isLoading={isStarting('github')} onClick={() => start('github', 'GitHub')} />
+        <Button label="Google" variant="secondary" icon={<GoogleIcon />} size="lg" isLoading={isStarting('google')} onClick={() => start('google', 'Google')} />
       </Grid>
     </>
   );

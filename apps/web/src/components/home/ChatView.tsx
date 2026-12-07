@@ -35,7 +35,8 @@ export function ChatView({
   draft: string;
   onDraftChange: (value: string) => void;
   onSubmit: (text: string) => void;
-  error: boolean;
+  /** Why the last message was not sent. */
+  error: string | null;
 }) {
   const t = useTranslations('Chat');
   const tHome = useTranslations('Home');
@@ -51,7 +52,7 @@ export function ChatView({
             onSubmit={onSubmit}
             placeholder={tHome('placeholder')}
             isDisabled={pendingText !== null}
-            status={error ? {type: 'error', message: t('sendFailed')} : undefined}
+            status={error ? {type: 'error', message: error} : undefined}
           />
         </div>
       }>
