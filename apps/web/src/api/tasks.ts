@@ -14,6 +14,7 @@ import {
   type UpdateTaskRequest,
 } from '@oxygen-pm/shared';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {z} from 'zod';
 import {ApiError, apiRequest} from './client';
 
 export function listTasks(slug: string, query: TaskListQuery) {
@@ -94,5 +95,20 @@ export function useUploadAttachment(slug: string, key: string) {
       return apiRequest(`${taskPath(slug, key)}/attachments`, {method: 'POST', body, response: TaskAttachment});
     },
     onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug, 'tasks', 'detail', key]}),
+  });
+}
+
+/** Permanently deletes one task and refreshes workspace lists/board without refetching the deleted task detail. */
+export function useDeleteTask(slug: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (key: string) => apiRequest(taskPath(slug, key), {method: 'DELETE', response: z.undefined()}),
+    onSuccess: (_data, key) => {
+      void queryClient.cancelQueries({queryKey: ['workspaces', slug, 'tasks', 'detail', key]});
+      void queryClient.invalidateQueries({
+        queryKey: ['workspaces', slug],
+        predicate: (q) => !(q.queryKey[2] === 'tasks' && q.queryKey[3] === 'detail' && q.queryKey[4] === key),
+      });
+    },
   });
 }

@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest';
+import {canDeleteTask} from '@oxygen-pm/shared';
 import {db} from '../db';
-import {bulkUpdate, createTask} from './tasks';
+import {bulkUpdate, createTask, deleteTask} from './tasks';
 
 const workspace = db.workspaces.find((w) => w.slug === 'acme')!;
 const [a, b] = db.tasks.filter((t) => t.status.id !== 'done' && t.assigneeId !== 'u_p1');
@@ -62,5 +63,51 @@ describe('createTask', () => {
       code: 'invalid_assignee',
       status: 400,
     });
+  });
+});
+
+describe('deleteTask', () => {
+  const oxy = db.projects.find((p) => p.key === 'OXY')!;
+
+  it('enforces D-11 permissions, removes child rows, and never reuses deleted task numbers', () => {
+    expect(canDeleteTask('owner', 'u_ada', 'u_p1')).toBe(true);
+    expect(canDeleteTask('admin', 'u_p1', 'u_ada')).toBe(true);
+    expect(canDeleteTask('member', 'u_p2', 'u_p2')).toBe(true);
+    expect(canDeleteTask('member', 'u_p2', 'u_ada')).toBe(false);
+    expect(canDeleteTask('guest', 'u_g', 'u_g')).toBe(false);
+
+    const created = createTask(workspace.id, {projectId: oxy.id, title: 'Temp', priority: 'none', assigneeId: null}, 'u_p2', now);
+    if ('code' in created) throw new Error(created.code);
+    const createdNum = Number(created.key.split('-')[1]);
+
+    db.comments.push({id: 'c_del', taskId: created.id, authorId: 'u_p2', body: 'hi', createdAt: now.toISOString()});
+    db.attachments.push({
+      id: 'f_del',
+      taskId: created.id,
+      filename: 'a.txt',
+      contentType: 'text/plain',
+      sizeBytes: 2,
+      uploaderId: 'u_p2',
+      createdAt: now.toISOString(),
+    });
+
+    // Non-member -> 404; another member -> 403
+    expect(deleteTask(workspace.id, created.key, 'u_outside')).toEqual({code: 'workspace_not_found', status: 404});
+    expect(deleteTask(workspace.id, created.key, 'u_p3')).toEqual({code: 'forbidden', status: 403});
+
+    // Creator (member) deletes own task -> 204 (ok), cascades comments/activity/attachments
+    expect(deleteTask(workspace.id, created.key, 'u_p2')).toEqual({ok: true});
+    expect(db.tasks.some((t) => t.id === created.id)).toBe(false);
+    expect(db.comments.some((c) => c.taskId === created.id)).toBe(false);
+    expect(db.activity.some((e) => e.taskId === created.id)).toBe(false);
+    expect(db.attachments.some((f) => f.taskId === created.id)).toBe(false);
+
+    // Next created task does not reuse the deleted number
+    const next = createTask(workspace.id, {projectId: oxy.id, title: 'After', priority: 'none', assigneeId: null}, 'u_ada', now);
+    if ('code' in next) throw new Error(next.code);
+    expect(Number(next.key.split('-')[1])).toBe(createdNum + 1);
+
+    // Cleanup test task
+    expect(deleteTask(workspace.id, next.key, 'u_ada')).toEqual({ok: true});
   });
 });

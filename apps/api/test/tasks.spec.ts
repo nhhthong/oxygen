@@ -3,14 +3,16 @@ import type {INestApplication} from '@nestjs/common';
 import {Test} from '@nestjs/testing';
 import {Task, TaskComment, TaskDetail, TaskList} from '@oxygen-pm/shared';
 import request from 'supertest';
-import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest';
+import {afterAll, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AppModule} from '../src/app.module';
 import {setupApp} from '../src/app.setup';
+import {StorageService} from '../src/files/storage';
 import {PrismaService} from '../src/prisma/prisma.service';
 
 describe('T-37 tasks CRUD, atomic keys, bulk update, comments, and activity', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let storage: StorageService;
 
   async function signup(name: string, email: string) {
     const res = await request(app.getHttpServer())
@@ -21,6 +23,7 @@ describe('T-37 tasks CRUD, atomic keys, bulk update, comments, and activity', ()
   }
 
   async function cleanup() {
+    await prisma.taskAttachment.deleteMany();
     await prisma.taskActivity.deleteMany();
     await prisma.taskComment.deleteMany();
     await prisma.task.deleteMany();
@@ -39,6 +42,7 @@ describe('T-37 tasks CRUD, atomic keys, bulk update, comments, and activity', ()
     app = moduleRef.createNestApplication({bodyParser: false});
     setupApp(app);
     prisma = app.get(PrismaService);
+    storage = app.get(StorageService);
     await app.init();
   });
 
@@ -179,5 +183,82 @@ describe('T-37 tasks CRUD, atomic keys, bulk update, comments, and activity', ()
       .get(`/api/workspaces/taskws/tasks/${targetKey}`)
       .set('Cookie', outsider.cookie)
       .expect(404);
+  });
+
+  it('T-54 enforces D-11 delete permissions, cascades rows, removes stored files, and never reuses keys', async () => {
+    const owner = await signup('Owner', 'del-owner@oxygen.dev');
+    const admin = await signup('Admin', 'del-admin@oxygen.dev');
+    const memberA = await signup('Member A', 'del-member-a@oxygen.dev');
+    const memberB = await signup('Member B', 'del-member-b@oxygen.dev');
+    const guest = await signup('Guest', 'del-guest@oxygen.dev');
+    const outsider = await signup('Outsider', 'del-outsider@oxygen.dev');
+
+    const server = app.getHttpServer();
+    const wsRes = await request(server).post('/api/workspaces').set('Cookie', owner.cookie).send({name: 'DelWs', slug: 'delws'}).expect(201);
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId: wsRes.body.id, userId: admin.id, role: 'admin'},
+        {workspaceId: wsRes.body.id, userId: memberA.id, role: 'member'},
+        {workspaceId: wsRes.body.id, userId: memberB.id, role: 'member'},
+        {workspaceId: wsRes.body.id, userId: guest.id, role: 'guest'},
+      ],
+    });
+    const projRes = await request(server).post('/api/workspaces/delws/projects').set('Cookie', owner.cookie).send({name: 'Del', key: 'DEL'}).expect(201);
+    const projectId = projRes.body.id as string;
+
+    const createAs = (cookie: string, title: string) =>
+      request(server).post('/api/workspaces/delws/tasks').set('Cookie', cookie).send({projectId, title}).expect(201);
+
+    const ownerTask = (await createAs(owner.cookie, 'Owner task')).body as Task; // DEL-1
+    const memberATask = (await createAs(memberA.cookie, 'Member A task')).body as Task; // DEL-2
+    const adminTarget = (await createAs(memberB.cookie, 'Admin target')).body as Task; // DEL-3
+    const highestTask = (await createAs(owner.cookie, 'Highest task')).body as Task; // DEL-4
+
+    // Comment + attachment on memberATask (DEL-2)
+    await request(server).post(`/api/workspaces/delws/tasks/${memberATask.key}/comments`).set('Cookie', memberA.cookie).send({body: 'to delete'}).expect(201);
+    const presign = await request(server)
+      .post(`/api/workspaces/delws/tasks/${memberATask.key}/attachments/presign`)
+      .set('Cookie', memberA.cookie)
+      .send({filename: 'note.txt', contentType: 'text/plain', sizeBytes: 5})
+      .expect(200);
+    await request(server).put(presign.body.uploadUrl).set('content-type', 'text/plain').send('hello').expect(200);
+    await request(server)
+      .post(`/api/workspaces/delws/tasks/${memberATask.key}/attachments`)
+      .set('Cookie', memberA.cookie)
+      .send({objectKey: presign.body.objectKey, filename: 'note.txt', contentType: 'text/plain', sizeBytes: 5})
+      .expect(201);
+    expect(await storage.size(presign.body.objectKey)).toBe(5);
+
+    // Non-member -> 404; Guest -> 403; another Member -> 403
+    await request(server).delete(`/api/workspaces/delws/tasks/${ownerTask.key}`).set('Cookie', outsider.cookie).expect(404);
+    await request(server).delete(`/api/workspaces/delws/tasks/${ownerTask.key}`).set('Cookie', guest.cookie).expect(403);
+    await request(server).delete(`/api/workspaces/delws/tasks/${memberATask.key}`).set('Cookie', memberB.cookie).expect(403);
+    await request(server).delete(`/api/workspaces/delws/tasks/${ownerTask.key}`).set('Cookie', memberA.cookie).expect(403);
+
+    // Member deletes own task (DEL-2) -> 204 + DB cascade + stored file removed
+    await request(server).delete(`/api/workspaces/delws/tasks/${memberATask.key}`).set('Cookie', memberA.cookie).expect(204);
+    expect(await prisma.task.findUnique({where: {id: memberATask.id}})).toBeNull();
+    expect(await prisma.taskComment.count({where: {taskId: memberATask.id}})).toBe(0);
+    expect(await prisma.taskActivity.count({where: {taskId: memberATask.id}})).toBe(0);
+    expect(await prisma.taskAttachment.count({where: {taskId: memberATask.id}})).toBe(0);
+    expect(await storage.size(presign.body.objectKey)).toBeNull();
+
+    // Admin deletes Member B's task (DEL-3) even when storage.delete throws -> 204
+    await prisma.taskAttachment.create({
+      data: {taskId: adminTarget.id, objectKey: 'fail/key.txt', filename: 'f.txt', contentType: 'text/plain', sizeBytes: 1, uploaderId: admin.id},
+    });
+    const spy = vi.spyOn(storage, 'delete').mockRejectedValueOnce(new Error('disk offline'));
+    await request(server).delete(`/api/workspaces/delws/tasks/${adminTarget.key}`).set('Cookie', admin.cookie).expect(204);
+    expect(spy).toHaveBeenCalledWith('fail/key.txt');
+    expect(await prisma.task.findUnique({where: {id: adminTarget.id}})).toBeNull();
+    spy.mockRestore();
+
+    // Owner deletes highest task (DEL-4), then next created task gets DEL-5 (never reused)
+    await request(server).delete(`/api/workspaces/delws/tasks/${highestTask.key}`).set('Cookie', owner.cookie).expect(204);
+    const nextTask = (await createAs(owner.cookie, 'After delete')).body as Task;
+    expect(nextTask.key).toBe('DEL-5');
+
+    // Deleting already-deleted task -> 404
+    await request(server).delete(`/api/workspaces/delws/tasks/${highestTask.key}`).set('Cookie', owner.cookie).expect(404);
   });
 });

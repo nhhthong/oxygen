@@ -5,7 +5,7 @@ import {buildSeed} from './seed';
 export type MockUser = {id: string; name: string; email: string; password: string};
 export type MockMembership = {userId: string; workspaceId: string; role: WorkspaceRole};
 /** Members live in the project-member table, not on the row. */
-export type MockProject = Omit<Project, 'memberIds'> & {workspaceId: string; statuses: TaskStatus[]};
+export type MockProject = Omit<Project, 'memberIds'> & {workspaceId: string; statuses: TaskStatus[]; nextTaskSeq?: number};
 export type MockProjectMember = {projectId: string; userId: string};
 export type MockConversation = Conversation & {workspaceId: string; userId: string};
 /** The mock keeps the secret to show it once; a real API stores only its hash. */

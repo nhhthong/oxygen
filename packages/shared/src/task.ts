@@ -1,5 +1,11 @@
 import {z} from 'zod';
 import {DateOnly, ProjectKey, ProjectSummary} from './project';
+import type {WorkspaceRole} from './workspace';
+
+/** D-11: Owners and Admins delete any task; a Member only a task they created; a Guest none. */
+export function canDeleteTask(role: WorkspaceRole, userId: string, creatorId: string): boolean {
+  return role === 'owner' || role === 'admin' || (role === 'member' && creatorId === userId);
+}
 
 /** Where a status sits in the flow; "open" means not done and not canceled. */
 export const TaskStatusCategory = z.enum(['backlog', 'unstarted', 'started', 'done', 'canceled']);

@@ -6,6 +6,7 @@ import {
   PresignAttachmentRequest,
   UpdateTaskRequest,
   TaskListQuery,
+  canDeleteTask,
   isOpenStatus,
   type ApiErrorBody,
   type PresignAttachmentResponse,
@@ -16,7 +17,7 @@ import {
   type TaskList,
 } from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
-import {db} from '../db';
+import {db, type MockProject} from '../db';
 
 const error = (code: string, status: number) => HttpResponse.json({code} satisfies ApiErrorBody, {status});
 
@@ -62,6 +63,20 @@ export function bulkUpdate(
 
 let nextTask = 1;
 
+function nextSeqFor(project: MockProject): number {
+  if (project.nextTaskSeq === undefined) {
+    const numbers = db.tasks.filter((t) => t.projectId === project.id).map((t) => Number(t.key.split('-')[1]));
+    project.nextTaskSeq = Math.max(0, ...numbers) + 1;
+  }
+  return project.nextTaskSeq;
+}
+
+function purgeByTaskId<T extends {taskId: string}>(list: T[], taskId: string) {
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i]!.taskId === taskId) list.splice(i, 1);
+  }
+}
+
 /** Adds a task to the mock db with the project's next key and first unstarted status, or answers the error. */
 export function createTask(
   workspaceId: string,
@@ -75,11 +90,12 @@ export function createTask(
   if (assigneeId && !db.memberships.some((m) => m.workspaceId === workspaceId && m.userId === assigneeId)) {
     return {code: 'invalid_assignee', status: 400};
   }
-  const numbers = db.tasks.filter((t) => t.projectId === project.id).map((t) => Number(t.key.split('-')[1]));
+  const seq = nextSeqFor(project);
+  project.nextTaskSeq = seq + 1;
   const at = now.toISOString();
   const task: Task = {
     id: `t_new_${nextTask++}`,
-    key: `${project.key}-${Math.max(0, ...numbers) + 1}`,
+    key: `${project.key}-${seq}`,
     projectId: project.id,
     title,
     description: '',
@@ -97,6 +113,29 @@ export function createTask(
   return task;
 }
 
+/** Permanently removes a task and its child records in the mock db per D-11, or answers the error. */
+export function deleteTask(
+  workspaceId: string,
+  key: string,
+  actorId: string,
+): {ok: true} | {code: string; status: number} {
+  const membership = db.memberships.find((m) => m.workspaceId === workspaceId && m.userId === actorId);
+  if (!membership) return {code: 'workspace_not_found', status: 404};
+  const projects = db.projects.filter((p) => p.workspaceId === workspaceId);
+  const index = db.tasks.findIndex((t) => t.key === key && projects.some((p) => p.id === t.projectId));
+  if (index === -1) return {code: 'task_not_found', status: 404};
+  const task = db.tasks[index]!;
+  if (!canDeleteTask(membership.role, actorId, task.creatorId)) return {code: 'forbidden', status: 403};
+  const project = projects.find((p) => p.id === task.projectId)!;
+  const seq = Number(task.key.split('-')[1]);
+  project.nextTaskSeq = Math.max(nextSeqFor(project), seq + 1);
+  db.tasks.splice(index, 1);
+  purgeByTaskId(db.comments, task.id);
+  purgeByTaskId(db.activity, task.id);
+  purgeByTaskId(db.attachments, task.id);
+  return {ok: true};
+}
+
 let nextEntry = 1;
 
 /** The signed-in user's task of this workspace, or the error response. */
@@ -112,10 +151,11 @@ function findTask(slug: unknown, key: unknown) {
 
 export const taskHandlers = [
   http.patch('*/api/workspaces/:slug/tasks/:key', async ({params, request}) => {
+    const raw = await request.json().catch(() => null);
     const found = findTask(params.slug, params.key);
     if (found.response) return found.response;
     const {userId, workspace, task} = found;
-    const body = UpdateTaskRequest.safeParse(await request.json().catch(() => null));
+    const body = UpdateTaskRequest.safeParse(raw);
     if (!body.success) return error('invalid_request', 400);
     const {statusId, assigneeId, ...fields} = body.data;
     if (statusId !== undefined || assigneeId !== undefined) {
@@ -126,9 +166,10 @@ export const taskHandlers = [
     return HttpResponse.json(task satisfies Task);
   }),
   http.post('*/api/workspaces/:slug/tasks/:key/comments', async ({params, request}) => {
+    const raw = await request.json().catch(() => null);
     const found = findTask(params.slug, params.key);
     if (found.response) return found.response;
-    const body = CreateCommentRequest.safeParse(await request.json().catch(() => null));
+    const body = CreateCommentRequest.safeParse(raw);
     if (!body.success) return error('invalid_request', 400);
     const at = new Date().toISOString();
     const comment: TaskComment = {id: `c_new_${nextEntry++}`, taskId: found.task.id, authorId: found.userId, body: body.data.body, createdAt: at};
@@ -137,18 +178,20 @@ export const taskHandlers = [
     return HttpResponse.json(comment, {status: 201});
   }),
   http.post('*/api/workspaces/:slug/tasks/:key/attachments/presign', async ({params, request}) => {
+    const raw = await request.json().catch(() => null);
     const found = findTask(params.slug, params.key);
     if (found.response) return found.response;
-    const body = PresignAttachmentRequest.safeParse(await request.json().catch(() => null));
+    const body = PresignAttachmentRequest.safeParse(raw);
     if (!body.success) return error('invalid_request', 400);
     const objectKey = `mock/${nextEntry++}`;
     return HttpResponse.json({objectKey, uploadUrl: `/api/storage?key=${objectKey}`} satisfies PresignAttachmentResponse);
   }),
   http.put('*/api/storage', () => HttpResponse.json({})),
   http.post('*/api/workspaces/:slug/tasks/:key/attachments', async ({params, request}) => {
+    const raw = await request.json().catch(() => null);
     const found = findTask(params.slug, params.key);
     if (found.response) return found.response;
-    const body = ConfirmAttachmentRequest.safeParse(await request.json().catch(() => null));
+    const body = ConfirmAttachmentRequest.safeParse(raw);
     if (!body.success) return error('invalid_request', 400);
     const {objectKey, ...meta} = body.data;
     const attachment: TaskAttachment = {
@@ -216,5 +259,14 @@ export const taskHandlers = [
       activity: db.activity.filter((a) => a.taskId === task.id).toSorted(byDate),
       attachments: db.attachments.filter((a) => a.taskId === task.id),
     } satisfies TaskDetail);
+  }),
+  http.delete('*/api/workspaces/:slug/tasks/:key', ({params}) => {
+    const userId = db.sessionUserId;
+    if (!userId) return error('unauthenticated', 401);
+    const workspace = db.workspaces.find((w) => w.slug === params.slug);
+    if (!workspace) return error('workspace_not_found', 404);
+    const result = deleteTask(workspace.id, String(params.key), userId);
+    if ('code' in result) return error(result.code, result.status);
+    return new HttpResponse(null, {status: 204});
   }),
 ];

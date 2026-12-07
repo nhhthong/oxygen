@@ -80,20 +80,28 @@ export class FilesController {
       throw new BadRequestException({code: 'upload_not_found'} satisfies ApiErrorBody);
     }
     if (sizeBytes < 1 || sizeBytes > MAX_ATTACHMENT_BYTES) {
-      await this.storage.delete(body.objectKey);
+      await this.storage.delete(body.objectKey).catch(() => {});
       throw new BadRequestException({code: 'invalid_request'} satisfies ApiErrorBody);
     }
 
     try {
-      const saved = await this.prisma.taskAttachment.create({
-        data: {
-          taskId: task.id,
-          objectKey: body.objectKey,
-          filename: body.filename,
-          contentType: body.contentType,
-          sizeBytes,
-          uploaderId: req.user.id,
-        },
+      const saved = await this.prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<{id: string}[]>`
+          SELECT id FROM "Task" WHERE id = ${task.id} FOR UPDATE
+        `;
+        if (!locked[0]) {
+          throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+        }
+        return tx.taskAttachment.create({
+          data: {
+            taskId: task.id,
+            objectKey: body.objectKey,
+            filename: body.filename,
+            contentType: body.contentType,
+            sizeBytes,
+            uploaderId: req.user.id,
+          },
+        });
       });
       const downloadUrl = await this.storage.downloadUrl(saved.objectKey);
       return {
@@ -107,6 +115,10 @@ export class FilesController {
         createdAt: saved.createdAt.toISOString(),
       };
     } catch (err) {
+      if (err instanceof NotFoundException) {
+        await this.storage.delete(body.objectKey).catch(() => {});
+        throw err;
+      }
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         throw new ConflictException({code: 'attachment_exists'} satisfies ApiErrorBody);
       }

@@ -375,7 +375,11 @@
     "commentLabel": "Comment",
     "commentPlaceholder": "Write a comment",
     "comment": "Comment",
-    "labelsPlaceholder": "bug, ui"
+    "labelsPlaceholder": "bug, ui",
+    "delete": "Delete",
+    "deleteTitle": "Delete {key}?",
+    "deleteDescription": "This permanently removes the task, its comments, activity and attachments.",
+    "deleteFailed": "Could not delete the task. Try again."
   },
   "Project": {
     "loading": "Loading project",

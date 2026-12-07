@@ -103,4 +103,62 @@ test.describe('task drawer', () => {
     await page.goto('/acme/projects');
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
+
+  test('deletes a task from the board drawer after confirming and removes it with no 404', async ({page}) => {
+    await page.goto('/acme/projects/OXY?view=board');
+    const cardLink = page.getByRole('main').getByRole('link').first();
+    const title = (await cardLink.textContent())!;
+    await cardLink.click();
+
+    const drawer = page.getByRole('dialog');
+    await expect(drawer.getByRole('heading', {level: 1, name: title})).toBeVisible();
+    await drawer.getByRole('button', {name: t.delete}).click();
+
+    const confirm = page.getByRole('alertdialog');
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole('button', {name: t.cancel}).click();
+    await expect(confirm).toBeHidden();
+    await expect(drawer).toBeVisible();
+
+    await drawer.getByRole('button', {name: t.delete}).click();
+    await page.getByRole('alertdialog').getByRole('button', {name: t.delete}).click();
+    await expect(drawer).toBeHidden();
+    await expect(page).toHaveURL('/acme/projects/OXY?view=board');
+    await expect(page.getByRole('main').getByRole('link', {name: title})).toHaveCount(0);
+  });
+});
+
+test.describe('task deletion from page and role checks', () => {
+  test('owner deletes a task from the page after confirming and list updates with no 404', async ({page}) => {
+    await signIn(page);
+    await page.goto('/acme/tasks/OXY-1');
+    const main = page.getByRole('main');
+    const heading = (await main.getByRole('heading', {level: 1}).textContent())!;
+
+    await page.getByRole('button', {name: t.delete}).click();
+    await page.getByRole('alertdialog').getByRole('button', {name: t.delete}).click();
+
+    await expect(page).toHaveURL('/acme/tasks');
+    await expect(page.getByRole('main').getByRole('link', {name: heading})).toHaveCount(0);
+  });
+
+  test('member sees Delete only on tasks they created', async ({page}) => {
+    await signIn(page, 'u_p2');
+    // Create a task as member u_p2 -> Delete is shown
+    await page.goto('/acme/home');
+    await page.getByRole('button', {name: en.Shell.quickCreate.button}).click();
+    const createDialog = page.getByRole('dialog', {name: en.Shell.quickCreate.title});
+    await createDialog.getByRole('textbox', {name: en.Shell.quickCreate.taskTitle}).fill('Member owned task');
+    await createDialog.getByRole('button', {name: en.Shell.quickCreate.create}).click();
+    await expect(page.getByRole('dialog').getByRole('button', {name: t.delete})).toBeVisible();
+
+    // Find a task not created by u_p2 -> Delete button is hidden
+    const listRes = page.waitForResponse((res) => new URL(res.url()).pathname === '/api/workspaces/acme/tasks');
+    await page.goto('/acme/tasks');
+    const {tasks} = (await (await listRes).json()) as {tasks: Array<{key: string; creatorId: string}>};
+    const othersTask = tasks.find((task) => task.creatorId !== 'u_p2')!;
+    await page.goto(`/acme/tasks/${othersTask.key}`);
+    await expect(page.getByRole('main').getByRole('heading', {level: 1})).toBeVisible();
+    await expect(page.getByRole('button', {name: t.delete})).toHaveCount(0);
+  });
 });
