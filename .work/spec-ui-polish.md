@@ -6,7 +6,7 @@ Oxygen's full-stack backend and core UI are complete, but the web interface stil
 
 ## Solution
 
-Apply `taste-skill` principles (editorial clarity, balanced section edges, real product capture, quiet micro-interactions) to the Landing page and `ui-ux-pro-max-skill` UX/design-system principles (contrast, typography hierarchy, spacing rhythm, chart readability, clear states) through an extended Astryx theme, while preserving Astryx's strict component/token architecture (`No <div>`, `No Tailwind`, `No raw #hex/px`).
+Apply editorial clarity, sticky navigation chrome, architectural grid backdrop, full-width hero stage, 12-column Bento feature previews, 2-column Self-Host band, and real product capture to the Landing page, alongside contrast, typography hierarchy, spacing rhythm, chart readability, and clear states across the app through an extended Astryx theme, while preserving Astryx's strict component/token architecture (`@astryxdesign/core` tokens, `No Tailwind`, `No raw #hex`).
 
 ## User Stories
 
