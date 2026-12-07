@@ -7,16 +7,22 @@ import {Link} from '@astryxdesign/core/Link';
 import {Divider} from '@astryxdesign/core/Divider';
 import {LocaleSwitcher} from '@/components/LocaleSwitcher';
 import {GITHUB_URL} from '@/lib/links';
+import styles from './landing.module.css';
 
 export function Footer() {
   const t = useTranslations('Landing.footer');
   return (
-    <VStack gap={4} as="footer" style={{width: '100%', maxWidth: 1200, marginInline: 'auto'}}>
+    <VStack gap={5} as="footer" className={styles.page} style={{paddingBottom: 16}}>
       <Divider />
       <HStack gap={4} vAlign="center" hAlign="between" wrap="wrap">
-        <Text type="supporting" color="secondary">
-          {t('license')}
-        </Text>
+        <HStack gap={3} vAlign="center" wrap="wrap">
+          <Text type="supporting" color="primary" weight="semibold">
+            Oxygen
+          </Text>
+          <Text type="supporting" color="secondary">
+            {t('license')}
+          </Text>
+        </HStack>
         <HStack gap={4} vAlign="center" wrap="wrap">
           <Link href={GITHUB_URL} type="supporting">
             GitHub

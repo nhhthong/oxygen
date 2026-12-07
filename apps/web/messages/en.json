@@ -4,7 +4,13 @@
     "description": "Open-source project management, built for humans and AI agents."
   },
   "Landing": {
+    "nav": {
+      "features": "Features",
+      "selfHost": "Self-host",
+      "login": "Log in"
+    },
     "hero": {
+      "badge": "Open source · MIT · MCP-native",
       "title": "Open-source project management, built for humans and AI agents",
       "subtitle": "Plan projects, track tasks on a Kanban board, and let AI agents work alongside your team through MCP.",
       "github": "Star on GitHub",
@@ -12,6 +18,7 @@
       "getStarted": "Get started"
     },
     "features": {
+      "eyebrow": "Built for humans & agents",
       "title": "Everything your team and your agents need",
       "kanban": {
         "title": "Kanban",
@@ -31,6 +38,7 @@
       }
     },
     "selfHost": {
+      "eyebrow": "Deploy anywhere",
       "title": "Self-host with Docker",
       "body": "Run Oxygen on your own server. Your data stays with you.",
       "codeTitle": "Terminal"

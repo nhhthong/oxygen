@@ -4,7 +4,13 @@
     "description": "Quản lý dự án mã nguồn mở, cho cả con người và AI agent."
   },
   "Landing": {
+    "nav": {
+      "features": "Tính năng",
+      "selfHost": "Tự host",
+      "login": "Đăng nhập"
+    },
     "hero": {
+      "badge": "Mã nguồn mở · MIT · Chuẩn MCP",
       "title": "Quản lý dự án mã nguồn mở, cho cả con người và AI agent",
       "subtitle": "Lập kế hoạch dự án, theo dõi task trên bảng Kanban, và để AI agent làm việc cùng đội của bạn qua MCP.",
       "github": "Gắn sao trên GitHub",
@@ -12,6 +18,7 @@
       "getStarted": "Bắt đầu"
     },
     "features": {
+      "eyebrow": "Thiết kế cho đội nhóm & AI agent",
       "title": "Mọi thứ đội của bạn và các agent cần",
       "kanban": {
         "title": "Kanban",
@@ -31,6 +38,7 @@
       }
     },
     "selfHost": {
+      "eyebrow": "Triển khai chủ động",
       "title": "Tự host bằng Docker",
       "body": "Chạy Oxygen trên máy chủ của bạn. Dữ liệu ở lại với bạn.",
       "codeTitle": "Terminal"
