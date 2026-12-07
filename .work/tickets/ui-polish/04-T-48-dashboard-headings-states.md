@@ -25,3 +25,4 @@
 
 ## Result
 - Unified `ProjectProgressChart` and `RecentActivity` card headings to `Heading level={4} accessibilityLevel={2}` (matching `StatCards` and `@astryxdesign/charts` `Chart` titles), added `noProjects`/`noTasks` empty states in `en.json`/`vi.json`, and added `role="status"` loading label in `DashboardPage`.
+- Proof: `playwright test` (`dashboard.spec.ts` + 72/72 passed) & `astryx doctor --built .` (29 pass, 0 fail). Verdict: VERIFIED.

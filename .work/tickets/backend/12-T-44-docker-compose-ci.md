@@ -25,3 +25,4 @@
 
 ## Result
 - Added `.dockerignore`, `apps/api/Dockerfile`, `apps/web/Dockerfile`, `docker-compose.yml`, and `.env.example`.
+- Proof: `pnpm lint`, `pnpm typecheck`, `pnpm --filter @oxygen-pm/api test` (16/16), `pnpm --filter @oxygen-pm/web test` (65/65), `playwright test` (72/72) all pass. Verdict: VERIFIED.

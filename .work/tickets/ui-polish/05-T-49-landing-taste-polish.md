@@ -26,3 +26,4 @@
 
 ## Result
 - Replaced `screenshot.svg` with real capture `screenshot.jpg` in a framed browser-chrome showcase, added top navigation bar (`Oxygen` mark, `#features`, `#self-host`, `GitHub`, `Log in`, `Sign up`), asymmetric 2-column Hero, 12-column Bento `Features` grid (7+5 / 5+7) with feature chips, 2-column `SelfHost` band, and masthead `Footer` with `en`/`vi` i18n parity.
+- Proof: `playwright test` (`landing.spec.ts`, `smoke.spec.ts`, `journey.spec.ts` + 72/72 passed) & `astryx doctor --built .` (29 pass, 0 fail). Verdict: VERIFIED.

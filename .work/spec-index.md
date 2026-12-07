@@ -66,7 +66,7 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 - settings: R10.1, R10.2. Cut: T-28..T-32 (#63). T-28 API tokens create, copy once, revoke. T-29 workspace LLM key, masked. T-30 MCP connection guide. T-31 profile name. T-32 members, roles, invites. Two-way: skipped, 5 tickets, UI-only mock, no named system. Done.
 - backend: R0.7–R0.10, R2.1, R2.2. Cut: epic #82, tickets #83–#94 (two-way: ran). T-33 (#83)..T-44 (#94). Done.
 - ui-polish: R12.1–R12.6 (from `#114` / `.work/spec-ui-polish.md`). Cut: epic #115, tickets #116–#121 (two-way: ran). T-45 (#116)..T-50 (#121). Done.
-- task-crud: R13.1–R13.4. Cut: T-51..T-55 (two-way: ran), not published to GitHub yet. T-51..T-53 code is written, uncommitted. T-54 delete, T-55 preselected project.
+- task-crud: R13.1–R13.4. Cut: epic #130, T-51 (#131)..T-55 (#135) (two-way: ran). T-51..T-53 done in `7d9edbc`; T-54 delete, T-55 preselected project ready.
 
 ## Decisions
 - D-1: Settings phase 1 includes profile and members as UI only (routes vs Phase 1 UI list differed).
@@ -81,7 +81,7 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 | `@astryxdesign/charts` (canary; Recharts fallback) | R7.2 | built by T-24: `0.7.17-canary.g4493a3c` (D-5) |
 | NestJS, PostgreSQL, Prisma | R0.7 | built by T-33; schema applied with `prisma db push`, no migrations |
 | Better Auth | R0.7, R5.1 | built by T-33, T-34 |
-| File storage | R0.8, R9.6 | S3-compatible built by T-39; local disk default in T-51 (uncommitted) |
+| File storage | R0.8, R9.6 | S3-compatible built by T-39; local disk default built by T-51 |
 | socket.io gateway | R0.9 | built by T-40; the web does not subscribe yet |
 | docker-compose | R0.10 | built by T-44 |
 | MCP server | R2.1 | built by T-41 |
