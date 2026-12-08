@@ -1,4 +1,4 @@
-import {ConflictException, Injectable, NotFoundException} from '@nestjs/common';
+import {BadRequestException, ConflictException, Injectable, NotFoundException} from '@nestjs/common';
 import {
   type ApiErrorBody,
   type CreateProjectRequest,
@@ -9,6 +9,7 @@ import {
   type ProjectStatus,
   type ProjectSummary,
   type TaskStatusCategory,
+  type UpdateProjectRequest,
 } from '@oxygen-pm/shared';
 import {Prisma} from '@prisma/client';
 import {PrismaService} from '../prisma/prisma.service';
@@ -53,6 +54,22 @@ function toProjectSummary(p: ProjectRow): ProjectSummary {
 @Injectable()
 export class ProjectsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private async assertLead(tx: Prisma.TransactionClient, workspaceId: string, leadId: string | null | undefined) {
+    if (leadId === undefined || leadId === null) return;
+    if (!leadId) {
+      throw new BadRequestException({code: 'invalid_lead'} satisfies ApiErrorBody);
+    }
+    // Share-lock Workspace so concurrent removeMember (Workspace FOR UPDATE) cannot leave a removed user as lead.
+    await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspaceId} FOR SHARE`;
+    const member = await tx.workspaceMember.findUnique({
+      where: {workspaceId_userId: {workspaceId, userId: leadId}},
+      select: {id: true},
+    });
+    if (!member) {
+      throw new BadRequestException({code: 'invalid_lead'} satisfies ApiErrorBody);
+    }
+  }
 
   async createProject(workspaceId: string, userId: string, body: CreateProjectRequest): Promise<ProjectSummary> {
     try {
@@ -137,5 +154,45 @@ export class ProjectsService {
         category: s.category as TaskStatusCategory,
       })),
     };
+  }
+
+  async updateProject(workspaceId: string, key: string, body: UpdateProjectRequest): Promise<ProjectSummary> {
+    if (key.includes('\0')) {
+      throw new NotFoundException({code: 'project_not_found'} satisfies ApiErrorBody);
+    }
+    return this.prisma.$transaction(async (tx) => {
+      await this.assertLead(tx, workspaceId, body.leadId);
+      const locked = await tx.$queryRaw<{id: string; startDate: string | null; endDate: string | null}[]>`
+        SELECT id, "startDate", "endDate" FROM "Project"
+        WHERE "workspaceId" = ${workspaceId} AND key = ${key}
+        FOR UPDATE
+      `;
+      const row = locked[0];
+      if (!row) {
+        throw new NotFoundException({code: 'project_not_found'} satisfies ApiErrorBody);
+      }
+      const nextStart = body.startDate !== undefined ? body.startDate : row.startDate;
+      const nextEnd = body.endDate !== undefined ? body.endDate : row.endDate;
+      if (nextStart && nextEnd && nextStart > nextEnd) {
+        throw new BadRequestException({code: 'invalid_request'} satisfies ApiErrorBody);
+      }
+      const updated = await tx.project.update({
+        where: {id: row.id},
+        data: {
+          ...(body.name !== undefined ? {name: body.name} : {}),
+          ...(body.description !== undefined ? {description: body.description} : {}),
+          ...(body.status !== undefined ? {status: body.status} : {}),
+          ...(body.color !== undefined ? {color: body.color} : {}),
+          ...(body.leadId !== undefined ? {leadId: body.leadId} : {}),
+          ...(body.startDate !== undefined ? {startDate: body.startDate} : {}),
+          ...(body.endDate !== undefined ? {endDate: body.endDate} : {}),
+        },
+        include: {
+          members: {select: {userId: true}},
+          tasks: {select: {status: {select: {category: true}}}},
+        },
+      });
+      return toProjectSummary(updated);
+    });
   }
 }

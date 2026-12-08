@@ -273,6 +273,37 @@
       },
       "cancel": "Hủy",
       "create": "Tạo dự án"
+    },
+    "edit": {
+      "button": "Chỉnh sửa dự án",
+      "dialogTitle": "Chỉnh sửa dự án",
+      "fields": {
+        "name": "Tên",
+        "description": "Mô tả",
+        "status": "Trạng thái",
+        "color": "Màu sắc",
+        "lead": "Phụ trách",
+        "startDate": "Ngày bắt đầu",
+        "endDate": "Ngày kết thúc"
+      },
+      "colors": {
+        "blue": "Xanh dương",
+        "cyan": "Xanh lơ",
+        "green": "Xanh lá",
+        "orange": "Cam",
+        "pink": "Hồng",
+        "purple": "Tím",
+        "red": "Đỏ",
+        "teal": "Xanh ngọc",
+        "yellow": "Vàng"
+      },
+      "errors": {
+        "name": "Hãy nhập tên.",
+        "invalidLead": "Hãy chọn thành viên thuộc không gian làm việc này.",
+        "failed": "Không cập nhật được dự án."
+      },
+      "cancel": "Hủy",
+      "save": "Lưu thay đổi"
     }
   },
   "Tasks": {

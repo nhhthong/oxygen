@@ -43,6 +43,9 @@ export function removeMember(workspaceId: string, actor: WorkspaceRole, userId: 
   db.memberships.splice(index, 1);
   const projectIds = new Set(db.projects.filter((p) => p.workspaceId === workspaceId).map((p) => p.id));
   db.projectMembers = db.projectMembers.filter((m) => !(m.userId === userId && projectIds.has(m.projectId)));
+  for (const project of db.projects) {
+    if (project.workspaceId === workspaceId && project.leadId === userId) project.leadId = null;
+  }
   for (const task of db.tasks) {
     if (projectIds.has(task.projectId) && task.assigneeId === userId) task.assigneeId = null;
   }

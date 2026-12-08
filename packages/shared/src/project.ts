@@ -50,3 +50,23 @@ export const CreateProjectRequest = z.object({
   description: z.string().trim().max(2000).default(''),
 });
 export type CreateProjectRequest = z.input<typeof CreateProjectRequest>;
+
+/**
+ * `PATCH /api/workspaces/:slug/projects/:key`: answers the updated `ProjectSummary` (200),
+ * or 400 `invalid_lead`, 403 `forbidden`, 404 `project_not_found`. `key` is immutable.
+ */
+export const UpdateProjectRequest = z
+  .object({
+    name: z.string().trim().min(1).max(80).optional(),
+    description: z.string().trim().max(2000).optional(),
+    status: ProjectStatus.optional(),
+    color: ProjectColor.optional(),
+    leadId: z.string().nullable().optional(),
+    startDate: DateOnly.nullable().optional(),
+    endDate: DateOnly.nullable().optional(),
+  })
+  .refine((d) => !d.startDate || !d.endDate || d.startDate <= d.endDate, {
+    path: ['endDate'],
+    message: 'endDate must be on or after startDate',
+  });
+export type UpdateProjectRequest = z.infer<typeof UpdateProjectRequest>;

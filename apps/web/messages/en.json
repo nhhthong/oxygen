@@ -273,6 +273,37 @@
       },
       "cancel": "Cancel",
       "create": "Create project"
+    },
+    "edit": {
+      "button": "Edit project",
+      "dialogTitle": "Edit project",
+      "fields": {
+        "name": "Name",
+        "description": "Description",
+        "status": "Status",
+        "color": "Color",
+        "lead": "Lead",
+        "startDate": "Start date",
+        "endDate": "End date"
+      },
+      "colors": {
+        "blue": "Blue",
+        "cyan": "Cyan",
+        "green": "Green",
+        "orange": "Orange",
+        "pink": "Pink",
+        "purple": "Purple",
+        "red": "Red",
+        "teal": "Teal",
+        "yellow": "Yellow"
+      },
+      "errors": {
+        "name": "Enter a name.",
+        "invalidLead": "Choose a member of this workspace.",
+        "failed": "Could not update the project."
+      },
+      "cancel": "Cancel",
+      "save": "Save changes"
     }
   },
   "Tasks": {

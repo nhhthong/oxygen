@@ -146,4 +146,109 @@ describe('T-36 projects, project members, and default task statuses', () => {
     await request(app.getHttpServer()).get('/api/workspaces/oxygen/projects').set('Cookie', guest.cookie).expect(200);
     await request(app.getHttpServer()).get('/api/workspaces/oxygen/projects/OXY').set('Cookie', guest.cookie).expect(200);
   });
+
+  it('T-57 updates and archives projects for Owners/Admins, validates leadId, and rejects Members/Guests/outsiders', async () => {
+    const owner = await signup('Owner', 'edit-owner@oxygen.dev');
+    const admin = await signup('Admin', 'edit-admin@oxygen.dev');
+    const member = await signup('Member', 'edit-member@oxygen.dev');
+    const guest = await signup('Guest', 'edit-guest@oxygen.dev');
+    const outsider = await signup('Outsider', 'edit-outsider@oxygen.dev');
+
+    await request(app.getHttpServer()).post('/api/workspaces').set('Cookie', owner.cookie).send({name: 'Oxygen', slug: 'oxygen'}).expect(201);
+    const ws = await prisma.workspace.findUniqueOrThrow({where: {slug: 'oxygen'}});
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId: ws.id, userId: admin.id, role: 'admin'},
+        {workspaceId: ws.id, userId: member.id, role: 'member'},
+        {workspaceId: ws.id, userId: guest.id, role: 'guest'},
+      ],
+    });
+    await request(app.getHttpServer())
+      .post('/api/workspaces/oxygen/projects')
+      .set('Cookie', owner.cookie)
+      .send({name: 'Core Platform', key: 'OXY', description: 'Initial'})
+      .expect(201);
+
+    // Owner updates metadata and ignores immutable key
+    const editRes = await request(app.getHttpServer())
+      .patch('/api/workspaces/oxygen/projects/OXY')
+      .set('Cookie', owner.cookie)
+      .send({
+        key: 'HACKED',
+        name: 'Core Platform v2',
+        description: 'Updated description',
+        color: 'purple',
+        leadId: member.id,
+        startDate: '2026-01-10',
+        endDate: '2026-06-30',
+      })
+      .expect(200);
+    const updated = ProjectSummary.parse(editRes.body);
+    expect(updated).toMatchObject({
+      key: 'OXY',
+      name: 'Core Platform v2',
+      description: 'Updated description',
+      status: 'active',
+      color: 'purple',
+      leadId: member.id,
+      startDate: '2026-01-10',
+      endDate: '2026-06-30',
+    });
+
+    // Admin archives project and clears lead/dates
+    const archiveRes = await request(app.getHttpServer())
+      .patch('/api/workspaces/oxygen/projects/OXY')
+      .set('Cookie', admin.cookie)
+      .send({status: 'archived', leadId: null, startDate: null, endDate: null})
+      .expect(200);
+    expect(ProjectSummary.parse(archiveRes.body)).toMatchObject({
+      status: 'archived',
+      leadId: null,
+      startDate: null,
+      endDate: null,
+    });
+
+    // Invalid leadId (outsider or empty string) -> 400 invalid_lead
+    await request(app.getHttpServer())
+      .patch('/api/workspaces/oxygen/projects/OXY')
+      .set('Cookie', owner.cookie)
+      .send({leadId: outsider.id})
+      .expect(400)
+      .expect({code: 'invalid_lead'});
+    await request(app.getHttpServer())
+      .patch('/api/workspaces/oxygen/projects/OXY')
+      .set('Cookie', owner.cookie)
+      .send({leadId: ''})
+      .expect(400)
+      .expect({code: 'invalid_lead'});
+
+    // Member and Guest -> 403 forbidden
+    for (const cookie of [member.cookie, guest.cookie]) {
+      await request(app.getHttpServer())
+        .patch('/api/workspaces/oxygen/projects/OXY')
+        .set('Cookie', cookie)
+        .send({name: 'Blocked'})
+        .expect(403)
+        .expect({code: 'forbidden'});
+    }
+
+    // Outsider -> 404 workspace_not_found; unknown or null-byte key -> 404 project_not_found
+    await request(app.getHttpServer())
+      .patch('/api/workspaces/oxygen/projects/OXY')
+      .set('Cookie', outsider.cookie)
+      .send({name: 'No access'})
+      .expect(404);
+    await request(app.getHttpServer())
+      .patch('/api/workspaces/oxygen/projects/NOPE')
+      .set('Cookie', owner.cookie)
+      .send({name: 'Missing'})
+      .expect(404)
+      .expect({code: 'project_not_found'});
+    await request(app.getHttpServer())
+      .patch('/api/workspaces/oxygen/projects/OXY%00')
+      .set('Cookie', owner.cookie)
+      .send({name: 'Null byte'})
+      .expect(404)
+      .expect({code: 'project_not_found'});
+  });
 });
