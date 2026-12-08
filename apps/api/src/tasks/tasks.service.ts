@@ -8,6 +8,7 @@ import {
   type BulkUpdateTasksRequest,
   type CreateTaskDependencyRequest,
   type CreateTaskRequest,
+  type ProjectVisibility,
   type Task,
   type TaskActivity,
   type TaskAttachment,
@@ -25,7 +26,9 @@ import {
 } from '@oxygen-pm/shared';
 import {Prisma} from '@prisma/client';
 import {StorageService} from '../files/storage';
+import {NotificationsService} from '../notifications/notifications.service';
 import {PrismaService} from '../prisma/prisma.service';
+import {accessibleProjectSql, accessibleProjectWhere, hasProjectAccess} from '../projects/project-access';
 import {RealtimeGateway} from '../realtime/realtime.gateway';
 
 type TaskWithStatus = {
@@ -83,6 +86,7 @@ export class TasksService {
     private readonly prisma: PrismaService,
     @Optional() private readonly storage?: StorageService,
     @Optional() private readonly realtime?: RealtimeGateway,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   private async assertAssignee(tx: Prisma.TransactionClient, workspaceId: string, assigneeId: string | null | undefined) {
@@ -151,6 +155,8 @@ export class TasksService {
   private async getBlockedByCounts(
     client: PrismaService | Prisma.TransactionClient,
     taskIds: string[],
+    userId: string,
+    role: WorkspaceRole,
   ): Promise<Map<string, number>> {
     const map = new Map<string, number>();
     if (taskIds.length === 0) return map;
@@ -160,10 +166,12 @@ export class TasksService {
         COUNT(*)::int AS count
       FROM "TaskDependency" d
       JOIN "Task" src ON src.id = d."sourceTaskId"
+      JOIN "Project" p ON p.id = src."projectId"
       JOIN "TaskStatus" s ON s.id = src."statusId"
       WHERE d.type = 'blocks'
         AND d."targetTaskId" IN (${Prisma.join(taskIds)})
         AND s.category <> 'done'
+        AND ${accessibleProjectSql(userId, role, 'p')}
       GROUP BY d."targetTaskId"
     `;
     for (const row of rows) {
@@ -175,29 +183,26 @@ export class TasksService {
   private async getTaskDependencies(
     client: PrismaService | Prisma.TransactionClient,
     taskId: string,
+    userId: string,
+    role: WorkspaceRole,
   ): Promise<TaskDependencies> {
+    const linkedSelect = {
+      id: true,
+      key: true,
+      title: true,
+      status: {select: {slug: true, name: true, category: true}},
+      project: {select: {visibility: true, members: {where: {userId}, select: {userId: true}}}},
+    };
     const rows = await client.taskDependency.findMany({
       where: {OR: [{sourceTaskId: taskId}, {targetTaskId: taskId}]},
       orderBy: [{createdAt: 'asc'}, {id: 'asc'}],
       include: {
-        sourceTask: {
-          select: {
-            id: true,
-            key: true,
-            title: true,
-            status: {select: {slug: true, name: true, category: true}},
-          },
-        },
-        targetTask: {
-          select: {
-            id: true,
-            key: true,
-            title: true,
-            status: {select: {slug: true, name: true, category: true}},
-          },
-        },
+        sourceTask: {select: linkedSelect},
+        targetTask: {select: linkedSelect},
       },
     });
+    const canSee = (linked: {project: {visibility: string; members: {userId: string}[]}}) =>
+      hasProjectAccess(linked.project.visibility, role, linked.project.members.length > 0);
     const toItem = (
       depId: string,
       linked: {id: string; key: string; title: string; status: {slug: string; name: string; category: string}},
@@ -217,26 +222,36 @@ export class TasksService {
     const relatesTo: TaskDependencyItem[] = [];
     for (const row of rows) {
       if (row.type === 'blocks') {
-        if (row.sourceTaskId === taskId) blocks.push(toItem(row.id, row.targetTask));
-        else blockedBy.push(toItem(row.id, row.sourceTask));
+        if (row.sourceTaskId === taskId) {
+          if (canSee(row.targetTask)) blocks.push(toItem(row.id, row.targetTask));
+        } else if (canSee(row.sourceTask)) {
+          blockedBy.push(toItem(row.id, row.sourceTask));
+        }
       } else if (row.type === 'relates_to') {
         const linked = row.sourceTaskId === taskId ? row.targetTask : row.sourceTask;
-        relatesTo.push(toItem(row.id, linked));
+        if (canSee(linked)) relatesTo.push(toItem(row.id, linked));
       }
     }
     return {blocks, blockedBy, relatesTo};
   }
 
-  async createTask(workspaceId: string, actorId: string, body: CreateTaskRequest, viaAgent = false): Promise<Task> {
-    const {created, parentKey} = await this.prisma.$transaction(async (tx) => {
+  async createTask(
+    workspaceId: string,
+    actorId: string,
+    role: WorkspaceRole,
+    body: CreateTaskRequest,
+    viaAgent = false,
+  ): Promise<Task> {
+    const {created, parentKey, projectId, visibility} = await this.prisma.$transaction(async (tx) => {
       const assigneeId = body.assigneeId ?? null;
       await this.assertAssignee(tx, workspaceId, assigneeId);
 
-      const updated = await tx.$queryRaw<{id: string; key: string; seq: number}[]>`
-        UPDATE "Project"
-        SET "nextTaskSeq" = "nextTaskSeq" + 1
-        WHERE id = ${body.projectId} AND "workspaceId" = ${workspaceId}
-        RETURNING id, key, ("nextTaskSeq" - 1) AS seq
+      const updated = await tx.$queryRaw<{id: string; key: string; visibility: string; seq: number}[]>`
+        UPDATE "Project" AS p
+        SET "nextTaskSeq" = p."nextTaskSeq" + 1
+        WHERE p.id = ${body.projectId} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
+        RETURNING p.id, p.key, p.visibility, (p."nextTaskSeq" - 1) AS seq
       `;
       const proj = updated[0];
       if (!proj) {
@@ -291,16 +306,34 @@ export class TasksService {
 
       await this.addWatchers(tx, task.id, [actorId, assigneeId]);
 
-      return {created: toTaskDto(task), parentKey: parentTaskKey};
+      return {
+        created: toTaskDto(task),
+        parentKey: parentTaskKey,
+        projectId: proj.id,
+        visibility: proj.visibility as ProjectVisibility,
+      };
     });
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:created', created);
+    await this.realtime?.emitProjectScopedEvent(workspaceId, projectId, visibility, 'task:created', created);
     if (parentKey) {
-      this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: parentKey});
+      await this.realtime?.emitProjectScopedEvent(workspaceId, projectId, visibility, 'task:updated', {key: parentKey});
+    }
+    if (created.assigneeId) {
+      await this.notifications?.notifyForTaskEvent({
+        kind: 'assigned',
+        workspaceId,
+        projectId,
+        visibility,
+        taskKey: created.key,
+        taskTitle: created.title,
+        assigneeId: created.assigneeId,
+        actorId,
+        viaAgent,
+      });
     }
     return created;
   }
 
-  async listTasks(workspaceId: string, userId: string, query: TaskListQuery): Promise<TaskList> {
+  async listTasks(workspaceId: string, userId: string, role: WorkspaceRole, query: TaskListQuery): Promise<TaskList> {
     const sortMode = query.sort === 'due' ? 'due' : 'default';
     const andFilters: Prisma.TaskWhereInput[] = [];
 
@@ -334,7 +367,7 @@ export class TasksService {
 
     const where: Prisma.TaskWhereInput = {
       project: {
-        workspaceId,
+        ...accessibleProjectWhere(workspaceId, userId, role),
         ...(query.project ? {key: query.project} : {}),
       },
       ...(query.assignee ? {assigneeId: query.assignee === 'me' ? userId : query.assignee} : {}),
@@ -358,7 +391,7 @@ export class TasksService {
       const ids = rows.map((r) => r.id);
       const [rollups, blockedByCounts] = await Promise.all([
         this.getSubtaskRollups(this.prisma, ids),
-        this.getBlockedByCounts(this.prisma, ids),
+        this.getBlockedByCounts(this.prisma, ids, userId, role),
       ]);
       return {tasks: rows.map((r) => toTaskDto(r, rollups.get(r.id), blockedByCounts.get(r.id)))};
     }
@@ -368,7 +401,7 @@ export class TasksService {
     const pageIds = pageRows.map((r) => r.id);
     const [rollups, blockedByCounts] = await Promise.all([
       this.getSubtaskRollups(this.prisma, pageIds),
-      this.getBlockedByCounts(this.prisma, pageIds),
+      this.getBlockedByCounts(this.prisma, pageIds, userId, role),
     ]);
     const tasks = pageRows.map((r) => toTaskDto(r, rollups.get(r.id), blockedByCounts.get(r.id)));
     const last = pageRows[pageRows.length - 1];
@@ -386,12 +419,13 @@ export class TasksService {
   async bulkUpdate(
     workspaceId: string,
     actorId: string,
+    role: WorkspaceRole,
     body: BulkUpdateTasksRequest,
     viaAgent = false,
   ): Promise<TaskList> {
     const uniqueIds = [...new Set(body.taskIds)];
     const sortedIds = [...uniqueIds].sort();
-    const {result, extraUpdatedKeys} = await this.prisma.$transaction(async (tx) => {
+    const {result, visibilityByProjectId, extraUpdated, notificationTargets} = await this.prisma.$transaction(async (tx) => {
       await this.assertAssignee(tx, workspaceId, body.assigneeId);
 
       // Lock rows in deterministic order to avoid deadlocks and duplicate activity on concurrent writes.
@@ -403,7 +437,7 @@ export class TasksService {
       `;
 
       const existing = await tx.task.findMany({
-        where: {id: {in: uniqueIds}, project: {workspaceId}},
+        where: {id: {in: uniqueIds}, project: accessibleProjectWhere(workspaceId, actorId, role)},
         include: {
           status: {select: {id: true, slug: true, name: true, category: true}},
           project: {include: {statuses: {select: {id: true, slug: true, name: true, category: true}}}},
@@ -411,6 +445,11 @@ export class TasksService {
       });
       if (existing.length !== uniqueIds.length) {
         throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+      }
+
+      const visibilityMap = new Map<string, ProjectVisibility>();
+      for (const t of existing) {
+        visibilityMap.set(t.projectId, t.project.visibility as ProjectVisibility);
       }
 
       const targetStatusByTask = new Map<string, {id: string; slug: string; name: string; category: string}>();
@@ -427,6 +466,16 @@ export class TasksService {
       const changedParentIds = new Set<string>();
       const statusChangedIds = new Set<string>();
       const finalRowsById = new Map<string, TaskWithStatus>();
+      const notifTargets: Array<{
+        taskId: string;
+        taskKey: string;
+        taskTitle: string;
+        projectId: string;
+        visibility: ProjectVisibility;
+        statusChanged: boolean;
+        assigneeChanged: boolean;
+        newAssigneeId: string | null;
+      }> = [];
       for (const t of existing) {
         const nextStatus = targetStatusByTask.get(t.id);
         const statusChanged = nextStatus !== undefined && nextStatus.id !== t.statusId;
@@ -456,55 +505,115 @@ export class TasksService {
             changedParentIds.add(saved.parentId);
           }
         }
+        notifTargets.push({
+          taskId: saved.id,
+          taskKey: saved.key,
+          taskTitle: saved.title,
+          projectId: saved.projectId,
+          visibility: t.project.visibility as ProjectVisibility,
+          statusChanged,
+          assigneeChanged,
+          newAssigneeId: saved.assigneeId,
+        });
         finalRowsById.set(t.id, saved);
       }
 
       const [rollups, blockedByCounts] = await Promise.all([
         this.getSubtaskRollups(tx, uniqueIds),
-        this.getBlockedByCounts(tx, uniqueIds),
+        this.getBlockedByCounts(tx, uniqueIds, actorId, role),
       ]);
       const affectedParents =
         changedParentIds.size > 0
-          ? await tx.task.findMany({where: {id: {in: [...changedParentIds]}}, select: {key: true}})
+          ? await tx.task.findMany({
+              where: {id: {in: [...changedParentIds]}},
+              select: {key: true, projectId: true, project: {select: {visibility: true}}},
+            })
           : [];
       const blockedTargets =
         statusChangedIds.size > 0
           ? await tx.taskDependency.findMany({
               where: {sourceTaskId: {in: [...statusChangedIds]}, type: 'blocks'},
-              select: {targetTask: {select: {key: true}}},
+              select: {targetTask: {select: {key: true, projectId: true, project: {select: {visibility: true}}}}},
             })
           : [];
 
       const updatedTasks = uniqueIds.map((id) => toTaskDto(finalRowsById.get(id)!, rollups.get(id), blockedByCounts.get(id)));
       const updatedKeys = new Set(updatedTasks.map((t) => t.key));
-      const extraKeys = new Set<string>();
+      const extraByKey = new Map<string, {key: string; projectId: string; visibility: ProjectVisibility}>();
       for (const p of affectedParents) {
-        if (!updatedKeys.has(p.key)) extraKeys.add(p.key);
+        if (!updatedKeys.has(p.key)) {
+          extraByKey.set(p.key, {key: p.key, projectId: p.projectId, visibility: p.project.visibility as ProjectVisibility});
+        }
       }
       for (const b of blockedTargets) {
-        if (!updatedKeys.has(b.targetTask.key)) extraKeys.add(b.targetTask.key);
+        if (!updatedKeys.has(b.targetTask.key)) {
+          extraByKey.set(b.targetTask.key, {
+            key: b.targetTask.key,
+            projectId: b.targetTask.projectId,
+            visibility: b.targetTask.project.visibility as ProjectVisibility,
+          });
+        }
       }
 
       return {
         result: {tasks: updatedTasks},
-        extraUpdatedKeys: [...extraKeys],
+        visibilityByProjectId: visibilityMap,
+        extraUpdated: [...extraByKey.values()],
+        notificationTargets: notifTargets,
       };
     });
     for (const task of result.tasks) {
-      this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', task);
+      await this.realtime?.emitProjectScopedEvent(
+        workspaceId,
+        task.projectId,
+        visibilityByProjectId.get(task.projectId) ?? 'workspace',
+        'task:updated',
+        task,
+      );
     }
-    for (const key of extraUpdatedKeys) {
-      this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key});
+    for (const extra of extraUpdated) {
+      await this.realtime?.emitProjectScopedEvent(workspaceId, extra.projectId, extra.visibility, 'task:updated', {
+        key: extra.key,
+      });
+    }
+    for (const target of notificationTargets) {
+      if (target.assigneeChanged && target.newAssigneeId) {
+        await this.notifications?.notifyForTaskEvent({
+          kind: 'assigned',
+          workspaceId,
+          projectId: target.projectId,
+          visibility: target.visibility,
+          taskKey: target.taskKey,
+          taskTitle: target.taskTitle,
+          assigneeId: target.newAssigneeId,
+          actorId,
+          viaAgent,
+        });
+      }
+      if (target.statusChanged) {
+        await this.notifications?.notifyForTaskEvent({
+          kind: 'task_updated',
+          workspaceId,
+          projectId: target.projectId,
+          visibility: target.visibility,
+          taskId: target.taskId,
+          taskKey: target.taskKey,
+          taskTitle: target.taskTitle,
+          actorId,
+          viaAgent,
+          excludeUserIds: target.assigneeChanged && target.newAssigneeId ? [target.newAssigneeId] : undefined,
+        });
+      }
     }
     return result;
   }
 
-  async getTaskDetail(workspaceId: string, key: string): Promise<TaskDetail> {
+  async getTaskDetail(workspaceId: string, key: string, userId: string, role: WorkspaceRole): Promise<TaskDetail> {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
     const task = await this.prisma.task.findFirst({
-      where: {key, project: {workspaceId}},
+      where: {key, project: accessibleProjectWhere(workspaceId, userId, role)},
       include: {
         status: {select: {slug: true, name: true, category: true}},
         comments: {orderBy: {createdAt: 'asc'}},
@@ -536,10 +645,12 @@ export class TasksService {
 
     const subtaskDoneCount = task.subtasks.filter((s) => s.status.category === 'done').length;
     const [dependencies, subtaskBlockedCounts] = await Promise.all([
-      this.getTaskDependencies(this.prisma, task.id),
+      this.getTaskDependencies(this.prisma, task.id, userId, role),
       this.getBlockedByCounts(
         this.prisma,
         task.subtasks.map((s) => s.id),
+        userId,
+        role,
       ),
     ]);
     const blockedByCount = dependencies.blockedBy.filter((d) => d.status.category !== 'done').length;
@@ -577,13 +688,14 @@ export class TasksService {
     workspaceId: string,
     key: string,
     actorId: string,
+    role: WorkspaceRole,
     body: UpdateTaskRequest,
     viaAgent = false,
   ): Promise<Task> {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
-    const {result, extraUpdatedKeys} = await this.prisma.$transaction(async (tx) => {
+    const {result, projectId, visibility, extraUpdated, assigneeChanged, fieldsChanged} = await this.prisma.$transaction(async (tx) => {
       await this.assertAssignee(tx, workspaceId, body.assigneeId);
 
       const locked = await tx.$queryRaw<{id: string}[]>`
@@ -591,6 +703,7 @@ export class TasksService {
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         FOR UPDATE OF t
       `;
       const found = locked[0];
@@ -613,7 +726,10 @@ export class TasksService {
       }
 
       const statusChanged = nextStatusId !== task.statusId;
-      const assigneeChanged = body.assigneeId !== undefined && body.assigneeId !== task.assigneeId;
+      const assigneeDidChange = body.assigneeId !== undefined && body.assigneeId !== task.assigneeId;
+      const titleChanged = body.title !== undefined && body.title !== task.title;
+      const priorityChanged = body.priority !== undefined && body.priority !== task.priority;
+      const dueDateChanged = body.dueDate !== undefined && body.dueDate !== task.dueDate;
 
       const updated = await tx.task.update({
         where: {id: task.id},
@@ -625,41 +741,89 @@ export class TasksService {
           ...(body.estimate !== undefined ? {estimate: body.estimate} : {}),
           ...(body.labels !== undefined ? {labels: body.labels} : {}),
           ...(statusChanged ? {statusId: nextStatusId} : {}),
-          ...(assigneeChanged ? {assigneeId: body.assigneeId} : {}),
+          ...(assigneeDidChange ? {assigneeId: body.assigneeId} : {}),
         },
         include: {status: {select: {slug: true, name: true, category: true}}},
       });
 
-      await this.recordMutationActivity(tx, task.id, actorId, statusChanged, assigneeChanged, viaAgent);
-      if (assigneeChanged && body.assigneeId) {
+      await this.recordMutationActivity(tx, task.id, actorId, statusChanged, assigneeDidChange, viaAgent);
+      if (assigneeDidChange && body.assigneeId) {
         await this.addWatchers(tx, task.id, [body.assigneeId]);
       }
       const [rollups, blockedByCounts] = await Promise.all([
         this.getSubtaskRollups(tx, [updated.id]),
-        this.getBlockedByCounts(tx, [updated.id]),
+        this.getBlockedByCounts(tx, [updated.id], actorId, role),
       ]);
-      const extraKeys = new Set<string>();
+      const extraByKey = new Map<string, {key: string; projectId: string; visibility: ProjectVisibility}>();
       if (statusChanged && updated.parentId) {
-        const parent = await tx.task.findUnique({where: {id: updated.parentId}, select: {key: true}});
-        if (parent) extraKeys.add(parent.key);
+        const parent = await tx.task.findUnique({
+          where: {id: updated.parentId},
+          select: {key: true, projectId: true, project: {select: {visibility: true}}},
+        });
+        if (parent) {
+          extraByKey.set(parent.key, {
+            key: parent.key,
+            projectId: parent.projectId,
+            visibility: parent.project.visibility as ProjectVisibility,
+          });
+        }
       }
       if (statusChanged) {
         const blockedTargets = await tx.taskDependency.findMany({
           where: {sourceTaskId: updated.id, type: 'blocks'},
-          select: {targetTask: {select: {key: true}}},
+          select: {targetTask: {select: {key: true, projectId: true, project: {select: {visibility: true}}}}},
         });
         for (const b of blockedTargets) {
-          if (b.targetTask.key !== updated.key) extraKeys.add(b.targetTask.key);
+          if (b.targetTask.key !== updated.key) {
+            extraByKey.set(b.targetTask.key, {
+              key: b.targetTask.key,
+              projectId: b.targetTask.projectId,
+              visibility: b.targetTask.project.visibility as ProjectVisibility,
+            });
+          }
         }
       }
       return {
         result: toTaskDto(updated, rollups.get(updated.id), blockedByCounts.get(updated.id)),
-        extraUpdatedKeys: [...extraKeys],
+        projectId: task.projectId,
+        visibility: task.project.visibility as ProjectVisibility,
+        extraUpdated: [...extraByKey.values()],
+        assigneeChanged: assigneeDidChange,
+        fieldsChanged: statusChanged || titleChanged || priorityChanged || dueDateChanged,
       };
     });
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', result);
-    for (const updatedKey of extraUpdatedKeys) {
-      this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: updatedKey});
+    await this.realtime?.emitProjectScopedEvent(workspaceId, projectId, visibility, 'task:updated', result);
+    for (const extra of extraUpdated) {
+      await this.realtime?.emitProjectScopedEvent(workspaceId, extra.projectId, extra.visibility, 'task:updated', {
+        key: extra.key,
+      });
+    }
+    if (assigneeChanged && result.assigneeId) {
+      await this.notifications?.notifyForTaskEvent({
+        kind: 'assigned',
+        workspaceId,
+        projectId,
+        visibility,
+        taskKey: result.key,
+        taskTitle: result.title,
+        assigneeId: result.assigneeId,
+        actorId,
+        viaAgent,
+      });
+    }
+    if (fieldsChanged) {
+      await this.notifications?.notifyForTaskEvent({
+        kind: 'task_updated',
+        workspaceId,
+        projectId,
+        visibility,
+        taskId: result.id,
+        taskKey: result.key,
+        taskTitle: result.title,
+        actorId,
+        viaAgent,
+        excludeUserIds: assigneeChanged && result.assigneeId ? [result.assigneeId] : undefined,
+      });
     }
     return result;
   }
@@ -668,18 +832,20 @@ export class TasksService {
     workspaceId: string,
     key: string,
     actorId: string,
+    role: WorkspaceRole,
     bodyText: string,
     viaAgent = false,
   ): Promise<TaskComment> {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
-    const created = await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{id: string}[]>`
-        SELECT t.id
+    const {created, taskId, taskTitle, projectId, visibility} = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{id: string; title: string; projectId: string; visibility: string}[]>`
+        SELECT t.id, t.title, p.id AS "projectId", p.visibility
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         FOR UPDATE OF t
       `;
       const task = locked[0];
@@ -694,15 +860,33 @@ export class TasksService {
       });
       await this.addWatchers(tx, task.id, [actorId]);
       return {
-        id: comment.id,
-        taskId: comment.taskId,
-        authorId: comment.authorId,
-        body: comment.body,
-        createdAt: comment.createdAt.toISOString(),
-        updatedAt: comment.updatedAt ? comment.updatedAt.toISOString() : null,
+        created: {
+          id: comment.id,
+          taskId: comment.taskId,
+          authorId: comment.authorId,
+          body: comment.body,
+          createdAt: comment.createdAt.toISOString(),
+          updatedAt: comment.updatedAt ? comment.updatedAt.toISOString() : null,
+        },
+        taskId: task.id,
+        taskTitle: task.title,
+        projectId: task.projectId,
+        visibility: task.visibility as ProjectVisibility,
       };
     });
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:commented', created);
+    await this.realtime?.emitProjectScopedEvent(workspaceId, projectId, visibility, 'task:commented', created);
+    await this.notifications?.notifyForTaskEvent({
+      kind: 'commented',
+      workspaceId,
+      projectId,
+      visibility,
+      taskId,
+      taskKey: key,
+      taskTitle,
+      commentBody: bodyText,
+      actorId,
+      viaAgent,
+    });
     return created;
   }
 
@@ -720,12 +904,13 @@ export class TasksService {
     if (commentId.includes('\0')) {
       throw new NotFoundException({code: 'comment_not_found'} satisfies ApiErrorBody);
     }
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{id: string}[]>`
-        SELECT t.id
+    const {updated, projectId, visibility} = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{id: string; projectId: string; visibility: string}[]>`
+        SELECT t.id, p.id AS "projectId", p.visibility
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         FOR UPDATE OF t
       `;
       const task = locked[0];
@@ -746,15 +931,19 @@ export class TasksService {
         data: {body: bodyText, updatedAt: new Date()},
       });
       return {
-        id: saved.id,
-        taskId: saved.taskId,
-        authorId: saved.authorId,
-        body: saved.body,
-        createdAt: saved.createdAt.toISOString(),
-        updatedAt: saved.updatedAt ? saved.updatedAt.toISOString() : null,
+        updated: {
+          id: saved.id,
+          taskId: saved.taskId,
+          authorId: saved.authorId,
+          body: saved.body,
+          createdAt: saved.createdAt.toISOString(),
+          updatedAt: saved.updatedAt ? saved.updatedAt.toISOString() : null,
+        },
+        projectId: task.projectId,
+        visibility: task.visibility as ProjectVisibility,
       };
     });
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key});
+    await this.realtime?.emitProjectScopedEvent(workspaceId, projectId, visibility, 'task:updated', {key});
     return updated;
   }
 
@@ -771,12 +960,13 @@ export class TasksService {
     if (commentId.includes('\0')) {
       throw new NotFoundException({code: 'comment_not_found'} satisfies ApiErrorBody);
     }
-    await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{id: string}[]>`
-        SELECT t.id
+    const {projectId, visibility} = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{id: string; projectId: string; visibility: string}[]>`
+        SELECT t.id, p.id AS "projectId", p.visibility
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         FOR UPDATE OF t
       `;
       const task = locked[0];
@@ -793,20 +983,24 @@ export class TasksService {
         throw new ForbiddenException({code: 'forbidden'} satisfies ApiErrorBody);
       }
       await tx.taskComment.delete({where: {id: comment.id}});
+      return {projectId: task.projectId, visibility: task.visibility as ProjectVisibility};
     });
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key});
+    await this.realtime?.emitProjectScopedEvent(workspaceId, projectId, visibility, 'task:updated', {key});
   }
 
   async deleteTask(workspaceId: string, key: string, actorId: string, role: WorkspaceRole): Promise<void> {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
-    const {objectKeys, extraUpdatedKeys} = await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{id: string; creatorId: string; parentId: string | null}[]>`
-        SELECT t.id, t."creatorId", t."parentId"
+    const {objectKeys, projectId, visibility, extraUpdated} = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<
+        {id: string; creatorId: string; parentId: string | null; projectId: string; visibility: string}[]
+      >`
+        SELECT t.id, t."creatorId", t."parentId", p.id AS "projectId", p.visibility
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         FOR UPDATE OF t
       `;
       const task = locked[0];
@@ -816,34 +1010,56 @@ export class TasksService {
       if (!canDeleteTask(role, actorId, task.creatorId)) {
         throw new ForbiddenException({code: 'forbidden'} satisfies ApiErrorBody);
       }
-      const extraKeys = new Set<string>();
+      const extraByKey = new Map<string, {key: string; projectId: string; visibility: ProjectVisibility}>();
       if (task.parentId) {
-        const parent = await tx.task.findUnique({where: {id: task.parentId}, select: {key: true}});
-        if (parent) extraKeys.add(parent.key);
+        const parent = await tx.task.findUnique({
+          where: {id: task.parentId},
+          select: {key: true, projectId: true, project: {select: {visibility: true}}},
+        });
+        if (parent) {
+          extraByKey.set(parent.key, {
+            key: parent.key,
+            projectId: parent.projectId,
+            visibility: parent.project.visibility as ProjectVisibility,
+          });
+        }
       }
       const linkedDeps = await tx.taskDependency.findMany({
         where: {OR: [{sourceTaskId: task.id}, {targetTaskId: task.id}]},
         select: {
           sourceTaskId: true,
-          sourceTask: {select: {key: true}},
-          targetTask: {select: {key: true}},
+          sourceTask: {select: {key: true, projectId: true, project: {select: {visibility: true}}}},
+          targetTask: {select: {key: true, projectId: true, project: {select: {visibility: true}}}},
         },
       });
       for (const dep of linkedDeps) {
-        const otherKey = dep.sourceTaskId === task.id ? dep.targetTask.key : dep.sourceTask.key;
-        if (otherKey !== key) extraKeys.add(otherKey);
+        const other = dep.sourceTaskId === task.id ? dep.targetTask : dep.sourceTask;
+        if (other.key !== key) {
+          extraByKey.set(other.key, {
+            key: other.key,
+            projectId: other.projectId,
+            visibility: other.project.visibility as ProjectVisibility,
+          });
+        }
       }
       const attachments = await tx.taskAttachment.findMany({
         where: {taskId: task.id},
         select: {objectKey: true},
       });
       await tx.task.delete({where: {id: task.id}});
-      return {objectKeys: attachments.map((a) => a.objectKey), extraUpdatedKeys: [...extraKeys]};
+      return {
+        objectKeys: attachments.map((a) => a.objectKey),
+        projectId: task.projectId,
+        visibility: task.visibility as ProjectVisibility,
+        extraUpdated: [...extraByKey.values()],
+      };
     });
 
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:deleted', {key});
-    for (const updatedKey of extraUpdatedKeys) {
-      this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: updatedKey});
+    await this.realtime?.emitProjectScopedEvent(workspaceId, projectId, visibility, 'task:deleted', {key});
+    for (const extra of extraUpdated) {
+      await this.realtime?.emitProjectScopedEvent(workspaceId, extra.projectId, extra.visibility, 'task:updated', {
+        key: extra.key,
+      });
     }
 
     if (this.storage && objectKeys.length > 0) {
@@ -861,31 +1077,34 @@ export class TasksService {
   async addDependency(
     workspaceId: string,
     key: string,
+    actorId: string,
+    role: WorkspaceRole,
     body: CreateTaskDependencyRequest,
   ): Promise<TaskDependencies> {
     if (key.includes('\0') || body.targetKey.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
-    const {dependencies, sourceKey, targetKey} = await this.prisma.$transaction(async (tx) => {
+    const {dependencies, source, target} = await this.prisma.$transaction(async (tx) => {
       // Lock Workspace FOR UPDATE (global order: Workspace -> Project -> Task -> Child) to serialize concurrent cycle checks.
       await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspaceId} FOR UPDATE`;
 
       // Lock source & target Task rows in deterministic ID order so concurrent deleteTask cannot cause P2003.
       const lookupKeys = key === body.targetKey ? [key] : [key, body.targetKey];
-      const matched = await tx.$queryRaw<{id: string; key: string}[]>`
-        SELECT t.id, t.key
+      const matched = await tx.$queryRaw<{id: string; key: string; projectId: string; visibility: string}[]>`
+        SELECT t.id, t.key, p.id AS "projectId", p.visibility
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE p."workspaceId" = ${workspaceId} AND t.key IN (${Prisma.join(lookupKeys)})
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         ORDER BY t.id
         FOR KEY SHARE OF t
       `;
-      const source = matched.find((t) => t.key === key);
-      const target = matched.find((t) => t.key === body.targetKey);
-      if (!source || !target) {
+      const src = matched.find((t) => t.key === key);
+      const tgt = matched.find((t) => t.key === body.targetKey);
+      if (!src || !tgt) {
         throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
       }
-      if (source.id === target.id) {
+      if (src.id === tgt.id) {
         throw new BadRequestException({code: 'invalid_request'} satisfies ApiErrorBody);
       }
 
@@ -893,15 +1112,15 @@ export class TasksService {
       let edgeTarget: string;
       let storedType: 'blocks' | 'relates_to';
       if (body.type === 'blocks') {
-        edgeSource = source.id;
-        edgeTarget = target.id;
+        edgeSource = src.id;
+        edgeTarget = tgt.id;
         storedType = 'blocks';
       } else if (body.type === 'blocked_by') {
-        edgeSource = target.id;
-        edgeTarget = source.id;
+        edgeSource = tgt.id;
+        edgeTarget = src.id;
         storedType = 'blocks';
       } else {
-        const [a, b] = [source.id, target.id].sort();
+        const [a, b] = [src.id, tgt.id].sort();
         edgeSource = a!;
         edgeTarget = b!;
         storedType = 'relates_to';
@@ -948,44 +1167,61 @@ export class TasksService {
         update: {},
       });
 
-      const deps = await this.getTaskDependencies(tx, source.id);
-      return {dependencies: deps, sourceKey: source.key, targetKey: target.key};
+      const deps = await this.getTaskDependencies(tx, src.id, actorId, role);
+      return {
+        dependencies: deps,
+        source: {key: src.key, projectId: src.projectId, visibility: src.visibility as ProjectVisibility},
+        target: {key: tgt.key, projectId: tgt.projectId, visibility: tgt.visibility as ProjectVisibility},
+      };
     });
 
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: sourceKey});
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: targetKey});
+    await this.realtime?.emitProjectScopedEvent(workspaceId, source.projectId, source.visibility, 'task:updated', {
+      key: source.key,
+    });
+    await this.realtime?.emitProjectScopedEvent(workspaceId, target.projectId, target.visibility, 'task:updated', {
+      key: target.key,
+    });
     return dependencies;
   }
 
-  async deleteDependency(workspaceId: string, key: string, depId: string): Promise<void> {
+  async deleteDependency(
+    workspaceId: string,
+    key: string,
+    depId: string,
+    actorId: string,
+    role: WorkspaceRole,
+  ): Promise<void> {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
     if (depId.includes('\0')) {
       throw new NotFoundException({code: 'dependency_not_found'} satisfies ApiErrorBody);
     }
-    const {sourceKey, targetKey} = await this.prisma.$transaction(async (tx) => {
+    const {source, target} = await this.prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<{id: string}[]>`
         SELECT t.id
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         FOR UPDATE OF t
       `;
       const task = locked[0];
       if (!task) {
         throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
       }
+      const accessWhere = accessibleProjectWhere(workspaceId, actorId, role);
       const dep = await tx.taskDependency.findFirst({
         where: {
           id: depId,
           OR: [{sourceTaskId: task.id}, {targetTaskId: task.id}],
-          sourceTask: {project: {workspaceId}},
+          sourceTask: {project: accessWhere},
+          targetTask: {project: accessWhere},
         },
         select: {
           id: true,
-          sourceTask: {select: {key: true}},
-          targetTask: {select: {key: true}},
+          sourceTask: {select: {key: true, projectId: true, project: {select: {visibility: true}}}},
+          targetTask: {select: {key: true, projectId: true, project: {select: {visibility: true}}}},
         },
       });
       if (!dep) {
@@ -995,17 +1231,37 @@ export class TasksService {
       if (removed.count === 0) {
         throw new NotFoundException({code: 'dependency_not_found'} satisfies ApiErrorBody);
       }
-      return {sourceKey: dep.sourceTask.key, targetKey: dep.targetTask.key};
+      return {
+        source: {
+          key: dep.sourceTask.key,
+          projectId: dep.sourceTask.projectId,
+          visibility: dep.sourceTask.project.visibility as ProjectVisibility,
+        },
+        target: {
+          key: dep.targetTask.key,
+          projectId: dep.targetTask.projectId,
+          visibility: dep.targetTask.project.visibility as ProjectVisibility,
+        },
+      };
     });
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: sourceKey});
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: targetKey});
+    await this.realtime?.emitProjectScopedEvent(workspaceId, source.projectId, source.visibility, 'task:updated', {
+      key: source.key,
+    });
+    await this.realtime?.emitProjectScopedEvent(workspaceId, target.projectId, target.visibility, 'task:updated', {
+      key: target.key,
+    });
   }
 
-  async watchTask(workspaceId: string, key: string, actorId: string): Promise<TaskWatchersResponse> {
+  async watchTask(
+    workspaceId: string,
+    key: string,
+    actorId: string,
+    role: WorkspaceRole,
+  ): Promise<TaskWatchersResponse> {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
-    const result = await this.prisma.$transaction(async (tx) => {
+    const {result, projectId, visibility} = await this.prisma.$transaction(async (tx) => {
       // Lock Workspace FOR SHARE before Task FOR UPDATE (global order: Workspace -> Project -> Task -> Child)
       // so concurrent removeMember (Workspace FOR UPDATE) cannot leave a removed user watching the task.
       await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspaceId} FOR SHARE`;
@@ -1016,11 +1272,12 @@ export class TasksService {
       if (!member) {
         throw new NotFoundException({code: 'workspace_not_found'} satisfies ApiErrorBody);
       }
-      const locked = await tx.$queryRaw<{id: string}[]>`
-        SELECT t.id
+      const locked = await tx.$queryRaw<{id: string; projectId: string; visibility: string}[]>`
+        SELECT t.id, p.id AS "projectId", p.visibility
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         FOR UPDATE OF t
       `;
       const task = locked[0];
@@ -1033,22 +1290,32 @@ export class TasksService {
         orderBy: {createdAt: 'asc'},
         select: {userId: true},
       });
-      return {watcherIds: watchers.map((w) => w.userId)};
+      return {
+        result: {watcherIds: watchers.map((w) => w.userId)},
+        projectId: task.projectId,
+        visibility: task.visibility as ProjectVisibility,
+      };
     });
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key});
+    await this.realtime?.emitProjectScopedEvent(workspaceId, projectId, visibility, 'task:updated', {key});
     return result;
   }
 
-  async unwatchTask(workspaceId: string, key: string, actorId: string): Promise<TaskWatchersResponse> {
+  async unwatchTask(
+    workspaceId: string,
+    key: string,
+    actorId: string,
+    role: WorkspaceRole,
+  ): Promise<TaskWatchersResponse> {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
-    const result = await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{id: string}[]>`
-        SELECT t.id
+    const {result, projectId, visibility} = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{id: string; projectId: string; visibility: string}[]>`
+        SELECT t.id, p.id AS "projectId", p.visibility
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         FOR UPDATE OF t
       `;
       const task = locked[0];
@@ -1061,9 +1328,13 @@ export class TasksService {
         orderBy: {createdAt: 'asc'},
         select: {userId: true},
       });
-      return {watcherIds: watchers.map((w) => w.userId)};
+      return {
+        result: {watcherIds: watchers.map((w) => w.userId)},
+        projectId: task.projectId,
+        visibility: task.visibility as ProjectVisibility,
+      };
     });
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key});
+    await this.realtime?.emitProjectScopedEvent(workspaceId, projectId, visibility, 'task:updated', {key});
     return result;
   }
 }

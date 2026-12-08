@@ -70,6 +70,10 @@ export function connectWorkspaceRealtime(
     });
   };
 
+  const onNotificationCreated = () => {
+    void queryClient.invalidateQueries({queryKey: ['workspaces', slug, 'notifications']});
+  };
+
   socket.on('task:created', onTaskChanged);
   socket.on('task:updated', onTaskChanged);
   socket.on('task:commented', onTaskChanged);
@@ -77,6 +81,7 @@ export function connectWorkspaceRealtime(
   socket.on('project:created', onProjectChanged);
   socket.on('project:updated', onProjectChanged);
   socket.on('project:deleted', onProjectDeleted);
+  socket.on('notification:created', onNotificationCreated);
 
   return () => {
     socket.disconnect();

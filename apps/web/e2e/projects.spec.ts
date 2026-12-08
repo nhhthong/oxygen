@@ -85,4 +85,48 @@ test.describe('projects', () => {
       await expect(main.getByRole('row').filter({hasText: 'Design'})).toHaveCount(0);
     });
   });
+
+  test('creates a private project and manages its project members in Edit project', async ({page}) => {
+    await page.goto('/acme/projects');
+    const main = page.getByRole('main');
+    await main.getByRole('button', {name: t.create.newProject}).click();
+    const createDialog = page.getByRole('dialog', {name: t.create.dialogTitle});
+    await createDialog.getByRole('textbox', {name: t.create.fields.name}).fill('Secret Ops');
+    await createDialog.getByRole('textbox', {name: t.create.fields.key}).fill('SEC');
+    await createDialog.getByRole('combobox', {name: t.create.fields.visibility}).click();
+    await page.getByRole('option', {name: t.visibility.private}).click();
+    await createDialog.getByRole('button', {name: t.create.create}).click();
+    await expect(createDialog).toHaveCount(0);
+
+    await main.getByRole('link', {name: 'Secret Ops'}).click();
+    await expect(page).toHaveURL('/acme/projects/SEC');
+    await expect(main.getByText(t.visibility.private)).toBeVisible();
+
+    // Open Edit project and add + remove a workspace member
+    await main.getByRole('button', {name: t.edit.button}).click();
+    const editDialog = page.getByRole('dialog', {name: t.edit.dialogTitle});
+    await expect(editDialog.getByText(t.edit.members.heading)).toBeVisible();
+
+    await editDialog.getByRole('combobox', {name: t.edit.members.selectLabel}).click();
+    const firstOption = page.getByRole('option').first();
+    const optionText = (await firstOption.textContent()) ?? '';
+    const memberName = optionText.split(' (')[0]!;
+    await firstOption.click();
+    await editDialog.getByRole('button', {name: t.edit.members.add}).click();
+
+    const removeBtn = editDialog.getByRole('button', {
+      name: t.edit.members.remove.replace('{name}', memberName),
+    });
+    await expect(removeBtn).toBeVisible();
+
+    await removeBtn.click();
+    await expect(removeBtn).toHaveCount(0);
+
+    // Toggle visibility back to Workspace and save
+    await editDialog.getByRole('combobox', {name: t.edit.fields.visibility}).click();
+    await page.getByRole('option', {name: t.visibility.workspace}).click();
+    await editDialog.getByRole('button', {name: t.edit.save}).click();
+    await expect(editDialog).toHaveCount(0);
+    await expect(main.getByText(t.visibility.private)).toHaveCount(0);
+  });
 });

@@ -24,7 +24,7 @@ import {
 } from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
 import {db, toProject} from '../db';
-import {workspaceAccess} from './access';
+import {accessibleMockProjects, workspaceAccess} from './access';
 
 const error = (code: string, status: number) => HttpResponse.json({code} satisfies ApiErrorBody, {status});
 
@@ -335,8 +335,8 @@ export const workspaceHandlers = [
     if ('code' in access) {
       return HttpResponse.json({code: access.code} satisfies ApiErrorBody, {status: access.status});
     }
-    const {workspace} = access;
-    const projects = db.projects.filter((p) => p.workspaceId === workspace.id).map(toProject);
+    const {workspace, role} = access;
+    const projects = accessibleMockProjects(workspace.id, db.sessionUserId!, role).map(toProject);
     return HttpResponse.json({workspace, projects} satisfies WorkspaceHome);
   }),
 ];

@@ -9,7 +9,7 @@ import {
 } from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
 import {db, type MockProject} from '../db';
-import {workspaceAccess} from './access';
+import {accessibleMockProjects, workspaceAccess} from './access';
 import {summarize} from './projects';
 
 const error = (code: string, status: number) => HttpResponse.json({code} satisfies ApiErrorBody, {status});
@@ -79,7 +79,7 @@ export const dashboardHandlers = [
     if ('code' in access) return error(access.code, access.status);
     const query = DashboardQuery.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!query.success) return error('invalid_request', 400);
-    const projects = db.projects.filter((p) => p.workspaceId === access.workspace.id);
+    const projects = accessibleMockProjects(access.workspace.id, db.sessionUserId!, access.role);
     const tasks = db.tasks.filter((t) => projects.some((p) => p.id === t.projectId));
     return HttpResponse.json(summarizeDashboard(tasks, projects, query.data.range, new Date()) satisfies DashboardSummary);
   }),

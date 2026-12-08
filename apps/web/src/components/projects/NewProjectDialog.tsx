@@ -2,11 +2,12 @@
 
 import { useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
-import { CreateProjectRequest } from "@oxygen-pm/shared";
+import { CreateProjectRequest, ProjectVisibility } from "@oxygen-pm/shared";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { TextArea } from "@astryxdesign/core/TextArea";
+import { Selector } from "@astryxdesign/core/Selector";
 import { Button } from "@astryxdesign/core/Button";
 import { Banner } from "@astryxdesign/core/Banner";
 import { ApiError } from "@/api/client";
@@ -15,7 +16,7 @@ import { suggestKey } from "./suggestKey";
 
 const error = (message: string) => ({ type: "error" as const, message });
 
-/** "New project": name, key (suggested from the name until edited) and description. */
+/** "New project": name, key (suggested from the name until edited), visibility, and description. */
 export function NewProjectDialog({
   ws,
   isOpen,
@@ -26,14 +27,21 @@ export function NewProjectDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslations("Projects.create");
+  const tProjects = useTranslations("Projects");
   const create = useCreateProject(ws);
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
   const [keyEdited, setKeyEdited] = useState(false);
+  const [visibility, setVisibility] = useState<ProjectVisibility>("workspace");
   const [description, setDescription] = useState("");
   const [showErrors, setShowErrors] = useState(false);
 
-  const parsed = CreateProjectRequest.safeParse({ name, key, description });
+  const parsed = CreateProjectRequest.safeParse({
+    name,
+    key,
+    visibility,
+    description,
+  });
   const invalid = new Set(
     parsed.success ? [] : parsed.error.issues.map((issue) => issue.path[0]),
   );
@@ -48,6 +56,7 @@ export function NewProjectDialog({
       setName("");
       setKey("");
       setKeyEdited(false);
+      setVisibility("workspace");
       setDescription("");
       setShowErrors(false);
       create.reset();
@@ -99,6 +108,16 @@ export function NewProjectDialog({
                   ? error(t("errors.key"))
                   : undefined
             }
+          />
+          <Selector
+            label={t("fields.visibility")}
+            description={t("fields.visibilityHint")}
+            options={ProjectVisibility.options.map((v) => ({
+              value: v,
+              label: tProjects(`visibility.${v}`),
+            }))}
+            value={visibility}
+            onChange={(value) => value && setVisibility(value as ProjectVisibility)}
           />
           <TextArea
             label={t("fields.description")}

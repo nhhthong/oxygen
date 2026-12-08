@@ -151,4 +151,87 @@ describe('T-38 workspace dashboard aggregations', () => {
       .set('Cookie', outsider.cookie)
       .expect(404);
   });
+
+  it('T-73 filters private projects out of Dashboard stats, byStatus, projects, workload, and activity for non-members (D-13)', async () => {
+    const owner = await signup('DashOwner', 'dash-priv-owner@oxygen.dev');
+    const admin = await signup('DashAdmin', 'dash-priv-admin@oxygen.dev');
+    const member = await signup('DashMember', 'dash-priv-member@oxygen.dev');
+    const invited = await signup('DashInvited', 'dash-priv-invited@oxygen.dev');
+
+    const wsRes = await request(app.getHttpServer())
+      .post('/api/workspaces')
+      .set('Cookie', owner.cookie)
+      .send({name: 'PrivDash', slug: 'privdash'})
+      .expect(201);
+    const workspaceId = wsRes.body.id as string;
+
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId, userId: admin.id, role: 'admin'},
+        {workspaceId, userId: member.id, role: 'member'},
+        {workspaceId, userId: invited.id, role: 'member'},
+      ],
+    });
+
+    // Public project + 1 task
+    const pubProj = await request(app.getHttpServer())
+      .post('/api/workspaces/privdash/projects')
+      .set('Cookie', owner.cookie)
+      .send({name: 'Public', key: 'PUB', visibility: 'workspace'})
+      .expect(201);
+    await request(app.getHttpServer())
+      .post('/api/workspaces/privdash/tasks')
+      .set('Cookie', owner.cookie)
+      .send({projectId: pubProj.body.id, title: 'Public task', assigneeId: member.id})
+      .expect(201);
+
+    // Private project + 1 overdue assigned task; grant access only to `invited`
+    const privProj = await request(app.getHttpServer())
+      .post('/api/workspaces/privdash/projects')
+      .set('Cookie', owner.cookie)
+      .send({name: 'Secret', key: 'SEC', visibility: 'private'})
+      .expect(201);
+    await request(app.getHttpServer())
+      .post('/api/workspaces/privdash/projects/SEC/members')
+      .set('Cookie', owner.cookie)
+      .send({userId: invited.id})
+      .expect(201);
+    const secretTask = await request(app.getHttpServer())
+      .post('/api/workspaces/privdash/tasks')
+      .set('Cookie', owner.cookie)
+      .send({projectId: privProj.body.id, title: 'Secret task', assigneeId: owner.id})
+      .expect(201);
+    await request(app.getHttpServer())
+      .patch(`/api/workspaces/privdash/tasks/${secretTask.body.key}`)
+      .set('Cookie', owner.cookie)
+      .send({dueDate: '2020-01-01'})
+      .expect(200);
+
+    // Owner and explicit ProjectMember see both public + private projects & tasks
+    for (const user of [owner, invited]) {
+      const res = await request(app.getHttpServer())
+        .get('/api/workspaces/privdash/dashboard?range=30')
+        .set('Cookie', user.cookie)
+        .expect(200);
+      const summary = DashboardSummary.parse(res.body);
+      expect(summary.stats).toEqual({open: 2, overdue: 1, doneInRange: 0, activeProjects: 3});
+      expect(summary.projects.map((p) => p.key)).toEqual(['GS', 'PUB', 'SEC']);
+      expect(summary.workload.some((w) => w.userId === owner.id && w.open === 1)).toBe(true);
+      expect(summary.activity.some((a) => a.taskKey === secretTask.body.key)).toBe(true);
+    }
+
+    // Non-member Admin and non-member Member do NOT see SEC anywhere in Dashboard
+    for (const user of [admin, member]) {
+      const res = await request(app.getHttpServer())
+        .get('/api/workspaces/privdash/dashboard?range=30')
+        .set('Cookie', user.cookie)
+        .expect(200);
+      const summary = DashboardSummary.parse(res.body);
+      expect(summary.stats).toEqual({open: 1, overdue: 0, doneInRange: 0, activeProjects: 2});
+      expect(summary.byStatus.find((s) => s.category === 'unstarted')?.count).toBe(1);
+      expect(summary.projects.map((p) => p.key)).toEqual(['GS', 'PUB']);
+      expect(summary.workload).toEqual([{userId: member.id, name: 'DashMember', open: 1}]);
+      expect(summary.activity.some((a) => a.taskKey === secretTask.body.key)).toBe(false);
+    }
+  });
 });

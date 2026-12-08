@@ -26,7 +26,7 @@ export class TasksController {
     @Req() req: WorkspaceRequest,
     @Body(new ZodValidationPipe(CreateTaskRequest)) body: CreateTaskRequest,
   ) {
-    return this.tasksService.createTask(req.workspace.id, req.user.id, body);
+    return this.tasksService.createTask(req.workspace.id, req.user.id, req.workspaceRole, body);
   }
 
   @Patch()
@@ -35,7 +35,7 @@ export class TasksController {
     @Req() req: WorkspaceRequest,
     @Body(new ZodValidationPipe(BulkUpdateTasksRequest)) body: BulkUpdateTasksRequest,
   ) {
-    return this.tasksService.bulkUpdate(req.workspace.id, req.user.id, body);
+    return this.tasksService.bulkUpdate(req.workspace.id, req.user.id, req.workspaceRole, body);
   }
 
   @Get()
@@ -43,12 +43,12 @@ export class TasksController {
     @Req() req: WorkspaceRequest,
     @Query(new ZodValidationPipe(TaskListQuery)) query: TaskListQuery,
   ) {
-    return this.tasksService.listTasks(req.workspace.id, req.user.id, query);
+    return this.tasksService.listTasks(req.workspace.id, req.user.id, req.workspaceRole, query);
   }
 
   @Get(':key')
   getTaskDetail(@Req() req: WorkspaceRequest, @Param('key') key: string) {
-    return this.tasksService.getTaskDetail(req.workspace.id, key);
+    return this.tasksService.getTaskDetail(req.workspace.id, key, req.user.id, req.workspaceRole);
   }
 
   @Patch(':key')
@@ -58,7 +58,7 @@ export class TasksController {
     @Param('key') key: string,
     @Body(new ZodValidationPipe(UpdateTaskRequest)) body: UpdateTaskRequest,
   ) {
-    return this.tasksService.updateTask(req.workspace.id, key, req.user.id, body);
+    return this.tasksService.updateTask(req.workspace.id, key, req.user.id, req.workspaceRole, body);
   }
 
   @Post(':key/comments')
@@ -69,7 +69,7 @@ export class TasksController {
     @Param('key') key: string,
     @Body(new ZodValidationPipe(CreateCommentRequest)) body: CreateCommentRequest,
   ) {
-    return this.tasksService.addComment(req.workspace.id, key, req.user.id, body.body);
+    return this.tasksService.addComment(req.workspace.id, key, req.user.id, req.workspaceRole, body.body);
   }
 
   @Patch(':key/comments/:commentId')
@@ -97,13 +97,13 @@ export class TasksController {
   @Post(':key/watch')
   @HttpCode(200)
   watchTask(@Req() req: WorkspaceRequest, @Param('key') key: string) {
-    return this.tasksService.watchTask(req.workspace.id, key, req.user.id);
+    return this.tasksService.watchTask(req.workspace.id, key, req.user.id, req.workspaceRole);
   }
 
   @Delete(':key/watch')
   @HttpCode(200)
   unwatchTask(@Req() req: WorkspaceRequest, @Param('key') key: string) {
-    return this.tasksService.unwatchTask(req.workspace.id, key, req.user.id);
+    return this.tasksService.unwatchTask(req.workspace.id, key, req.user.id, req.workspaceRole);
   }
 
   @Post(':key/dependencies')
@@ -114,7 +114,7 @@ export class TasksController {
     @Param('key') key: string,
     @Body(new ZodValidationPipe(CreateTaskDependencyRequest)) body: CreateTaskDependencyRequest,
   ) {
-    return this.tasksService.addDependency(req.workspace.id, key, body);
+    return this.tasksService.addDependency(req.workspace.id, key, req.user.id, req.workspaceRole, body);
   }
 
   @Delete(':key/dependencies/:depId')
@@ -125,7 +125,7 @@ export class TasksController {
     @Param('key') key: string,
     @Param('depId') depId: string,
   ): Promise<void> {
-    return this.tasksService.deleteDependency(req.workspace.id, key, depId);
+    return this.tasksService.deleteDependency(req.workspace.id, key, depId, req.user.id, req.workspaceRole);
   }
 
   @Delete(':key')

@@ -9,16 +9,19 @@ import {
   Cog6ToothIcon,
   FolderIcon,
   HomeIcon,
+  InboxIcon,
   MagnifyingGlassIcon,
 } from '@heroicons/react/24/outline';
 import type {Session} from '@oxygen-pm/shared';
 import {AppShell} from '@astryxdesign/core/AppShell';
+import {Badge} from '@astryxdesign/core/Badge';
 import {SideNav, SideNavItem, SideNavSection} from '@astryxdesign/core/SideNav';
 import {TopNav} from '@astryxdesign/core/TopNav';
 import {Button} from '@astryxdesign/core/Button';
 import {Kbd} from '@astryxdesign/core/Kbd';
 import {Icon} from '@astryxdesign/core/Icon';
 import {useHotkeys} from '@astryxdesign/core/hooks';
+import {useNotifications} from '@/api/notifications';
 import {useWorkspaceHome} from '@/api/workspaces';
 import {useWorkspaceRealtime} from '@/api/realtime';
 import {WorkspaceSwitcher} from './WorkspaceSwitcher';
@@ -28,6 +31,7 @@ import {QuickCreateTask} from './QuickCreateTask';
 
 const sections = [
   {id: 'home', icon: HomeIcon},
+  {id: 'inbox', icon: InboxIcon},
   {id: 'dashboard', icon: ChartBarIcon},
   {id: 'projects', icon: FolderIcon},
   {id: 'tasks', icon: CheckCircleIcon},
@@ -41,6 +45,7 @@ export function AppFrame({ws, session, children}: {ws: string; session: Session;
   useWorkspaceRealtime(ws);
   const projectData = useWorkspaceHome(ws).data?.projects;
   const projects = useMemo(() => projectData ?? [], [projectData]);
+  const unreadCount = useNotifications(ws, {limit: 1}).data?.unreadCount ?? 0;
   const [isPaletteOpen, setPaletteOpen] = useState(false);
   useHotkeys([{keys: 'mod+k', onPress: () => setPaletteOpen(true), allowInInputs: true}]);
 
@@ -56,7 +61,16 @@ export function AppFrame({ws, session, children}: {ws: string; session: Session;
 
   const item = (id: (typeof sections)[number]['id']) => {
     const section = sections.find((s) => s.id === id)!;
-    return <SideNavItem key={id} label={t(`nav.${id}`)} icon={section.icon} href={href(id)} isSelected={id === 'settings' ? pathname.startsWith(href(id)) : isCurrent(href(id))} />;
+    return (
+      <SideNavItem
+        key={id}
+        label={t(`nav.${id}`)}
+        icon={section.icon}
+        href={href(id)}
+        isSelected={id === 'settings' ? pathname.startsWith(href(id)) : isCurrent(href(id))}
+        endContent={id === 'inbox' && unreadCount > 0 ? <Badge variant="info" label={unreadCount} /> : undefined}
+      />
+    );
   };
 
   return (
@@ -67,6 +81,7 @@ export function AppFrame({ws, session, children}: {ws: string; session: Session;
           <SideNav header={<WorkspaceSwitcher current={ws} workspaces={session.workspaces} />}>
             <SideNavSection title={t('nav.label')} isHeaderHidden>
               {item('home')}
+              {item('inbox')}
               {item('dashboard')}
               <SideNavItem
                 label={t('nav.projects')}

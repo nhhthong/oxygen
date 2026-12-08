@@ -231,4 +231,134 @@ describe('T-41 personal API tokens and Streamable HTTP MCP server', () => {
       .send({})
       .expect(401);
   });
+
+  it('T-73 enforces D-13 private-project isolation across all MCP tools (Owner + ProjectMember vs non-member Admin/Member)', async () => {
+    const owner = await signup('McpOwner', 'mcp-priv-owner@oxygen.dev');
+    const admin = await signup('McpAdmin', 'mcp-priv-admin@oxygen.dev');
+    const member = await signup('McpMember', 'mcp-priv-member@oxygen.dev');
+    const invited = await signup('McpInvited', 'mcp-priv-invited@oxygen.dev');
+
+    const wsRes = await request(app.getHttpServer())
+      .post('/api/workspaces')
+      .set('Cookie', owner.cookie)
+      .send({name: 'PrivMcp', slug: 'privmcp'})
+      .expect(201);
+    const workspaceId = wsRes.body.id as string;
+
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId, userId: admin.id, role: 'admin'},
+        {workspaceId, userId: member.id, role: 'member'},
+        {workspaceId, userId: invited.id, role: 'member'},
+      ],
+    });
+
+    const privProj = await request(app.getHttpServer())
+      .post('/api/workspaces/privmcp/projects')
+      .set('Cookie', owner.cookie)
+      .send({name: 'Vault', key: 'VLT', visibility: 'private'})
+      .expect(201);
+    const privProjectId = privProj.body.id as string;
+    await request(app.getHttpServer())
+      .post('/api/workspaces/privmcp/projects/VLT/members')
+      .set('Cookie', owner.cookie)
+      .send({userId: invited.id})
+      .expect(201);
+    const privTask = await request(app.getHttpServer())
+      .post('/api/workspaces/privmcp/tasks')
+      .set('Cookie', owner.cookie)
+      .send({projectId: privProjectId, title: 'Confidential roadmap'})
+      .expect(201);
+    const privKey = privTask.body.key as string;
+
+    const connectMcp = async (cookie: string) => {
+      const tokRes = await request(app.getHttpServer())
+        .post('/api/tokens')
+        .set('Cookie', cookie)
+        .send({name: 'Agent'})
+        .expect(201);
+      const client = new Client({name: 'priv-client', version: '1.0.0'});
+      const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+        requestInit: {headers: {Authorization: `Bearer ${tokRes.body.secret}`}},
+      });
+      await client.connect(transport);
+      return {client, transport};
+    };
+
+    const parseText = (res: Awaited<ReturnType<Client['callTool']>>) => {
+      const content = res.content as {type: string; text: string}[];
+      return JSON.parse(content[0]!.text);
+    };
+
+    // Non-member Admin & Member cannot see or mutate private project via MCP
+    for (const user of [admin, member]) {
+      const {client, transport} = await connectMcp(user.cookie);
+      try {
+        const projs = parseText(await client.callTool({name: 'list_projects', arguments: {workspaceSlug: 'privmcp'}}));
+        expect(projs.projects.map((p: {key: string}) => p.key)).toEqual(['GS']);
+
+        const tasks = parseText(await client.callTool({name: 'list_tasks', arguments: {workspaceSlug: 'privmcp'}}));
+        expect(tasks.tasks).toEqual([]);
+
+        const searched = parseText(
+          await client.callTool({name: 'search', arguments: {workspaceSlug: 'privmcp', query: 'Confidential'}}),
+        );
+        expect(searched.tasks).toEqual([]);
+
+        const got = await client.callTool({name: 'get_task', arguments: {workspaceSlug: 'privmcp', key: privKey}});
+        expect(got.isError).toBe(true);
+        expect(parseText(got)).toEqual({code: 'task_not_found'});
+
+        const created = await client.callTool({
+          name: 'create_task',
+          arguments: {workspaceSlug: 'privmcp', projectId: privProjectId, title: 'Sneaky'},
+        });
+        expect(created.isError).toBe(true);
+        expect(parseText(created)).toEqual({code: 'project_not_found'});
+
+        const updated = await client.callTool({
+          name: 'update_task',
+          arguments: {workspaceSlug: 'privmcp', key: privKey, title: 'Hijacked'},
+        });
+        expect(updated.isError).toBe(true);
+        expect(parseText(updated)).toEqual({code: 'task_not_found'});
+
+        const assigned = await client.callTool({
+          name: 'assign',
+          arguments: {workspaceSlug: 'privmcp', key: privKey, assigneeId: user.id},
+        });
+        expect(assigned.isError).toBe(true);
+        expect(parseText(assigned)).toEqual({code: 'task_not_found'});
+
+        const commented = await client.callTool({
+          name: 'comment',
+          arguments: {workspaceSlug: 'privmcp', key: privKey, body: 'Leak?'},
+        });
+        expect(commented.isError).toBe(true);
+        expect(parseText(commented)).toEqual({code: 'task_not_found'});
+      } finally {
+        await transport.close();
+      }
+    }
+
+    // Owner and explicit ProjectMember see and mutate the private project via MCP
+    for (const user of [owner, invited]) {
+      const {client, transport} = await connectMcp(user.cookie);
+      try {
+        const projs = parseText(await client.callTool({name: 'list_projects', arguments: {workspaceSlug: 'privmcp'}}));
+        expect(projs.projects.map((p: {key: string}) => p.key).sort()).toEqual(['GS', 'VLT']);
+
+        const got = await client.callTool({name: 'get_task', arguments: {workspaceSlug: 'privmcp', key: privKey}});
+        expect(got.isError).toBeFalsy();
+
+        const commented = await client.callTool({
+          name: 'comment',
+          arguments: {workspaceSlug: 'privmcp', key: privKey, body: `Note from ${user.id}`},
+        });
+        expect(commented.isError).toBeFalsy();
+      } finally {
+        await transport.close();
+      }
+    }
+  });
 });

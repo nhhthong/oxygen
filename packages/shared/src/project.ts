@@ -1,10 +1,27 @@
 import {z} from 'zod';
+import type {WorkspaceRole} from './workspace';
 
 /** Calendar date, `YYYY-MM-DD`. */
 export const DateOnly = z.iso.date();
 
 export const ProjectStatus = z.enum(['active', 'paused', 'completed', 'archived']);
 export type ProjectStatus = z.infer<typeof ProjectStatus>;
+
+export const ProjectVisibility = z.enum(['workspace', 'private']);
+export type ProjectVisibility = z.infer<typeof ProjectVisibility>;
+
+/**
+ * D-13: Only Workspace Owners have implicit access to `private` projects;
+ * Workspace Admins, Members, and Guests require explicit `ProjectMember` membership.
+ */
+export function canAccessProject(
+  visibility: ProjectVisibility | undefined,
+  workspaceRole: WorkspaceRole,
+  isProjectMember: boolean,
+): boolean {
+  if (visibility !== 'private') return true;
+  return workspaceRole === 'owner' || isProjectMember;
+}
 
 /** Task key prefix, e.g. `OXY` in `OXY-123`. */
 export const ProjectKey = z.string().regex(/^[A-Z][A-Z0-9]{1,9}$/);
@@ -18,10 +35,11 @@ export const Project = z.object({
   key: ProjectKey,
   name: z.string().min(1).max(80),
   status: ProjectStatus,
+  visibility: ProjectVisibility.optional(),
   color: ProjectColor,
   description: z.string().max(2000),
   leadId: z.string().nullable(),
-  /** From the project-member table; every workspace member can still see every project. */
+  /** From the project-member table; required for access when `visibility === 'private'` (except Owners per D-13). */
   memberIds: z.array(z.string()),
   startDate: DateOnly.nullable(),
   endDate: DateOnly.nullable(),
@@ -39,6 +57,25 @@ export type ProjectSummary = z.infer<typeof ProjectSummary>;
 export const ProjectList = z.object({projects: z.array(ProjectSummary)});
 export type ProjectList = z.infer<typeof ProjectList>;
 
+/** A project member returned by `GET`/`POST /api/workspaces/:slug/projects/:key/members`. */
+export const ProjectMemberSummary = z.object({
+  userId: z.string(),
+  name: z.string(),
+  email: z.string(),
+  avatarUrl: z.string().nullable().optional(),
+  workspaceRole: z.enum(['owner', 'admin', 'member', 'guest']),
+});
+export type ProjectMemberSummary = z.infer<typeof ProjectMemberSummary>;
+
+export const ProjectMemberList = z.object({members: z.array(ProjectMemberSummary)});
+export type ProjectMemberList = z.infer<typeof ProjectMemberList>;
+
+/** Body of `POST /api/workspaces/:slug/projects/:key/members`. */
+export const AddProjectMemberRequest = z.object({
+  userId: z.string().min(1),
+});
+export type AddProjectMemberRequest = z.infer<typeof AddProjectMemberRequest>;
+
 /**
  * `POST /api/workspaces/:slug/projects`: answers the new project's `ProjectSummary` (201), or 409 `project_key_taken`.
  * The project starts active, with the default statuses, the creator as lead and member, and the first colour no
@@ -48,6 +85,7 @@ export const CreateProjectRequest = z.object({
   name: z.string().trim().min(1).max(80),
   key: ProjectKey,
   description: z.string().trim().max(2000).default(''),
+  visibility: ProjectVisibility.optional(),
 });
 export type CreateProjectRequest = z.input<typeof CreateProjectRequest>;
 
@@ -60,6 +98,7 @@ export const UpdateProjectRequest = z
     name: z.string().trim().min(1).max(80).optional(),
     description: z.string().trim().max(2000).optional(),
     status: ProjectStatus.optional(),
+    visibility: ProjectVisibility.optional(),
     color: ProjectColor.optional(),
     leadId: z.string().nullable().optional(),
     startDate: DateOnly.nullable().optional(),

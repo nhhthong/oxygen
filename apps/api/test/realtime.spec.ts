@@ -266,4 +266,162 @@ describe('T-40 realtime socket.io gateway', () => {
     memberSocket.close();
     outsiderSocket.close();
   });
+
+  it('T-73 scopes private-project realtime events to Owner and ProjectMembers without leaking to non-member Admin/Member (D-13)', async () => {
+    const owner = await signup('RtPrivOwner', 'rt-priv-owner@oxygen.dev');
+    const invited = await signup('RtPrivInvited', 'rt-priv-invited@oxygen.dev');
+    const admin = await signup('RtPrivAdmin', 'rt-priv-admin@oxygen.dev');
+    const member = await signup('RtPrivMember', 'rt-priv-member@oxygen.dev');
+
+    const wsRes = await request(app.getHttpServer())
+      .post('/api/workspaces')
+      .set('Cookie', owner.cookie)
+      .send({name: 'RtPrivWs', slug: 'rtprivws'})
+      .expect(201);
+    const workspaceId = wsRes.body.id as string;
+
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId, userId: invited.id, role: 'member'},
+        {workspaceId, userId: admin.id, role: 'admin'},
+        {workspaceId, userId: member.id, role: 'member'},
+      ],
+    });
+
+    const formatCookie = (c: string | string[]) => (Array.isArray(c) ? c.join('; ') : c);
+    const connectAndJoin = async (cookie: string | string[]) => {
+      const sock = io(baseUrl, {
+        path: '/socket.io',
+        extraHeaders: {cookie: formatCookie(cookie)},
+        reconnection: false,
+      });
+      await new Promise<void>((resolve) => sock.on('connect', () => resolve()));
+      expect(await sock.emitWithAck('workspace:join', {slug: 'rtprivws'})).toEqual({ok: true});
+      return sock;
+    };
+
+    const [ownerSock, invitedSock, adminSock, memberSock] = await Promise.all([
+      connectAndJoin(owner.cookie),
+      connectAndJoin(invited.cookie),
+      connectAndJoin(admin.cookie),
+      connectAndJoin(member.cookie),
+    ]);
+
+    const leakedAdmin: string[] = [];
+    const leakedMember: string[] = [];
+    const allEvents = [
+      'project:created',
+      'project:updated',
+      'project:deleted',
+      'task:created',
+      'task:updated',
+      'task:commented',
+      'task:deleted',
+    ] as const;
+    for (const ev of allEvents) {
+      adminSock.on(ev, () => leakedAdmin.push(ev));
+      memberSock.on(ev, () => leakedMember.push(ev));
+    }
+
+    const waitEvent = <T,>(sock: Socket, event: string) =>
+      new Promise<T>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${event}`)), 2000);
+        sock.once(event, (payload: T) => {
+          clearTimeout(timer);
+          resolve(payload);
+        });
+      });
+
+    try {
+      // Create private project: Owner receives project:created; non-members do not
+      const ownerCreatedP = waitEvent<{key: string}>(ownerSock, 'project:created');
+      const privProj = await request(app.getHttpServer())
+        .post('/api/workspaces/rtprivws/projects')
+        .set('Cookie', owner.cookie)
+        .send({key: 'SEC', name: 'Secret RT', visibility: 'private'})
+        .expect(201);
+      expect((await ownerCreatedP).key).toBe('SEC');
+
+      // Add `invited` as ProjectMember -> both Owner and `invited` receive project:updated
+      const ownerMemberP = waitEvent<{key: string}>(ownerSock, 'project:updated');
+      const invitedMemberP = waitEvent<{key: string}>(invitedSock, 'project:updated');
+      await request(app.getHttpServer())
+        .post('/api/workspaces/rtprivws/projects/SEC/members')
+        .set('Cookie', owner.cookie)
+        .send({userId: invited.id})
+        .expect(201);
+      expect((await ownerMemberP).key).toBe('SEC');
+      expect((await invitedMemberP).key).toBe('SEC');
+
+      // task:created, task:updated, task:commented, task:deleted -> Owner + invited receive; admin + member do NOT
+      const ownerTaskCreatedP = waitEvent<{key: string}>(ownerSock, 'task:created');
+      const invitedTaskCreatedP = waitEvent<{key: string}>(invitedSock, 'task:created');
+      const taskRes = await request(app.getHttpServer())
+        .post('/api/workspaces/rtprivws/tasks')
+        .set('Cookie', owner.cookie)
+        .send({projectId: privProj.body.id, title: 'Private task'})
+        .expect(201);
+      expect((await ownerTaskCreatedP).key).toBe(taskRes.body.key);
+      expect((await invitedTaskCreatedP).key).toBe(taskRes.body.key);
+
+      const ownerTaskUpdatedP = waitEvent<{title: string}>(ownerSock, 'task:updated');
+      const invitedTaskUpdatedP = waitEvent<{title: string}>(invitedSock, 'task:updated');
+      await request(app.getHttpServer())
+        .patch(`/api/workspaces/rtprivws/tasks/${taskRes.body.key}`)
+        .set('Cookie', invited.cookie)
+        .send({title: 'Private task v2'})
+        .expect(200);
+      expect((await ownerTaskUpdatedP).title).toBe('Private task v2');
+      expect((await invitedTaskUpdatedP).title).toBe('Private task v2');
+
+      const ownerCommentP = waitEvent<{body: string}>(ownerSock, 'task:commented');
+      const invitedCommentP = waitEvent<{body: string}>(invitedSock, 'task:commented');
+      await request(app.getHttpServer())
+        .post(`/api/workspaces/rtprivws/tasks/${taskRes.body.key}/comments`)
+        .set('Cookie', invited.cookie)
+        .send({body: 'Secret note'})
+        .expect(201);
+      expect((await ownerCommentP).body).toBe('Secret note');
+      expect((await invitedCommentP).body).toBe('Secret note');
+
+      const ownerTaskDeletedP = waitEvent<{key: string}>(ownerSock, 'task:deleted');
+      const invitedTaskDeletedP = waitEvent<{key: string}>(invitedSock, 'task:deleted');
+      await request(app.getHttpServer())
+        .delete(`/api/workspaces/rtprivws/tasks/${taskRes.body.key}`)
+        .set('Cookie', owner.cookie)
+        .expect(204);
+      expect((await ownerTaskDeletedP).key).toBe(taskRes.body.key);
+      expect((await invitedTaskDeletedP).key).toBe(taskRes.body.key);
+
+      // project:deleted -> Owner + invited receive (captured before delete); admin + member do NOT
+      const ownerProjDeletedP = waitEvent<{key: string}>(ownerSock, 'project:deleted');
+      const invitedProjDeletedP = waitEvent<{key: string}>(invitedSock, 'project:deleted');
+      await request(app.getHttpServer())
+        .delete('/api/workspaces/rtprivws/projects/SEC')
+        .set('Cookie', owner.cookie)
+        .expect(204);
+      expect((await ownerProjDeletedP).key).toBe('SEC');
+      expect((await invitedProjDeletedP).key).toBe('SEC');
+
+      await new Promise((r) => setTimeout(r, 150));
+      expect(leakedAdmin).toEqual([]);
+      expect(leakedMember).toEqual([]);
+
+      // Sanity check: workspace-visibility project events still reach admin and member
+      const adminPubP = waitEvent<{key: string}>(adminSock, 'project:created');
+      const memberPubP = waitEvent<{key: string}>(memberSock, 'project:created');
+      await request(app.getHttpServer())
+        .post('/api/workspaces/rtprivws/projects')
+        .set('Cookie', owner.cookie)
+        .send({key: 'PUB', name: 'Public RT', visibility: 'workspace'})
+        .expect(201);
+      expect((await adminPubP).key).toBe('PUB');
+      expect((await memberPubP).key).toBe('PUB');
+    } finally {
+      ownerSock.close();
+      invitedSock.close();
+      adminSock.close();
+      memberSock.close();
+    }
+  });
 });

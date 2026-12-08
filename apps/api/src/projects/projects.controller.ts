@@ -1,5 +1,6 @@
 import {Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req, UseGuards} from '@nestjs/common';
 import {
+  AddProjectMemberRequest,
   CreateProjectRequest,
   CreateProjectStatusRequest,
   DeleteProjectStatusQuery,
@@ -31,12 +32,12 @@ export class ProjectsController {
 
   @Get()
   listProjects(@Req() req: WorkspaceRequest) {
-    return this.projectsService.listProjects(req.workspace.id);
+    return this.projectsService.listProjects(req.workspace.id, req.user.id, req.workspaceRole);
   }
 
   @Get(':key')
   getProjectDetail(@Req() req: WorkspaceRequest, @Param('key') key: string) {
-    return this.projectsService.getProjectDetail(req.workspace.id, key);
+    return this.projectsService.getProjectDetail(req.workspace.id, key, req.user.id, req.workspaceRole);
   }
 
   @Patch(':key')
@@ -46,14 +47,41 @@ export class ProjectsController {
     @Param('key') key: string,
     @Body(new ZodValidationPipe(UpdateProjectRequest)) body: UpdateProjectRequest,
   ) {
-    return this.projectsService.updateProject(req.workspace.id, key, body);
+    return this.projectsService.updateProject(req.workspace.id, key, req.user.id, req.workspaceRole, body);
   }
 
   @Delete(':key')
   @HttpCode(204)
   @RequireWorkspaceRoles(...MEMBER_MANAGERS)
   deleteProject(@Req() req: WorkspaceRequest, @Param('key') key: string): Promise<void> {
-    return this.projectsService.deleteProject(req.workspace.id, key);
+    return this.projectsService.deleteProject(req.workspace.id, key, req.user.id, req.workspaceRole);
+  }
+
+  @Get(':key/members')
+  listMembers(@Req() req: WorkspaceRequest, @Param('key') key: string) {
+    return this.projectsService.listProjectMembers(req.workspace.id, key, req.user.id, req.workspaceRole);
+  }
+
+  @Post(':key/members')
+  @HttpCode(201)
+  @RequireWorkspaceRoles(...MEMBER_MANAGERS)
+  addMember(
+    @Req() req: WorkspaceRequest,
+    @Param('key') key: string,
+    @Body(new ZodValidationPipe(AddProjectMemberRequest)) body: AddProjectMemberRequest,
+  ) {
+    return this.projectsService.addProjectMember(req.workspace.id, key, req.user.id, req.workspaceRole, body.userId);
+  }
+
+  @Delete(':key/members/:userId')
+  @HttpCode(204)
+  @RequireWorkspaceRoles(...MEMBER_MANAGERS)
+  removeMember(
+    @Req() req: WorkspaceRequest,
+    @Param('key') key: string,
+    @Param('userId') userId: string,
+  ): Promise<void> {
+    return this.projectsService.removeProjectMember(req.workspace.id, key, req.user.id, req.workspaceRole, userId);
   }
 
   @Post(':key/statuses')
@@ -64,7 +92,7 @@ export class ProjectsController {
     @Param('key') key: string,
     @Body(new ZodValidationPipe(CreateProjectStatusRequest)) body: CreateProjectStatusRequest,
   ) {
-    return this.projectsService.createStatus(req.workspace.id, key, body);
+    return this.projectsService.createStatus(req.workspace.id, key, req.user.id, req.workspaceRole, body);
   }
 
   @Put(':key/statuses/reorder')
@@ -74,7 +102,7 @@ export class ProjectsController {
     @Param('key') key: string,
     @Body(new ZodValidationPipe(ReorderProjectStatusesRequest)) body: ReorderProjectStatusesRequest,
   ) {
-    return this.projectsService.reorderStatuses(req.workspace.id, key, body);
+    return this.projectsService.reorderStatuses(req.workspace.id, key, req.user.id, req.workspaceRole, body);
   }
 
   @Patch(':key/statuses/:statusId')
@@ -85,7 +113,7 @@ export class ProjectsController {
     @Param('statusId') statusId: string,
     @Body(new ZodValidationPipe(UpdateProjectStatusRequest)) body: UpdateProjectStatusRequest,
   ) {
-    return this.projectsService.updateStatus(req.workspace.id, key, statusId, body);
+    return this.projectsService.updateStatus(req.workspace.id, key, statusId, req.user.id, req.workspaceRole, body);
   }
 
   @Delete(':key/statuses/:statusId')
@@ -96,6 +124,13 @@ export class ProjectsController {
     @Param('statusId') statusId: string,
     @Query(new ZodValidationPipe(DeleteProjectStatusQuery)) query: DeleteProjectStatusQuery,
   ) {
-    return this.projectsService.deleteStatus(req.workspace.id, key, statusId, query.replacementStatusId);
+    return this.projectsService.deleteStatus(
+      req.workspace.id,
+      key,
+      statusId,
+      req.user.id,
+      req.workspaceRole,
+      query.replacementStatusId,
+    );
   }
 }

@@ -180,6 +180,7 @@
     "nav": {
       "label": "Main navigation",
       "home": "Home",
+      "inbox": "Inbox",
       "dashboard": "Dashboard",
       "projects": "Projects",
       "tasks": "Tasks",
@@ -276,6 +277,10 @@
       "completed": "Completed",
       "archived": "Archived"
     },
+    "visibility": {
+      "workspace": "Workspace",
+      "private": "Private"
+    },
     "noLead": "No lead",
     "noDate": "—",
     "progressLabel": "{name} progress",
@@ -296,6 +301,8 @@
         "name": "Name",
         "key": "Key",
         "keyHint": "Prefix of task keys, like OXY in OXY-123: 2–10 capital letters or digits.",
+        "visibility": "Visibility",
+        "visibilityHint": "Workspace projects are visible to everyone; private projects only to invited members and workspace owners.",
         "description": "Description"
       },
       "errors": {
@@ -314,10 +321,23 @@
         "name": "Name",
         "description": "Description",
         "status": "Status",
+        "visibility": "Visibility",
         "color": "Color",
         "lead": "Lead",
         "startDate": "Start date",
         "endDate": "End date"
+      },
+      "members": {
+        "heading": "Project members",
+        "description": "Workspace owners always have access. Add members who can view and work in this private project.",
+        "selectLabel": "Add member",
+        "selectPlaceholder": "Choose a workspace member",
+        "add": "Add",
+        "remove": "Remove {name}",
+        "empty": "No explicit project members yet.",
+        "allAdded": "All workspace members already have access.",
+        "loadFailed": "Could not load project members.",
+        "updateFailed": "Could not update project members."
       },
       "colors": {
         "blue": "Blue",
@@ -810,6 +830,34 @@
       },
       "loadFailed": "Members could not be loaded.",
       "loading": "Loading members"
+    }
+  },
+  "Inbox": {
+    "title": "Inbox",
+    "listLabel": "Notifications",
+    "markAllRead": "Mark all as read",
+    "markRead": "Mark as read",
+    "unread": "Unread",
+    "viaAgent": "via agent",
+    "loading": "Loading notifications",
+    "loadFailed": "Notifications could not be loaded.",
+    "actionFailed": "Could not update notification status. Try again.",
+    "tabs": {
+      "all": "All",
+      "unread": "Unread"
+    },
+    "types": {
+      "assigned": "Assigned",
+      "mentioned": "Mentioned",
+      "commented": "Commented",
+      "task_updated": "Updated",
+      "agent_action": "Agent"
+    },
+    "empty": {
+      "allTitle": "You're all caught up",
+      "allDescription": "New assignments, mentions, and agent updates will appear here.",
+      "unreadTitle": "No unread notifications",
+      "unreadDescription": "You've read everything in your inbox."
     }
   }
 }

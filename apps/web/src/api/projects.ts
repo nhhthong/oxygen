@@ -1,9 +1,11 @@
 import {
   ProjectDetail,
   ProjectList,
+  ProjectMemberList,
   ProjectStatusListResponse,
   ProjectSummary,
   TaskStatus,
+  type AddProjectMemberRequest,
   type CreateProjectRequest,
   type CreateProjectStatusRequest,
   type ReorderProjectStatusesRequest,
@@ -26,6 +28,45 @@ export function useProject(slug: string, key: string) {
     queryKey: ['workspaces', slug, 'projects', key],
     queryFn: () =>
       apiRequest(`/workspaces/${encodeURIComponent(slug)}/projects/${encodeURIComponent(key)}`, {response: ProjectDetail}),
+  });
+}
+
+/** Lists explicit project members for a project (used to manage private-project access). */
+export function useProjectMembers(slug: string, key: string, enabled = true) {
+  return useQuery({
+    queryKey: ['workspaces', slug, 'projects', key, 'members'],
+    queryFn: () =>
+      apiRequest(`/workspaces/${encodeURIComponent(slug)}/projects/${encodeURIComponent(key)}/members`, {
+        response: ProjectMemberList,
+      }),
+    enabled,
+  });
+}
+
+/** Grants a workspace member explicit access to a project and refreshes workspace queries. */
+export function useAddProjectMember(slug: string, key: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: AddProjectMemberRequest) =>
+      apiRequest(`/workspaces/${encodeURIComponent(slug)}/projects/${encodeURIComponent(key)}/members`, {
+        method: 'POST',
+        body: request,
+        response: ProjectMemberList,
+      }),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug]}),
+  });
+}
+
+/** Revokes a user's explicit project membership and refreshes workspace queries. */
+export function useRemoveProjectMember(slug: string, key: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) =>
+      apiRequest(
+        `/workspaces/${encodeURIComponent(slug)}/projects/${encodeURIComponent(key)}/members/${encodeURIComponent(userId)}`,
+        {method: 'DELETE', response: z.undefined()},
+      ),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug]}),
   });
 }
 

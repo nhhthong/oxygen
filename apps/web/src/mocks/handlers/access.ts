@@ -1,5 +1,5 @@
-import type {Workspace, WorkspaceRole} from '@oxygen-pm/shared';
-import {db} from '../db';
+import {canAccessProject, type Workspace, type WorkspaceRole} from '@oxygen-pm/shared';
+import {db, type MockProject} from '../db';
 
 export type AccessError = {code: string; status: number};
 
@@ -18,4 +18,15 @@ export function workspaceAccess(
   if (!workspace || !membership) return {code: 'workspace_not_found', status: 404};
   if (roles && !roles.includes(membership.role)) return {code: 'forbidden', status: 403};
   return {workspace, role: membership.role};
+}
+
+/** Checks D-13 visibility rules for a mock project. */
+export function canAccessMockProject(project: MockProject, userId: string, role: WorkspaceRole): boolean {
+  const isMember = db.projectMembers.some((m) => m.projectId === project.id && m.userId === userId);
+  return canAccessProject(project.visibility, role, isMember);
+}
+
+/** Lists all projects in `workspaceId` accessible to `(userId, role)` under D-13. */
+export function accessibleMockProjects(workspaceId: string, userId: string, role: WorkspaceRole): MockProject[] {
+  return db.projects.filter((p) => p.workspaceId === workspaceId && canAccessMockProject(p, userId, role));
 }

@@ -180,6 +180,7 @@
     "nav": {
       "label": "Điều hướng chính",
       "home": "Trang chủ",
+      "inbox": "Hộp thư",
       "dashboard": "Bảng điều khiển",
       "projects": "Dự án",
       "tasks": "Công việc",
@@ -276,6 +277,10 @@
       "completed": "Hoàn thành",
       "archived": "Lưu trữ"
     },
+    "visibility": {
+      "workspace": "Không gian làm việc",
+      "private": "Riêng tư"
+    },
     "noLead": "Chưa có người phụ trách",
     "noDate": "—",
     "progressLabel": "Tiến độ {name}",
@@ -296,6 +301,8 @@
         "name": "Tên",
         "key": "Mã",
         "keyHint": "Tiền tố của mã công việc, như OXY trong OXY-123: 2–10 chữ in hoa hoặc số.",
+        "visibility": "Quyền truy cập",
+        "visibilityHint": "Dự án không gian hiển thị với mọi người; dự án riêng tư chỉ hiển thị với thành viên được mời và chủ không gian.",
         "description": "Mô tả"
       },
       "errors": {
@@ -314,10 +321,23 @@
         "name": "Tên",
         "description": "Mô tả",
         "status": "Trạng thái",
+        "visibility": "Quyền truy cập",
         "color": "Màu sắc",
         "lead": "Phụ trách",
         "startDate": "Ngày bắt đầu",
         "endDate": "Ngày kết thúc"
+      },
+      "members": {
+        "heading": "Thành viên dự án",
+        "description": "Chủ không gian luôn có quyền truy cập. Thêm thành viên được xem và làm việc trong dự án riêng tư này.",
+        "selectLabel": "Thêm thành viên",
+        "selectPlaceholder": "Chọn thành viên không gian",
+        "add": "Thêm",
+        "remove": "Xóa {name}",
+        "empty": "Chưa có thành viên dự án nào.",
+        "allAdded": "Tất cả thành viên không gian đều đã có quyền truy cập.",
+        "loadFailed": "Không tải được danh sách thành viên dự án.",
+        "updateFailed": "Không cập nhật được thành viên dự án."
       },
       "colors": {
         "blue": "Xanh dương",
@@ -810,6 +830,34 @@
       },
       "loadFailed": "Không tải được danh sách thành viên.",
       "loading": "Đang tải thành viên"
+    }
+  },
+  "Inbox": {
+    "title": "Hộp thư",
+    "listLabel": "Thông báo",
+    "markAllRead": "Đánh dấu tất cả đã đọc",
+    "markRead": "Đánh dấu đã đọc",
+    "unread": "Chưa đọc",
+    "viaAgent": "qua agent",
+    "loading": "Đang tải thông báo",
+    "loadFailed": "Không tải được thông báo.",
+    "actionFailed": "Không cập nhật được trạng thái thông báo. Hãy thử lại.",
+    "tabs": {
+      "all": "Tất cả",
+      "unread": "Chưa đọc"
+    },
+    "types": {
+      "assigned": "Được giao",
+      "mentioned": "Nhắc tới",
+      "commented": "Bình luận",
+      "task_updated": "Cập nhật",
+      "agent_action": "Agent"
+    },
+    "empty": {
+      "allTitle": "Bạn đã xem hết thông báo",
+      "allDescription": "Các thông báo về công việc được giao, nhắc tên và cập nhật từ agent sẽ hiện ở đây.",
+      "unreadTitle": "Không có thông báo chưa đọc",
+      "unreadDescription": "Bạn đã đọc hết mọi thông báo trong hộp thư."
     }
   }
 }

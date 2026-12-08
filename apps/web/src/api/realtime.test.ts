@@ -180,4 +180,17 @@ describe('connectWorkspaceRealtime', () => {
 
     disconnect();
   });
+
+  it('invalidates notifications on notification:created', () => {
+    process.env.NEXT_PUBLIC_API_MOCKING = 'disabled';
+    const queryClient = new QueryClient();
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    const socket = new FakeSocket();
+
+    const disconnect = connectWorkspaceRealtime(queryClient, 'acme', (() => socket) as never);
+    socket.trigger('notification:created', {id: 'notif_1'});
+
+    expect(invalidateSpy).toHaveBeenCalledWith({queryKey: ['workspaces', 'acme', 'notifications']});
+    disconnect();
+  });
 });

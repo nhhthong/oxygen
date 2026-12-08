@@ -15,6 +15,6 @@ export class DashboardController {
     @Req() req: WorkspaceRequest,
     @Query(new ZodValidationPipe(DashboardQuery)) query: DashboardQuery,
   ) {
-    return this.dashboardService.getSummary(req.workspace.id, query.range ?? '7');
+    return this.dashboardService.getSummary(req.workspace.id, req.user.id, req.workspaceRole, query.range ?? '7');
   }
 }

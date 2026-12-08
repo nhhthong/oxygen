@@ -48,7 +48,7 @@ export class WorkspacesController {
   @Get(':slug')
   @UseGuards(WorkspaceMemberGuard)
   getWorkspaceHome(@Req() req: WorkspaceRequest) {
-    return this.workspacesService.getWorkspaceHome(req.workspace);
+    return this.workspacesService.getWorkspaceHome(req.workspace, req.user.id, req.workspaceRole);
   }
 
   @Get(':slug/members')

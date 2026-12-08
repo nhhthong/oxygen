@@ -1,5 +1,5 @@
 import {ForbiddenException, Injectable, NotFoundException} from '@nestjs/common';
-import {type ApiErrorBody, type TaskPriority, WORKSPACE_WRITERS} from '@oxygen-pm/shared';
+import {type ApiErrorBody, type TaskPriority, WORKSPACE_WRITERS, type WorkspaceRole} from '@oxygen-pm/shared';
 import {PrismaService} from '../prisma/prisma.service';
 import {ProjectsService} from '../projects/projects.service';
 import {TasksService} from '../tasks/tasks.service';
@@ -12,7 +12,11 @@ export class WorkspaceToolsService {
     private readonly tasksService: TasksService,
   ) {}
 
-  private async resolveWorkspaceId(userId: string, workspaceSlug: string, requireWrite = false): Promise<string> {
+  private async resolveWorkspace(
+    userId: string,
+    workspaceSlug: string,
+    requireWrite = false,
+  ): Promise<{workspaceId: string; role: WorkspaceRole}> {
     if (!workspaceSlug || workspaceSlug.includes('\0')) {
       throw new NotFoundException({code: 'workspace_not_found'} satisfies ApiErrorBody);
     }
@@ -26,12 +30,12 @@ export class WorkspaceToolsService {
     if (requireWrite && !(WORKSPACE_WRITERS as readonly string[]).includes(membership.role)) {
       throw new ForbiddenException({code: 'forbidden'} satisfies ApiErrorBody);
     }
-    return membership.workspaceId;
+    return {workspaceId: membership.workspaceId, role: membership.role as WorkspaceRole};
   }
 
   async listProjects(userId: string, workspaceSlug: string) {
-    const workspaceId = await this.resolveWorkspaceId(userId, workspaceSlug);
-    return this.projectsService.listProjects(workspaceId);
+    const {workspaceId, role} = await this.resolveWorkspace(userId, workspaceSlug);
+    return this.projectsService.listProjects(workspaceId, userId, role);
   }
 
   async listTasks(
@@ -45,18 +49,18 @@ export class WorkspaceToolsService {
       limit?: number;
     } = {},
   ) {
-    const workspaceId = await this.resolveWorkspaceId(userId, workspaceSlug);
-    return this.tasksService.listTasks(workspaceId, userId, filters);
+    const {workspaceId, role} = await this.resolveWorkspace(userId, workspaceSlug);
+    return this.tasksService.listTasks(workspaceId, userId, role, filters);
   }
 
   async getTask(userId: string, workspaceSlug: string, key: string) {
-    const workspaceId = await this.resolveWorkspaceId(userId, workspaceSlug);
-    return this.tasksService.getTaskDetail(workspaceId, key);
+    const {workspaceId, role} = await this.resolveWorkspace(userId, workspaceSlug);
+    return this.tasksService.getTaskDetail(workspaceId, key, userId, role);
   }
 
   async search(userId: string, workspaceSlug: string, query: string) {
-    const workspaceId = await this.resolveWorkspaceId(userId, workspaceSlug);
-    return this.tasksService.listTasks(workspaceId, userId, {search: query, limit: 50});
+    const {workspaceId, role} = await this.resolveWorkspace(userId, workspaceSlug);
+    return this.tasksService.listTasks(workspaceId, userId, role, {search: query, limit: 50});
   }
 
   async createTask(
@@ -65,10 +69,11 @@ export class WorkspaceToolsService {
     input: {projectId: string; title: string; priority?: TaskPriority; assigneeId?: string | null},
     viaAgent = true,
   ) {
-    const workspaceId = await this.resolveWorkspaceId(userId, workspaceSlug, true);
+    const {workspaceId, role} = await this.resolveWorkspace(userId, workspaceSlug, true);
     return this.tasksService.createTask(
       workspaceId,
       userId,
+      role,
       {
         projectId: input.projectId,
         title: input.title,
@@ -93,17 +98,17 @@ export class WorkspaceToolsService {
     },
     viaAgent = true,
   ) {
-    const workspaceId = await this.resolveWorkspaceId(userId, workspaceSlug, true);
-    return this.tasksService.updateTask(workspaceId, key, userId, input, viaAgent);
+    const {workspaceId, role} = await this.resolveWorkspace(userId, workspaceSlug, true);
+    return this.tasksService.updateTask(workspaceId, key, userId, role, input, viaAgent);
   }
 
   async assignTask(userId: string, workspaceSlug: string, key: string, assigneeId: string | null, viaAgent = true) {
-    const workspaceId = await this.resolveWorkspaceId(userId, workspaceSlug, true);
-    return this.tasksService.updateTask(workspaceId, key, userId, {assigneeId}, viaAgent);
+    const {workspaceId, role} = await this.resolveWorkspace(userId, workspaceSlug, true);
+    return this.tasksService.updateTask(workspaceId, key, userId, role, {assigneeId}, viaAgent);
   }
 
   async commentTask(userId: string, workspaceSlug: string, key: string, body: string, viaAgent = true) {
-    const workspaceId = await this.resolveWorkspaceId(userId, workspaceSlug, true);
-    return this.tasksService.addComment(workspaceId, key, userId, body, viaAgent);
+    const {workspaceId, role} = await this.resolveWorkspace(userId, workspaceSlug, true);
+    return this.tasksService.addComment(workspaceId, key, userId, role, body, viaAgent);
   }
 }
