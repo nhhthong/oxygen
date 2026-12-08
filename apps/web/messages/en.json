@@ -504,7 +504,17 @@
     "commentUpdateFailed": "Could not update the comment. Try again.",
     "commentDeleteFailed": "Could not remove the comment. Try again.",
     "removeAttachment": "Remove",
-    "attachmentDeleteFailed": "Could not remove the attachment. Try again."
+    "attachmentDeleteFailed": "Could not remove the attachment. Try again.",
+    "subtasks": "Subtasks",
+    "subtaskProgress": "{done}/{total}",
+    "subtaskEmpty": "No subtasks yet.",
+    "subtaskTitleLabel": "New subtask",
+    "subtaskTitlePlaceholder": "Add a subtask",
+    "addSubtask": "Add subtask",
+    "subtaskCreateFailed": "Could not add the subtask. Try again.",
+    "subtaskToggleFailed": "Could not update the subtask. Try again.",
+    "toggleSubtask": "Mark {key} as done",
+    "subtaskIndicator": "Subtask"
   },
   "Project": {
     "loading": "Loading project",
@@ -523,7 +533,8 @@
     "cardActions": "Actions for {key}",
     "moveTo": "Move to {status}",
     "empty": "No tasks",
-    "moveFailed": "The card was not moved. Try again."
+    "moveFailed": "The card was not moved. Try again.",
+    "subtaskProgress": "{done}/{total}"
   },
   "Dashboard": {
     "title": "Dashboard",

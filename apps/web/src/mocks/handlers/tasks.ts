@@ -98,6 +98,23 @@ function purgeByTaskId<T extends {taskId: string}>(list: T[], taskId: string) {
   }
 }
 
+function withSubtaskRollup(task: Task): Task {
+  let subtaskCount = 0;
+  let subtaskDoneCount = 0;
+  for (const candidate of db.tasks) {
+    if (candidate.parentId === task.id) {
+      subtaskCount += 1;
+      if (candidate.status.category === 'done') subtaskDoneCount += 1;
+    }
+  }
+  return {
+    ...task,
+    parentId: task.parentId ?? null,
+    subtaskCount,
+    subtaskDoneCount,
+  };
+}
+
 /** Adds a task to the mock db with the project's next key and first unstarted status, or answers the error. */
 export function createTask(
   workspaceId: string,
@@ -105,11 +122,18 @@ export function createTask(
   actorId: string,
   now: Date,
 ): Task | {code: string; status: number} {
-  const {projectId, title, priority, assigneeId, estimate} = CreateTaskRequest.parse(request);
+  const {projectId, parentId, title, priority, assigneeId, estimate} = CreateTaskRequest.parse(request);
   const project = db.projects.find((p) => p.id === projectId && p.workspaceId === workspaceId);
   if (!project) return {code: 'project_not_found', status: 404};
   if (assigneeId && !db.memberships.some((m) => m.workspaceId === workspaceId && m.userId === assigneeId)) {
     return {code: 'invalid_assignee', status: 400};
+  }
+  const resolvedParentId = parentId ?? null;
+  if (resolvedParentId !== null) {
+    const parent = db.tasks.find((t) => t.id === resolvedParentId);
+    if (!parent || parent.projectId !== project.id || (parent.parentId ?? null) !== null) {
+      return {code: 'invalid_parent', status: 400};
+    }
   }
   const seq = nextSeqFor(project);
   project.nextTaskSeq = seq + 1;
@@ -118,6 +142,7 @@ export function createTask(
     id: `t_new_${nextTask++}`,
     key: `${project.key}-${seq}`,
     projectId: project.id,
+    parentId: resolvedParentId,
     title,
     description: '',
     status: project.statuses.find((s) => s.category === 'unstarted') ?? project.statuses[0]!,
@@ -126,6 +151,8 @@ export function createTask(
     dueDate: null,
     estimate: estimate ?? null,
     labels: [],
+    subtaskCount: 0,
+    subtaskDoneCount: 0,
     creatorId: actorId,
     createdAt: at,
     updatedAt: at,
@@ -153,6 +180,9 @@ export function deleteTask(
   const project = projects.find((p) => p.id === task.projectId)!;
   const seq = Number(task.key.split('-')[1]);
   project.nextTaskSeq = Math.max(nextSeqFor(project), seq + 1);
+  for (const candidate of db.tasks) {
+    if (candidate.parentId === task.id) candidate.parentId = null;
+  }
   db.tasks.splice(index, 1);
   purgeByTaskId(db.comments, task.id);
   purgeByTaskId(db.activity, task.id);
@@ -186,7 +216,7 @@ export const taskHandlers = [
       if ('code' in result) return error(result.code, result.status);
     }
     Object.assign(task, fields, {updatedAt: new Date().toISOString()});
-    return HttpResponse.json(task satisfies Task);
+    return HttpResponse.json(withSubtaskRollup(task) satisfies Task);
   }),
   http.post('*/api/workspaces/:slug/tasks/:key/comments', async ({params, request}) => {
     const raw = await request.json().catch(() => null);
@@ -285,7 +315,7 @@ export const taskHandlers = [
     if (!body.success) return error('invalid_request', 400);
     const result = bulkUpdate(access.workspace.id, body.data, db.sessionUserId!, new Date());
     if ('code' in result) return error(result.code, result.status);
-    return HttpResponse.json(result satisfies TaskList);
+    return HttpResponse.json({tasks: result.tasks.map(withSubtaskRollup)} satisfies TaskList);
   }),
   http.get('*/api/workspaces/:slug/tasks', ({params, request}) => {
     const access = workspaceAccess(db.sessionUserId, params.slug);
@@ -339,7 +369,7 @@ export const taskHandlers = [
     }
 
     if (limit === undefined) {
-      return HttpResponse.json({tasks} satisfies TaskList);
+      return HttpResponse.json({tasks: tasks.map(withSubtaskRollup)} satisfies TaskList);
     }
     const hasMore = tasks.length > limit;
     const page = hasMore ? tasks.slice(0, limit) : tasks;
@@ -348,7 +378,7 @@ export const taskHandlers = [
       hasMore && last
         ? encodeTaskCursor(sortMode === 'due' ? {sort: 'due', v: last.dueDate, id: last.id} : {sort: 'default', v: last.createdAt, id: last.id})
         : null;
-    return HttpResponse.json({tasks: page, nextCursor} satisfies TaskList);
+    return HttpResponse.json({tasks: page.map(withSubtaskRollup), nextCursor} satisfies TaskList);
   }),
   http.post('*/api/workspaces/:slug/tasks/:key/watch', ({params}) => {
     const found = findTask(params.slug, params.key);
@@ -370,12 +400,18 @@ export const taskHandlers = [
     const task = db.tasks.find((t) => t.key === params.key && projectIds.has(t.projectId));
     if (!task) return error('task_not_found', 404);
     const byDate = <T extends {createdAt: string}>(a: T, b: T) => a.createdAt.localeCompare(b.createdAt);
+    const cmpStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+    const subtasks = db.tasks
+      .filter((t) => t.parentId === task.id)
+      .toSorted((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || cmpStr(a.id, b.id))
+      .map(withSubtaskRollup);
     return HttpResponse.json({
-      task,
+      task: withSubtaskRollup(task),
       comments: db.comments.filter((c) => c.taskId === task.id).toSorted(byDate),
       activity: db.activity.filter((a) => a.taskId === task.id).toSorted(byDate),
       attachments: db.attachments.filter((a) => a.taskId === task.id),
       watcherIds: watcherIdsFor(task.id),
+      subtasks,
     } satisfies TaskDetail);
   }),
   http.delete('*/api/workspaces/:slug/tasks/:key', ({params}) => {

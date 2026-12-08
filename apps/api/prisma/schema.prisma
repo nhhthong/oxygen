@@ -147,21 +147,24 @@ model TaskStatus {
 }
 
 model Task {
-  id          String         @id @default(cuid())
+  id          String           @id @default(cuid())
   projectId   String
+  parentId    String?
   key         String
   title       String
-  description String         @default("")
+  description String           @default("")
   statusId    String
-  priority    String         @default("none")
+  priority    String           @default("none")
   assigneeId  String?
   dueDate     String?
   estimate    Int?
-  labels      String[]       @default([])
+  labels      String[]         @default([])
   creatorId   String
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
-  project     Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  project     Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent      Task?            @relation("TaskSubtasks", fields: [parentId], references: [id], onDelete: SetNull)
+  subtasks    Task[]           @relation("TaskSubtasks")
   status      TaskStatus       @relation(fields: [statusId], references: [id])
   comments    TaskComment[]
   activity    TaskActivity[]
@@ -170,6 +173,7 @@ model Task {
 
   @@unique([projectId, key])
   @@index([projectId, createdAt, id])
+  @@index([parentId])
   @@index([statusId])
   @@index([assigneeId])
 }

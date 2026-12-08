@@ -23,6 +23,7 @@ import {Badge} from '@astryxdesign/core/Badge';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Card} from '@astryxdesign/core/Card';
 import {Center} from '@astryxdesign/core/Center';
+import {CheckboxInput} from '@astryxdesign/core/CheckboxInput';
 import {Divider} from '@astryxdesign/core/Divider';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Button} from '@astryxdesign/core/Button';
@@ -42,6 +43,7 @@ import {ApiError} from '@/api/client';
 import {useProject} from '@/api/projects';
 import {
   useAddComment,
+  useCreateTask,
   useDeleteAttachment,
   useDeleteComment,
   useDeleteTask,
@@ -112,9 +114,12 @@ export function TaskDetail({ws, taskKey, variant = 'page'}: {ws: string; taskKey
   const header = (
     <VStack gap={1}>
       <HStack gap={2} vAlign="center" hAlign="between">
-        <Text type="supporting" color="secondary">
-          {task.key}
-        </Text>
+        <HStack gap={2} vAlign="center">
+          <Text type="supporting" color="secondary">
+            {task.key}
+          </Text>
+          {task.parentId && <Badge label={t('subtaskIndicator')} variant="neutral" />}
+        </HStack>
         {canDelete && (
           <Button label={t('delete')} variant="ghost" size="sm" onClick={() => setConfirmingDelete(true)} />
         )}
@@ -150,6 +155,12 @@ export function TaskDetail({ws, taskKey, variant = 'page'}: {ws: string; taskKey
   const sections = (
     <>
       <Description key={task.id} description={task.description} save={save} />
+      {!task.parentId && (
+        <>
+          <Divider />
+          <Subtasks ws={ws} detail={detail.data} viewer={viewer} />
+        </>
+      )}
       <Divider />
       <Attachments ws={ws} detail={detail.data} viewer={viewer} />
       <Divider />
@@ -284,6 +295,106 @@ function Description({description, save}: {description: string; save: Save}) {
 }
 
 type Viewer = {id: string; role: WorkspaceRole} | null;
+
+function Subtasks({ws, detail, viewer}: {ws: string; detail: Detail; viewer: Viewer}) {
+  const t = useTranslations('TaskDetail');
+  const {task} = detail;
+  const subtasks = detail.subtasks ?? [];
+  const projectKey = task.key.slice(0, task.key.lastIndexOf('-'));
+  const statuses = useProject(ws, projectKey).data?.statuses ?? [];
+  const doneStatus = statuses.find((s) => s.category === 'done');
+  const openStatus =
+    statuses.find((s) => s.category === 'unstarted') ??
+    statuses.find((s) => s.category !== 'done' && s.category !== 'canceled') ??
+    statuses[0];
+  const create = useCreateTask(ws);
+  const update = useUpdateTask(ws);
+  const [title, setTitle] = useState('');
+  const canWrite = Boolean(viewer && viewer.role !== 'guest');
+  const totalCount = task.subtaskCount ?? subtasks.length;
+  const doneCount = task.subtaskDoneCount ?? subtasks.filter((s) => s.status.category === 'done').length;
+
+  const submit = async () => {
+    const trimmed = title.trim();
+    if (!trimmed || !canWrite) return;
+    if (await saved(create.mutateAsync({projectId: task.projectId, parentId: task.id, title: trimmed}))) {
+      setTitle('');
+    }
+  };
+
+  return (
+    <VStack gap={3}>
+      <HStack gap={2} vAlign="center">
+        <Heading level={2}>{t('subtasks')}</Heading>
+        <Badge
+          label={t('subtaskProgress', {done: doneCount, total: totalCount})}
+          variant={totalCount > 0 && doneCount === totalCount ? 'success' : 'neutral'}
+        />
+      </HStack>
+      {update.isError && <Banner status="error" title={t('subtaskToggleFailed')} />}
+      {subtasks.length === 0 ? (
+        <Text type="body" color="secondary">
+          {t('subtaskEmpty')}
+        </Text>
+      ) : (
+        <VStack gap={2} role="list" aria-label={t('subtasks')}>
+          {subtasks.map((subtask) => {
+            const isDone = subtask.status.category === 'done';
+            return (
+              <HStack key={subtask.id} gap={2} vAlign="center" hAlign="between" role="listitem">
+                <HStack gap={2} vAlign="center">
+                  {canWrite && doneStatus && openStatus && (
+                    <CheckboxInput
+                      label={t('toggleSubtask', {key: subtask.key})}
+                      isLabelHidden
+                      size="sm"
+                      value={isDone}
+                      isDisabled={update.isPending}
+                      onChange={(checked) => {
+                        const nextStatus = checked ? doneStatus : openStatus;
+                        if (nextStatus) update.mutate({key: subtask.key, statusId: nextStatus.id});
+                      }}
+                    />
+                  )}
+                  <Text type="supporting" color="secondary">
+                    {subtask.key}
+                  </Text>
+                  <Link href={`/${ws}/tasks/${subtask.key}`}>{subtask.title}</Link>
+                </HStack>
+                <Badge label={subtask.status.name} variant={isDone ? 'success' : 'neutral'} />
+              </HStack>
+            );
+          })}
+        </VStack>
+      )}
+      {canWrite && (
+        <VStack gap={2}>
+          <HStack gap={2} vAlign="center">
+            <StackItem size="fill">
+              <TextInput
+                label={t('subtaskTitleLabel')}
+                isLabelHidden
+                placeholder={t('subtaskTitlePlaceholder')}
+                value={title}
+                onChange={setTitle}
+                onEnter={submit}
+              />
+            </StackItem>
+            <Button
+              label={t('addSubtask')}
+              variant="secondary"
+              size="sm"
+              isLoading={create.isPending}
+              isDisabled={!title.trim()}
+              onClick={submit}
+            />
+          </HStack>
+          {create.isError && <Banner status="error" title={t('subtaskCreateFailed')} />}
+        </VStack>
+      )}
+    </VStack>
+  );
+}
 
 function Attachments({ws, detail, viewer}: {ws: string; detail: Detail; viewer: Viewer}) {
   const t = useTranslations('TaskDetail');

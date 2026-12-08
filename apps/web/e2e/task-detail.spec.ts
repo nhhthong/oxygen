@@ -82,7 +82,7 @@ test.describe('task drawer', () => {
     const drawer = page.getByRole('dialog');
     await expect(drawer.getByRole('heading', {level: 1, name: title})).toBeVisible();
     // The list stays underneath.
-    await expect(main.getByRole('heading', {name: en.Tasks.title})).toBeAttached();
+    await expect(main.getByRole('heading', {name: en.Tasks.title, exact: true})).toBeAttached();
 
     await page.keyboard.press('Escape');
     await expect(drawer).toBeHidden();
@@ -272,5 +272,53 @@ test.describe('task estimates and watchers (T-68)', () => {
     await details.getByRole('button', {name: toggledButtonLabel, exact: true}).click();
     await expect(details.getByRole('button', {name: initialButtonLabel, exact: true})).toBeVisible();
     await expect(details.getByText(String(initialCount), {exact: true})).toBeVisible();
+  });
+});
+
+test.describe('subtasks and progress rollup (T-69)', () => {
+  test('adds subtasks inline, toggles completion with rollup on detail and Kanban board, and enforces 1-level depth in UI', async ({
+    page,
+  }) => {
+    await signIn(page);
+    await page.goto('/acme/projects/OXY?view=board');
+    const oxy1Card = page.locator('[data-task="OXY-1"]');
+    await expect(oxy1Card).toBeVisible();
+    await oxy1Card.getByRole('link').click();
+
+    const drawer = page.getByRole('dialog');
+    await expect(drawer.getByRole('heading', {name: t.subtasks})).toBeVisible();
+    await expect(drawer.getByText('0/0', {exact: true})).toBeVisible();
+
+    // Add two subtasks inline
+    const subtaskInput = drawer.getByLabel(t.subtaskTitleLabel);
+    await subtaskInput.fill('Subtask alpha');
+    await drawer.getByRole('button', {name: t.addSubtask, exact: true}).click();
+    const subtasksList = drawer.getByRole('list', {name: t.subtasks});
+    await expect(subtasksList.getByRole('link', {name: 'Subtask alpha'})).toBeVisible();
+    await expect(drawer.getByText('0/1', {exact: true})).toBeVisible();
+
+    await subtaskInput.fill('Subtask beta');
+    await subtaskInput.press('Enter');
+    await expect(subtasksList.getByRole('link', {name: 'Subtask beta'})).toBeVisible();
+    await expect(drawer.getByText('0/2', {exact: true})).toBeVisible();
+
+    // Toggle first subtask to done -> progress becomes 1/2
+    const alphaRow = subtasksList.getByRole('listitem').filter({hasText: 'Subtask alpha'});
+    await alphaRow.getByRole('checkbox').click();
+    await expect(drawer.getByText('1/2', {exact: true})).toBeVisible();
+
+    // Close drawer -> Kanban board card for OXY-1 shows 1/2 progress badge
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(oxy1Card.getByText('1/2', {exact: true})).toBeVisible();
+
+    // Re-open OXY-1 drawer and click into Subtask alpha -> Subtask indicator shown, Add subtask hidden (D-14)
+    await oxy1Card.getByRole('link').click();
+    await expect(drawer.getByRole('list', {name: t.subtasks}).getByRole('link', {name: 'Subtask alpha'})).toBeVisible();
+    await drawer.getByRole('list', {name: t.subtasks}).getByRole('link', {name: 'Subtask alpha'}).click();
+    await expect(drawer.getByRole('heading', {level: 1, name: 'Subtask alpha'})).toBeVisible();
+    await expect(drawer.getByText(t.subtaskIndicator, {exact: true})).toBeVisible();
+    await expect(drawer.getByRole('heading', {name: t.subtasks})).toHaveCount(0);
+    await expect(drawer.getByRole('button', {name: t.addSubtask})).toHaveCount(0);
   });
 });
