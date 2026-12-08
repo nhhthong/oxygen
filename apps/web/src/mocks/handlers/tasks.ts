@@ -8,6 +8,8 @@ import {
   TaskListQuery,
   WORKSPACE_WRITERS,
   canDeleteTask,
+  decodeTaskCursor,
+  encodeTaskCursor,
   isOpenStatus,
   type ApiErrorBody,
   type PresignAttachmentResponse,
@@ -231,16 +233,63 @@ export const taskHandlers = [
     if ('code' in access) return error(access.code, access.status);
     const query = TaskListQuery.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!query.success) return error('invalid_request', 400);
-    const {assignee, project, status, sort, limit} = query.data;
+    const {assignee, project, status, priority, label, search, sort, limit, cursor} = query.data;
+    const sortMode = sort === 'due' ? 'due' : 'default';
+    const decoded = cursor !== undefined ? decodeTaskCursor(cursor, sortMode) : null;
+    if (cursor !== undefined && !decoded) return error('invalid_request', 400);
 
     const projectIds = new Set(db.projects.filter((p) => p.workspaceId === access.workspace.id).map((p) => p.id));
     let tasks = db.tasks.filter((t) => projectIds.has(t.projectId));
     if (project) tasks = tasks.filter((t) => t.key.startsWith(`${project}-`));
     if (assignee) tasks = tasks.filter((t) => t.assigneeId === (assignee === 'me' ? db.sessionUserId : assignee));
     if (status === 'open') tasks = tasks.filter((t) => isOpenStatus(t.status));
-    // Nearest due first; tasks without a due date go last.
-    if (sort === 'due') tasks = tasks.toSorted((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'));
-    return HttpResponse.json({tasks: tasks.slice(0, limit)} satisfies TaskList);
+    if (priority) tasks = tasks.filter((t) => t.priority === priority);
+    if (label) tasks = tasks.filter((t) => t.labels.includes(label));
+    if (search) {
+      const q = search.toLowerCase();
+      tasks = tasks.filter((t) => t.title.toLowerCase().includes(q) || t.key.toLowerCase().includes(q));
+    }
+
+    const cmpStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+    if (sortMode === 'due') {
+      tasks = tasks.toSorted((a, b) => {
+        if (a.dueDate !== b.dueDate) {
+          if (a.dueDate === null) return 1;
+          if (b.dueDate === null) return -1;
+          return cmpStr(a.dueDate, b.dueDate);
+        }
+        return cmpStr(a.id, b.id);
+      });
+    } else {
+      tasks = tasks.toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || cmpStr(b.id, a.id));
+    }
+
+    if (decoded) {
+      if (decoded.sort === 'default') {
+        const cursorMs = Date.parse(decoded.v);
+        tasks = tasks.filter((t) => {
+          const ms = Date.parse(t.createdAt);
+          return ms < cursorMs || (ms === cursorMs && t.id < decoded.id);
+        });
+      } else if (decoded.v === null) {
+        tasks = tasks.filter((t) => t.dueDate === null && t.id > decoded.id);
+      } else {
+        const due = decoded.v;
+        tasks = tasks.filter((t) => t.dueDate === null || t.dueDate > due || (t.dueDate === due && t.id > decoded.id));
+      }
+    }
+
+    if (limit === undefined) {
+      return HttpResponse.json({tasks} satisfies TaskList);
+    }
+    const hasMore = tasks.length > limit;
+    const page = hasMore ? tasks.slice(0, limit) : tasks;
+    const last = page[page.length - 1];
+    const nextCursor =
+      hasMore && last
+        ? encodeTaskCursor(sortMode === 'due' ? {sort: 'due', v: last.dueDate, id: last.id} : {sort: 'default', v: last.createdAt, id: last.id})
+        : null;
+    return HttpResponse.json({tasks: page, nextCursor} satisfies TaskList);
   }),
   http.get('*/api/workspaces/:slug/tasks/:key', ({params}) => {
     const access = workspaceAccess(db.sessionUserId, params.slug);

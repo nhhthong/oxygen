@@ -1,6 +1,8 @@
 import {BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional} from '@nestjs/common';
 import {
   canDeleteTask,
+  decodeTaskCursor,
+  encodeTaskCursor,
   type ApiErrorBody,
   type BulkUpdateTasksRequest,
   type CreateTaskRequest,
@@ -151,6 +153,37 @@ export class TasksService {
   }
 
   async listTasks(workspaceId: string, userId: string, query: TaskListQuery): Promise<TaskList> {
+    const sortMode = query.sort === 'due' ? 'due' : 'default';
+    const andFilters: Prisma.TaskWhereInput[] = [];
+
+    if (query.search) {
+      andFilters.push({
+        OR: [
+          {title: {contains: query.search, mode: 'insensitive'}},
+          {key: {contains: query.search, mode: 'insensitive'}},
+        ],
+      });
+    }
+
+    if (query.cursor !== undefined) {
+      const decoded = decodeTaskCursor(query.cursor, sortMode);
+      if (!decoded) {
+        throw new BadRequestException({code: 'invalid_request'} satisfies ApiErrorBody);
+      }
+      if (decoded.sort === 'default') {
+        const cursorDate = new Date(decoded.v);
+        andFilters.push({
+          OR: [{createdAt: {lt: cursorDate}}, {createdAt: cursorDate, id: {lt: decoded.id}}],
+        });
+      } else if (decoded.v === null) {
+        andFilters.push({dueDate: null, id: {gt: decoded.id}});
+      } else {
+        andFilters.push({
+          OR: [{dueDate: {gt: decoded.v}}, {dueDate: decoded.v, id: {gt: decoded.id}}, {dueDate: null}],
+        });
+      }
+    }
+
     const where: Prisma.TaskWhereInput = {
       project: {
         workspaceId,
@@ -160,30 +193,36 @@ export class TasksService {
       ...(query.status === 'open' ? {status: {category: {notIn: ['done', 'canceled']}}} : {}),
       ...(query.priority ? {priority: query.priority} : {}),
       ...(query.label ? {labels: {has: query.label}} : {}),
-      ...(query.search
-        ? {
-            OR: [
-              {title: {contains: query.search, mode: 'insensitive'}},
-              {key: {contains: query.search, mode: 'insensitive'}},
-            ],
-          }
-        : {}),
+      ...(andFilters.length > 0 ? {AND: andFilters} : {}),
     };
+
+    const orderBy: Prisma.TaskOrderByWithRelationInput[] =
+      sortMode === 'due' ? [{dueDate: {sort: 'asc', nulls: 'last'}}, {id: 'asc'}] : [{createdAt: 'desc'}, {id: 'desc'}];
 
     const rows = await this.prisma.task.findMany({
       where,
       include: {status: {select: {slug: true, name: true, category: true}}},
-      orderBy: {createdAt: 'asc'},
+      orderBy,
+      ...(query.limit !== undefined ? {take: query.limit + 1} : {}),
     });
 
-    let tasks = rows.map(toTaskDto);
-    if (query.sort === 'due') {
-      tasks = tasks.toSorted((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'));
+    if (query.limit === undefined) {
+      return {tasks: rows.map(toTaskDto)};
     }
-    if (query.limit !== undefined) {
-      tasks = tasks.slice(0, query.limit);
-    }
-    return {tasks};
+
+    const hasMore = rows.length > query.limit;
+    const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
+    const tasks = pageRows.map(toTaskDto);
+    const last = pageRows[pageRows.length - 1];
+    const nextCursor =
+      hasMore && last
+        ? encodeTaskCursor(
+            sortMode === 'due'
+              ? {sort: 'due', v: last.dueDate, id: last.id}
+              : {sort: 'default', v: last.createdAt.toISOString(), id: last.id},
+          )
+        : null;
+    return {tasks, nextCursor};
   }
 
   async bulkUpdate(

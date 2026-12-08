@@ -267,4 +267,122 @@ describe('T-37 tasks CRUD, atomic keys, bulk update, comments, and activity', ()
     // Deleting already-deleted task -> 404
     await request(server).delete(`/api/workspaces/delws/tasks/${highestTask.key}`).set('Cookie', owner.cookie).expect(404);
   });
+
+  it('T-62 applies FK/pagination indexes and paginates tasks deterministically across default and due sorts', async () => {
+    // 1. Verify PostgreSQL indexes from Prisma schema exist
+    const indexes = await prisma.$queryRaw<{tablename: string; indexdef: string}[]>`
+      SELECT tablename, indexdef FROM pg_indexes WHERE schemaname = 'public'
+    `;
+    const hasIdx = (table: string, cols: string) =>
+      indexes.some((r) => r.tablename === table && r.indexdef.includes(`(${cols})`));
+    expect(hasIdx('Task', '"projectId", "createdAt", id')).toBe(true);
+    expect(hasIdx('Task', '"statusId"')).toBe(true);
+    expect(hasIdx('Task', '"assigneeId"')).toBe(true);
+    expect(hasIdx('TaskComment', '"taskId"')).toBe(true);
+    expect(hasIdx('TaskActivity', '"taskId"')).toBe(true);
+    expect(hasIdx('TaskAttachment', '"taskId"')).toBe(true);
+    expect(hasIdx('WorkspaceMember', '"userId"')).toBe(true);
+    expect(hasIdx('ProjectMember', '"userId"')).toBe(true);
+    expect(hasIdx('ApiToken', '"userId"')).toBe(true);
+
+    const owner = await signup('Owner', 'page-owner@oxygen.dev');
+    const server = app.getHttpServer();
+    await request(server).post('/api/workspaces').set('Cookie', owner.cookie).send({name: 'PageWs', slug: 'pagews'}).expect(201);
+    const projRes = await request(server)
+      .post('/api/workspaces/pagews/projects')
+      .set('Cookie', owner.cookie)
+      .send({name: 'Paginate', key: 'PAG'})
+      .expect(201);
+    const projectId = projRes.body.id as string;
+    const todoStatus = await prisma.taskStatus.findFirstOrThrow({where: {projectId, slug: 'todo'}});
+
+    // Seed 5 tasks with deterministic tied timestamps, tied due dates, and multiple null due dates
+    const t0 = new Date('2026-06-01T10:00:00.000Z');
+    const t1 = new Date('2026-06-02T10:00:00.000Z');
+    await prisma.task.createMany({
+      data: [
+        {id: 't_a', projectId, key: 'PAG-1', title: 'Alpha', statusId: todoStatus.id, creatorId: owner.id, createdAt: t0, dueDate: '2026-07-02'},
+        {id: 't_b', projectId, key: 'PAG-2', title: 'Beta', statusId: todoStatus.id, creatorId: owner.id, createdAt: t1, dueDate: '2026-07-01'},
+        {id: 't_c', projectId, key: 'PAG-3', title: 'Gamma', statusId: todoStatus.id, creatorId: owner.id, createdAt: t1, dueDate: '2026-07-01'},
+        {id: 't_d', projectId, key: 'PAG-4', title: 'Delta', statusId: todoStatus.id, creatorId: owner.id, createdAt: t0, dueDate: null},
+        {id: 't_e', projectId, key: 'PAG-5', title: 'Epsilon', statusId: todoStatus.id, creatorId: owner.id, createdAt: t0, dueDate: null},
+      ],
+    });
+
+    // Backward-compatible unpaginated request returns all 5 tasks
+    const allRes = await request(server).get('/api/workspaces/pagews/tasks?project=PAG').set('Cookie', owner.cookie).expect(200);
+    const allParsed = TaskList.parse(allRes.body);
+    expect(allParsed.tasks.map((t) => t.id)).toEqual(['t_c', 't_b', 't_e', 't_d', 't_a']);
+
+    // Default sort (createdAt desc, id desc) with limit=2 -> 3 non-overlapping pages
+    const p1 = TaskList.parse(
+      (await request(server).get('/api/workspaces/pagews/tasks?project=PAG&limit=2').set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(p1.tasks.map((t) => t.id)).toEqual(['t_c', 't_b']);
+    expect(typeof p1.nextCursor).toBe('string');
+
+    const p2 = TaskList.parse(
+      (
+        await request(server)
+          .get(`/api/workspaces/pagews/tasks?project=PAG&limit=2&cursor=${encodeURIComponent(p1.nextCursor!)}`)
+          .set('Cookie', owner.cookie)
+          .expect(200)
+      ).body,
+    );
+    expect(p2.tasks.map((t) => t.id)).toEqual(['t_e', 't_d']);
+    expect(typeof p2.nextCursor).toBe('string');
+
+    const p3 = TaskList.parse(
+      (
+        await request(server)
+          .get(`/api/workspaces/pagews/tasks?project=PAG&limit=2&cursor=${encodeURIComponent(p2.nextCursor!)}`)
+          .set('Cookie', owner.cookie)
+          .expect(200)
+      ).body,
+    );
+    expect(p3.tasks.map((t) => t.id)).toEqual(['t_a']);
+    expect(p3.nextCursor).toBeNull();
+
+    // Due sort (dueDate asc nulls last, id asc) with limit=2 + status=open filter
+    const d1 = TaskList.parse(
+      (await request(server).get('/api/workspaces/pagews/tasks?project=PAG&status=open&sort=due&limit=2').set('Cookie', owner.cookie).expect(200))
+        .body,
+    );
+    expect(d1.tasks.map((t) => t.id)).toEqual(['t_b', 't_c']);
+    expect(typeof d1.nextCursor).toBe('string');
+
+    const d2 = TaskList.parse(
+      (
+        await request(server)
+          .get(`/api/workspaces/pagews/tasks?project=PAG&status=open&sort=due&limit=2&cursor=${encodeURIComponent(d1.nextCursor!)}`)
+          .set('Cookie', owner.cookie)
+          .expect(200)
+      ).body,
+    );
+    expect(d2.tasks.map((t) => t.id)).toEqual(['t_a', 't_d']);
+    expect(typeof d2.nextCursor).toBe('string');
+
+    const d3 = TaskList.parse(
+      (
+        await request(server)
+          .get(`/api/workspaces/pagews/tasks?project=PAG&status=open&sort=due&limit=2&cursor=${encodeURIComponent(d2.nextCursor!)}`)
+          .set('Cookie', owner.cookie)
+          .expect(200)
+      ).body,
+    );
+    expect(d3.tasks.map((t) => t.id)).toEqual(['t_e']);
+    expect(d3.nextCursor).toBeNull();
+
+    // Malformed and mismatched-sort cursors return 400 invalid_request
+    await request(server)
+      .get('/api/workspaces/pagews/tasks?project=PAG&limit=2&cursor=not-valid-base64!!!')
+      .set('Cookie', owner.cookie)
+      .expect(400)
+      .expect({code: 'invalid_request'});
+    await request(server)
+      .get(`/api/workspaces/pagews/tasks?project=PAG&sort=due&limit=2&cursor=${encodeURIComponent(p1.nextCursor!)}`)
+      .set('Cookie', owner.cookie)
+      .expect(400)
+      .expect({code: 'invalid_request'});
+  });
 });

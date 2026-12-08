@@ -134,11 +134,58 @@ export const TaskListQuery = z.object({
   search: z.string().trim().min(1).optional(),
   sort: z.enum(['due']).optional(),
   limit: z.coerce.number().int().min(1).max(500).optional(),
+  cursor: z.string().min(1).max(256).optional(),
 });
 export type TaskListQuery = z.infer<typeof TaskListQuery>;
 
-export const TaskList = z.object({tasks: z.array(Task)});
+export const TaskList = z.object({
+  tasks: z.array(Task),
+  nextCursor: z.string().nullable().optional(),
+});
 export type TaskList = z.infer<typeof TaskList>;
+
+const CursorId = z.string().min(1).refine((s) => !s.includes('\0'));
+const DefaultTaskCursor = z.object({sort: z.literal('default'), v: z.iso.datetime(), id: CursorId});
+const DueTaskCursor = z.object({sort: z.literal('due'), v: DateOnly.nullable(), id: CursorId});
+const TaskCursorSchema = z.discriminatedUnion('sort', [DefaultTaskCursor, DueTaskCursor]);
+export type TaskCursor = z.infer<typeof TaskCursorSchema>;
+
+function toBase64Url(str: string): string {
+  const bytes = new TextEncoder().encode(str);
+  let binary = '';
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64Url(input: string): string | null {
+  if (!/^[A-Za-z0-9_-]+$/.test(input)) return null;
+  const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (input.length % 4)) % 4);
+  try {
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    return new TextDecoder('utf-8', {fatal: true}).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+export function encodeTaskCursor(cursor: TaskCursor): string {
+  return toBase64Url(JSON.stringify(cursor));
+}
+
+export function decodeTaskCursor(raw: string, expectedSort: TaskCursor['sort']): TaskCursor | null {
+  const text = fromBase64Url(raw);
+  if (!text) return null;
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const result = TaskCursorSchema.safeParse(parsedJson);
+  if (!result.success || result.data.sort !== expectedSort) return null;
+  return result.data;
+}
 
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 

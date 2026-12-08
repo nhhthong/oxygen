@@ -158,4 +158,56 @@ describe('taskHandlers access (T-56)', () => {
       db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_t');
     }
   });
+
+  it('T-62 paginates deterministically across default and due sorts with filters and rejects invalid cursors', async () => {
+    vi.spyOn(db, 'sessionUserId', 'get').mockReturnValue('u_ada');
+    const getList = async (qs: string) => {
+      const res = await fetch(`http://localhost/api/workspaces/acme/tasks${qs ? `?${qs}` : ''}`);
+      return {status: res.status, body: await res.json()};
+    };
+
+    // Default sort: 50 + 50 + remainder covering every task in unpaginated order
+    const unpaginated = await getList('');
+    expect(unpaginated.status).toBe(200);
+    const total = unpaginated.body.tasks.length as number;
+    expect(total).toBeGreaterThanOrEqual(120);
+    expect(unpaginated.body.nextCursor).toBeUndefined();
+
+    const seen: string[] = [];
+    let cursor: string | null | undefined = undefined;
+    const pageSizes: number[] = [];
+    let firstPageCursor: string | null = null;
+    do {
+      const page = await getList(cursor ? `limit=50&cursor=${encodeURIComponent(cursor)}` : 'limit=50');
+      expect(page.status).toBe(200);
+      pageSizes.push(page.body.tasks.length);
+      seen.push(...page.body.tasks.map((t: {id: string}) => t.id));
+      cursor = page.body.nextCursor;
+      if (firstPageCursor === null && typeof cursor === 'string') firstPageCursor = cursor;
+    } while (cursor);
+    expect(pageSizes).toEqual([50, 50, total - 100]);
+    expect(new Set(seen).size).toBe(total);
+    expect(seen).toEqual(unpaginated.body.tasks.map((t: {id: string}) => t.id));
+
+    // sort=due with project + status=open filter
+    const allDue = await getList('project=OXY&status=open&sort=due');
+    expect(allDue.status).toBe(200);
+    const dueSeen: string[] = [];
+    let dueCursor: string | null | undefined = undefined;
+    do {
+      const page = await getList(
+        dueCursor ? `project=OXY&status=open&sort=due&limit=5&cursor=${encodeURIComponent(dueCursor)}` : 'project=OXY&status=open&sort=due&limit=5',
+      );
+      expect(page.status).toBe(200);
+      dueSeen.push(...page.body.tasks.map((t: {id: string}) => t.id));
+      dueCursor = page.body.nextCursor;
+    } while (dueCursor);
+    expect(dueSeen).toEqual(allDue.body.tasks.map((t: {id: string}) => t.id));
+
+    // Malformed & mismatched-sort cursors -> 400 invalid_request
+    const bad = await getList('limit=10&cursor=bad!!!');
+    expect(bad).toEqual({status: 400, body: {code: 'invalid_request'}});
+    const mismatch = await getList(`sort=due&limit=10&cursor=${encodeURIComponent(firstPageCursor!)}`);
+    expect(mismatch).toEqual({status: 400, body: {code: 'invalid_request'}});
+  });
 });

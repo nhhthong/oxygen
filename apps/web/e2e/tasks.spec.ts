@@ -10,23 +10,48 @@ const tasksResponse = (page: import('@playwright/test').Page) =>
 test.describe('tasks', () => {
   test.beforeEach(({page}) => signIn(page));
 
-  test('lists every task with the decided columns', async ({page}) => {
+  test('lists tasks with cursor pagination (Load more) and decided columns', async ({page}) => {
     const response = tasksResponse(page);
     await page.goto('/acme/tasks');
-    const {tasks} = TaskList.parse(await (await response).json());
-    expect(tasks).toHaveLength(120);
+    const page1 = TaskList.parse(await (await response).json());
+    expect(page1.tasks).toHaveLength(50);
+    expect(typeof page1.nextCursor).toBe('string');
 
     const main = page.getByRole('main');
     // The first header is the select-all checkbox.
     await expect(main.getByRole('columnheader').filter({hasNot: page.getByRole('checkbox')})).toHaveText(Object.values(t.columns).map((h) => new RegExp(h)));
+    await expect(main.getByText('50 tasks')).toBeVisible();
+
+    const loadMore = main.getByRole('button', {name: t.loadMore});
+    await expect(loadMore).toBeVisible();
+
+    const page2Res = tasksResponse(page);
+    await loadMore.click();
+    const page2 = TaskList.parse(await (await page2Res).json());
+    expect(page2.tasks).toHaveLength(50);
+    expect(typeof page2.nextCursor).toBe('string');
+    await expect(main.getByText('100 tasks')).toBeVisible();
+
+    const page3Res = tasksResponse(page);
+    await loadMore.click();
+    const page3 = TaskList.parse(await (await page3Res).json());
+    expect(page3.tasks).toHaveLength(20);
+    expect(page3.nextCursor).toBeNull();
     await expect(main.getByText('120 tasks')).toBeVisible();
-    const first = main.getByRole('row').filter({hasText: tasks.find((task) => task.key === 'API-1')!.title});
+    await expect(loadMore).toHaveCount(0);
+
+    const allTasks = [...page1.tasks, ...page2.tasks, ...page3.tasks];
+    expect(new Set(allTasks.map((task) => task.id)).size).toBe(120);
+    const first = main.getByRole('row').filter({hasText: allTasks.find((task) => task.key === 'API-1')!.title});
     await expect(first.getByRole('cell').last()).toHaveText('Public API');
   });
 
   test('My tasks shows only the signed-in user’s tasks', async ({page}) => {
     await page.goto('/acme/tasks');
-    const response = page.waitForResponse((res) => res.url().endsWith('/api/workspaces/acme/tasks?assignee=me'));
+    const response = page.waitForResponse((res) => {
+      const url = new URL(res.url());
+      return url.pathname === '/api/workspaces/acme/tasks' && url.searchParams.get('assignee') === 'me';
+    });
     await page.getByRole('tab', {name: t.views.mine}).click();
     await expect(page).toHaveURL('/acme/tasks?view=mine');
     const {tasks} = TaskList.parse(await (await response).json());
@@ -56,7 +81,7 @@ test.describe('tasks', () => {
     await page.getByRole('textbox', {name: t.filters.search}).pressSequentially(word);
     await expect(page).toHaveURL(`/acme/tasks?priority=urgent&q=${word}`);
     await expect(rows).toHaveCount(expected.length);
-    await expect(main.getByText(`${expected.length} of 120 tasks`)).toBeVisible();
+    await expect(main.getByText(`${expected.length} of ${tasks.length} tasks`)).toBeVisible();
 
     await page.reload();
     await expect(rows).toHaveCount(expected.length);
