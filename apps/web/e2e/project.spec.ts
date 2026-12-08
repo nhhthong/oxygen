@@ -8,7 +8,7 @@ test.describe('project page', () => {
 
   test('lists only the project’s tasks, without a project column, and opens a task in the drawer', async ({page}) => {
     await page.goto('/acme/projects');
-    const response = page.waitForResponse((res) => res.url().endsWith('/api/workspaces/acme/tasks?project=OXY'));
+    const response = page.waitForResponse((res) => res.url().includes('/api/workspaces/acme/tasks?project=OXY'));
     await page.getByRole('main').getByRole('link', {name: 'Oxygen Web'}).click();
     await expect(page).toHaveURL('/acme/projects/OXY');
     const {tasks} = TaskList.parse(await (await response).json());
@@ -26,7 +26,7 @@ test.describe('project page', () => {
   });
 
   test('shows a board with one column per status; drag and the card menu move and save cards', async ({page}) => {
-    const response = page.waitForResponse((res) => res.url().endsWith('/api/workspaces/acme/tasks?project=OXY'));
+    const response = page.waitForResponse((res) => res.url().includes('/api/workspaces/acme/tasks?project=OXY'));
     await page.goto('/acme/projects/OXY');
     const {tasks} = TaskList.parse(await (await response).json());
     await page.getByRole('tab', {name: en.Project.views.board}).click();
