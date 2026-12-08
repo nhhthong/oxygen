@@ -13,10 +13,14 @@ import {
 } from '@nestjs/common';
 import {
   type ApiErrorBody,
+  CreateLabelRequest,
+  CreateSavedViewRequest,
   CreateWorkspaceRequest,
   InviteMembersRequest,
   MEMBER_MANAGERS,
+  UpdateLabelRequest,
   UpdateMemberRoleRequest,
+  WORKSPACE_WRITERS,
 } from '@oxygen-pm/shared';
 import {type AuthenticatedRequest, AuthGuard} from '../auth/auth.guard';
 import {
@@ -91,5 +95,66 @@ export class WorkspacesController {
   @RequireWorkspaceRoles(...MEMBER_MANAGERS)
   listInvites(@Req() req: WorkspaceRequest) {
     return this.workspacesService.listInvites(req.workspace.id);
+  }
+
+  @Get(':slug/labels')
+  @UseGuards(WorkspaceMemberGuard)
+  listLabels(@Req() req: WorkspaceRequest) {
+    return this.workspacesService.listLabels(req.workspace.id);
+  }
+
+  @Post(':slug/labels')
+  @HttpCode(201)
+  @UseGuards(WorkspaceMemberGuard)
+  @RequireWorkspaceRoles(...MEMBER_MANAGERS)
+  createLabel(
+    @Req() req: WorkspaceRequest,
+    @Body(new ZodValidationPipe(CreateLabelRequest)) body: CreateLabelRequest,
+  ) {
+    return this.workspacesService.createLabel(req.workspace.id, body);
+  }
+
+  @Patch(':slug/labels/:labelId')
+  @UseGuards(WorkspaceMemberGuard)
+  @RequireWorkspaceRoles(...MEMBER_MANAGERS)
+  updateLabel(
+    @Req() req: WorkspaceRequest,
+    @Param('labelId') labelId: string,
+    @Body(new ZodValidationPipe(UpdateLabelRequest)) body: UpdateLabelRequest,
+  ) {
+    return this.workspacesService.updateLabel(req.workspace.id, labelId, body);
+  }
+
+  @Delete(':slug/labels/:labelId')
+  @HttpCode(204)
+  @UseGuards(WorkspaceMemberGuard)
+  @RequireWorkspaceRoles(...MEMBER_MANAGERS)
+  async deleteLabel(@Req() req: WorkspaceRequest, @Param('labelId') labelId: string) {
+    await this.workspacesService.deleteLabel(req.workspace.id, labelId);
+  }
+
+  @Get(':slug/views')
+  @UseGuards(WorkspaceMemberGuard)
+  listSavedViews(@Req() req: WorkspaceRequest) {
+    return this.workspacesService.listSavedViews(req.workspace.id);
+  }
+
+  @Post(':slug/views')
+  @HttpCode(201)
+  @UseGuards(WorkspaceMemberGuard)
+  @RequireWorkspaceRoles(...WORKSPACE_WRITERS)
+  createSavedView(
+    @Req() req: WorkspaceRequest,
+    @Body(new ZodValidationPipe(CreateSavedViewRequest)) body: CreateSavedViewRequest,
+  ) {
+    return this.workspacesService.createSavedView(req.workspace.id, req.user.id, body);
+  }
+
+  @Delete(':slug/views/:viewId')
+  @HttpCode(204)
+  @UseGuards(WorkspaceMemberGuard)
+  @RequireWorkspaceRoles(...WORKSPACE_WRITERS)
+  async deleteSavedView(@Req() req: WorkspaceRequest, @Param('viewId') viewId: string) {
+    await this.workspacesService.deleteSavedView(req.workspace.id, viewId, req.user.id, req.workspaceRole);
   }
 }

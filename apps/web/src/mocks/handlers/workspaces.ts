@@ -1,17 +1,25 @@
 import {
+  CreateLabelRequest,
+  CreateSavedViewRequest,
   CreateWorkspaceRequest,
   DEFAULT_TASK_STATUSES,
   InviteMembersRequest,
   MEMBER_MANAGERS,
+  UpdateLabelRequest,
   UpdateMemberRoleRequest,
+  WORKSPACE_WRITERS,
   type AcceptInviteResponse,
   type ApiErrorBody,
   type InviteList,
   type InviteMembersResponse,
   type InvitePreviewResponse,
+  type LabelList,
   type MemberList,
+  type SavedView,
+  type SavedViewList,
   type Workspace,
   type WorkspaceHome,
+  type WorkspaceLabel,
   type WorkspaceRole,
 } from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
@@ -85,6 +93,102 @@ export function acceptInvite(token: string, userId: string | null): AcceptInvite
 }
 
 const ownerCount = (workspaceId: string) => db.memberships.filter((m) => m.workspaceId === workspaceId && m.role === 'owner').length;
+
+let labelSeq = 1;
+let viewSeq = 1;
+
+const toLabel = ({id, name, color, createdAt}: (typeof db.labels)[number]): WorkspaceLabel => ({id, name, color, createdAt});
+const toSavedView = ({id, name, userId, filters, createdAt}: (typeof db.savedViews)[number]): SavedView => ({
+  id,
+  name,
+  userId,
+  filters,
+  createdAt,
+});
+
+export function listLabels(workspaceId: string): LabelList {
+  const labels = db.labels
+    .filter((l) => l.workspaceId === workspaceId)
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    .map(toLabel);
+  return {labels};
+}
+
+export function createLabel(workspaceId: string, body: CreateLabelRequest): WorkspaceLabel | Failure {
+  if (db.labels.some((l) => l.workspaceId === workspaceId && l.name === body.name)) {
+    return {code: 'label_taken', status: 409};
+  }
+  const row = {
+    id: `lbl_${labelSeq++}`,
+    workspaceId,
+    name: body.name,
+    color: body.color ?? 'neutral',
+    createdAt: new Date().toISOString(),
+  };
+  db.labels.push(row);
+  return toLabel(row);
+}
+
+export function updateLabel(workspaceId: string, labelId: string, body: UpdateLabelRequest): WorkspaceLabel | Failure {
+  if (!labelId || labelId.includes('\0')) return {code: 'label_not_found', status: 404};
+  const row = db.labels.find((l) => l.workspaceId === workspaceId && l.id === labelId);
+  if (!row) return {code: 'label_not_found', status: 404};
+  if (
+    body.name !== undefined &&
+    db.labels.some((l) => l.workspaceId === workspaceId && l.id !== labelId && l.name === body.name)
+  ) {
+    return {code: 'label_taken', status: 409};
+  }
+  if (body.name !== undefined) row.name = body.name;
+  if (body.color !== undefined) row.color = body.color;
+  return toLabel(row);
+}
+
+export function deleteLabel(workspaceId: string, labelId: string): Failure | null {
+  if (!labelId || labelId.includes('\0')) return {code: 'label_not_found', status: 404};
+  const index = db.labels.findIndex((l) => l.workspaceId === workspaceId && l.id === labelId);
+  if (index === -1) return {code: 'label_not_found', status: 404};
+  db.labels.splice(index, 1);
+  return null;
+}
+
+export function listSavedViews(workspaceId: string): SavedViewList {
+  const views = db.savedViews
+    .filter((v) => v.workspaceId === workspaceId)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+    .map(toSavedView);
+  return {views};
+}
+
+export function createSavedView(workspaceId: string, userId: string, body: CreateSavedViewRequest): SavedView {
+  const row = {
+    id: `view_${viewSeq++}`,
+    workspaceId,
+    userId,
+    name: body.name,
+    filters: body.filters,
+    createdAt: new Date().toISOString(),
+  };
+  db.savedViews.push(row);
+  return toSavedView(row);
+}
+
+export function deleteSavedView(
+  workspaceId: string,
+  viewId: string,
+  actorUserId: string,
+  actorRole: WorkspaceRole,
+): Failure | null {
+  if (!viewId || viewId.includes('\0')) return {code: 'view_not_found', status: 404};
+  const index = db.savedViews.findIndex((v) => v.workspaceId === workspaceId && v.id === viewId);
+  const view = db.savedViews[index];
+  if (!view) return {code: 'view_not_found', status: 404};
+  if (view.userId !== actorUserId && !(MEMBER_MANAGERS as readonly string[]).includes(actorRole)) {
+    return {code: 'forbidden', status: 403};
+  }
+  db.savedViews.splice(index, 1);
+  return null;
+}
 
 export const workspaceHandlers = [
   http.get('*/api/invites/:token', ({params}) => {
@@ -179,6 +283,52 @@ export const workspaceHandlers = [
         return user ? [{id: user.id, name: user.name, email: user.email, role: m.role}] : [];
       });
     return HttpResponse.json({members} satisfies MemberList);
+  }),
+  http.get('*/api/workspaces/:slug/labels', ({params}) => {
+    const access = workspaceAccess(db.sessionUserId, params.slug);
+    if ('code' in access) return error(access.code, access.status);
+    return HttpResponse.json(listLabels(access.workspace.id) satisfies LabelList);
+  }),
+  http.post('*/api/workspaces/:slug/labels', async ({params, request}) => {
+    const access = workspaceAccess(db.sessionUserId, params.slug, MEMBER_MANAGERS);
+    if ('code' in access) return error(access.code, access.status);
+    const parsed = CreateLabelRequest.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return error('invalid_request', 400);
+    const result = createLabel(access.workspace.id, parsed.data);
+    return 'code' in result ? error(result.code, result.status) : HttpResponse.json(result satisfies WorkspaceLabel, {status: 201});
+  }),
+  http.patch('*/api/workspaces/:slug/labels/:labelId', async ({params, request}) => {
+    const access = workspaceAccess(db.sessionUserId, params.slug, MEMBER_MANAGERS);
+    if ('code' in access) return error(access.code, access.status);
+    const parsed = UpdateLabelRequest.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return error('invalid_request', 400);
+    const result = updateLabel(access.workspace.id, String(params.labelId), parsed.data);
+    return 'code' in result ? error(result.code, result.status) : HttpResponse.json(result satisfies WorkspaceLabel);
+  }),
+  http.delete('*/api/workspaces/:slug/labels/:labelId', ({params}) => {
+    const access = workspaceAccess(db.sessionUserId, params.slug, MEMBER_MANAGERS);
+    if ('code' in access) return error(access.code, access.status);
+    const failure = deleteLabel(access.workspace.id, String(params.labelId));
+    return failure ? error(failure.code, failure.status) : new HttpResponse(null, {status: 204});
+  }),
+  http.get('*/api/workspaces/:slug/views', ({params}) => {
+    const access = workspaceAccess(db.sessionUserId, params.slug);
+    if ('code' in access) return error(access.code, access.status);
+    return HttpResponse.json(listSavedViews(access.workspace.id) satisfies SavedViewList);
+  }),
+  http.post('*/api/workspaces/:slug/views', async ({params, request}) => {
+    const access = workspaceAccess(db.sessionUserId, params.slug, WORKSPACE_WRITERS);
+    if ('code' in access) return error(access.code, access.status);
+    const parsed = CreateSavedViewRequest.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return error('invalid_request', 400);
+    const created = createSavedView(access.workspace.id, db.sessionUserId!, parsed.data);
+    return HttpResponse.json(created satisfies SavedView, {status: 201});
+  }),
+  http.delete('*/api/workspaces/:slug/views/:viewId', ({params}) => {
+    const access = workspaceAccess(db.sessionUserId, params.slug, WORKSPACE_WRITERS);
+    if ('code' in access) return error(access.code, access.status);
+    const failure = deleteSavedView(access.workspace.id, String(params.viewId), db.sessionUserId!, access.role);
+    return failure ? error(failure.code, failure.status) : new HttpResponse(null, {status: 204});
   }),
   http.get('*/api/workspaces/:slug', ({params}) => {
     const access = workspaceAccess(db.sessionUserId, params.slug);

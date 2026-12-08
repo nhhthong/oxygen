@@ -440,6 +440,17 @@
       "setStatus": "Set status",
       "setAssignee": "Set assignee",
       "failed": "Could not update the tasks."
+    },
+    "savedViews": {
+      "label": "Saved views",
+      "save": "Save view",
+      "dialogTitle": "Save current view",
+      "name": "View name",
+      "nameError": "Enter a name of up to 64 characters.",
+      "cancel": "Cancel",
+      "confirm": "Save view",
+      "saveFailed": "Could not save the view. Try again.",
+      "delete": "Delete view {name}"
     }
   },
   "TaskDetail": {
@@ -595,9 +606,54 @@
     "nav": {
       "profile": "Profile",
       "members": "Members",
+      "labels": "Labels",
       "tokens": "API tokens",
       "llm": "LLM key",
       "mcp": "MCP"
+    },
+    "labels": {
+      "title": "Labels",
+      "description": "Shared labels for categorizing tasks across this workspace. Owners and admins manage labels.",
+      "add": "Add label",
+      "addTitle": "Add label",
+      "edit": "Edit",
+      "editTitle": "Edit label",
+      "delete": "Delete",
+      "deleteTitle": "Delete \"{name}\"?",
+      "deleteDescription": "This removes the label from the workspace list. Existing tasks keep their label text.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "managersOnly": "Only workspace owners and admins can manage labels.",
+      "loadFailed": "Labels could not be loaded.",
+      "loading": "Loading labels",
+      "preview": "Preview",
+      "previewFallback": "Label",
+      "columns": {
+        "label": "Label",
+        "color": "Color",
+        "actions": "Actions"
+      },
+      "fields": {
+        "name": "Name",
+        "color": "Color"
+      },
+      "colors": {
+        "neutral": "Neutral",
+        "info": "Info",
+        "success": "Success",
+        "warning": "Warning",
+        "danger": "Danger"
+      },
+      "empty": {
+        "title": "No labels yet",
+        "description": "Add labels to organize tasks consistently across projects."
+      },
+      "errors": {
+        "name": "Enter a name of up to 40 characters.",
+        "taken": "A label with this name already exists.",
+        "saveFailed": "The label could not be saved. Try again.",
+        "deleteFailed": "The label could not be deleted. Try again."
+      }
     },
     "tokens": {
       "title": "API tokens",

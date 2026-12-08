@@ -1,22 +1,40 @@
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {db} from '../db';
 import {workspaceAccess} from './access';
-import {acceptInvite, changeMemberRole, previewInvite, removeMember} from './workspaces';
+import {
+  acceptInvite,
+  changeMemberRole,
+  createLabel,
+  createSavedView,
+  deleteLabel,
+  deleteSavedView,
+  listLabels,
+  listSavedViews,
+  previewInvite,
+  removeMember,
+  updateLabel,
+} from './workspaces';
 
 const W = 'w_acme';
 // Seed: u_ada owner, u_p1 admin, u_p2.. members.
 let memberships: typeof db.memberships;
 let projectMembers: typeof db.projectMembers;
 let invites: typeof db.invites;
+let labels: typeof db.labels;
+let savedViews: typeof db.savedViews;
 beforeEach(() => {
   memberships = db.memberships.map((m) => ({...m}));
   projectMembers = [...db.projectMembers];
   invites = db.invites.map((i) => ({...i}));
+  labels = db.labels.map((l) => ({...l}));
+  savedViews = db.savedViews.map((v) => ({...v, filters: {...v.filters}}));
 });
 afterEach(() => {
   db.memberships = memberships;
   db.projectMembers = projectMembers;
   db.invites = invites;
+  db.labels = labels;
+  db.savedViews = savedViews;
 });
 const role = (userId: string) => db.memberships.find((m) => m.workspaceId === W && m.userId === userId)?.role;
 
@@ -121,5 +139,44 @@ describe('invites', () => {
     expect(acceptInvite('owner-invite-token', 'u_ada')).toMatchObject({workspace: {id: W, slug: 'acme'}});
     expect(role('u_ada')).toBe('owner');
     expect(db.invites.some((i) => i.token === 'owner-invite-token')).toBe(false);
+  });
+});
+
+describe('labels', () => {
+  it('creates, lists, updates, deletes labels and enforces uniqueness and 404s', () => {
+    const created = createLabel(W, {name: 'urgent-fix', color: 'warning'});
+    expect('id' in created).toBe(true);
+    if (!('id' in created)) return;
+    expect(created).toMatchObject({name: 'urgent-fix', color: 'warning'});
+    expect(createLabel(W, {name: 'urgent-fix', color: 'info'})).toEqual({code: 'label_taken', status: 409});
+
+    expect(listLabels(W).labels.map((l) => l.name)).toContain('urgent-fix');
+
+    const updated = updateLabel(W, created.id, {name: 'ops', color: 'success'});
+    expect(updated).toMatchObject({id: created.id, name: 'ops', color: 'success'});
+    expect(updateLabel(W, created.id, {name: 'bug'})).toEqual({code: 'label_taken', status: 409});
+    expect(updateLabel(W, 'missing', {color: 'info'})).toEqual({code: 'label_not_found', status: 404});
+    expect(updateLabel(W, 'bad\0id', {color: 'info'})).toEqual({code: 'label_not_found', status: 404});
+
+    expect(deleteLabel(W, created.id)).toBeNull();
+    expect(deleteLabel(W, created.id)).toEqual({code: 'label_not_found', status: 404});
+    expect(deleteLabel(W, 'bad\0id')).toEqual({code: 'label_not_found', status: 404});
+  });
+});
+
+describe('savedViews', () => {
+  it('creates, lists in creation order, and enforces creator/manager delete RBAC', () => {
+    const v1 = createSavedView(W, 'u_p2', {
+      name: 'High priority',
+      filters: {priority: 'high', sort: '-dueDate', group: 'status', mine: true},
+    });
+    const v2 = createSavedView(W, 'u_p3', {name: 'My search', filters: {search: 'api'}});
+    expect(listSavedViews(W).views.map((v) => v.id)).toEqual([v1.id, v2.id]);
+
+    expect(deleteSavedView(W, v1.id, 'u_p3', 'member')).toEqual({code: 'forbidden', status: 403});
+    expect(deleteSavedView(W, v1.id, 'u_p2', 'member')).toBeNull();
+    expect(deleteSavedView(W, v2.id, 'u_ada', 'owner')).toBeNull();
+    expect(deleteSavedView(W, v2.id, 'u_ada', 'owner')).toEqual({code: 'view_not_found', status: 404});
+    expect(deleteSavedView(W, 'bad\0id', 'u_ada', 'owner')).toEqual({code: 'view_not_found', status: 404});
   });
 });
