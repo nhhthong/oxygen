@@ -3,12 +3,14 @@ import {
   Task,
   TaskAttachment,
   TaskComment,
+  TaskDependencies,
   TaskDetail,
   TaskList,
   TaskWatchersResponse,
   type BulkUpdateTasksRequest,
   type ConfirmAttachmentRequest,
   type CreateCommentRequest,
+  type CreateTaskDependencyRequest,
   type CreateTaskRequest,
   type PresignAttachmentRequest,
   type TaskListQuery,
@@ -180,5 +182,26 @@ export function useUnwatchTask(slug: string, key: string) {
     mutationFn: () =>
       apiRequest(`${taskPath(slug, key)}/watch`, {method: 'DELETE', response: TaskWatchersResponse}),
     onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug, 'tasks', 'detail', key]}),
+  });
+}
+
+export function useAddDependency(slug: string, key: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: CreateTaskDependencyRequest) =>
+      apiRequest(`${taskPath(slug, key)}/dependencies`, {method: 'POST', body: request, response: TaskDependencies}),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug]}),
+  });
+}
+
+export function useDeleteDependency(slug: string, key: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (depId: string) =>
+      apiRequest(`${taskPath(slug, key)}/dependencies/${encodeURIComponent(depId)}`, {
+        method: 'DELETE',
+        response: z.undefined(),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug]}),
   });
 }

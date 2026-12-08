@@ -123,6 +123,7 @@ export function KanbanBoard({ws, tasks, statuses}: {ws: string; tasks: Task[]; s
               variant={task.subtaskDoneCount === task.subtaskCount ? 'success' : 'neutral'}
             />
           )}
+          {(task.blockedByCount ?? 0) > 0 && <Badge label={t('blocked')} variant="warning" />}
         </HStack>
         <MoreMenu
           label={t('cardActions', {key: task.key})}

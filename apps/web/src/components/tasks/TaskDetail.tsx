@@ -8,9 +8,11 @@ import {
   canDeleteAttachment,
   canDeleteTask,
   canManageComment,
+  TaskDependencyType,
   TaskPriority,
   type Project,
   type TaskComment,
+  type TaskDependencyItem,
   type TaskDetail as Detail,
   type UpdateTaskRequest,
   type WorkspaceRole,
@@ -43,9 +45,11 @@ import {ApiError} from '@/api/client';
 import {useProject} from '@/api/projects';
 import {
   useAddComment,
+  useAddDependency,
   useCreateTask,
   useDeleteAttachment,
   useDeleteComment,
+  useDeleteDependency,
   useDeleteTask,
   useTask,
   useUnwatchTask,
@@ -119,6 +123,7 @@ export function TaskDetail({ws, taskKey, variant = 'page'}: {ws: string; taskKey
             {task.key}
           </Text>
           {task.parentId && <Badge label={t('subtaskIndicator')} variant="neutral" />}
+          {(task.blockedByCount ?? 0) > 0 && <Badge label={t('blockedBadge')} variant="warning" />}
         </HStack>
         {canDelete && (
           <Button label={t('delete')} variant="ghost" size="sm" onClick={() => setConfirmingDelete(true)} />
@@ -161,6 +166,8 @@ export function TaskDetail({ws, taskKey, variant = 'page'}: {ws: string; taskKey
           <Subtasks ws={ws} detail={detail.data} viewer={viewer} />
         </>
       )}
+      <Divider />
+      <Dependencies ws={ws} detail={detail.data} viewer={viewer} />
       <Divider />
       <Attachments ws={ws} detail={detail.data} viewer={viewer} />
       <Divider />
@@ -393,6 +400,130 @@ function Subtasks({ws, detail, viewer}: {ws: string; detail: Detail; viewer: Vie
         </VStack>
       )}
     </VStack>
+  );
+}
+
+function Dependencies({ws, detail, viewer}: {ws: string; detail: Detail; viewer: Viewer}) {
+  const t = useTranslations('TaskDetail');
+  const {task, dependencies} = detail;
+  const add = useAddDependency(ws, task.key);
+  const remove = useDeleteDependency(ws, task.key);
+  const [depType, setDepType] = useState<TaskDependencyType>('blocks');
+  const [targetKey, setTargetKey] = useState('');
+  const canWrite = Boolean(viewer && viewer.role !== 'guest');
+
+  const groups: {type: TaskDependencyType; items: TaskDependencyItem[]}[] = [
+    {type: 'blocked_by', items: dependencies.blockedBy},
+    {type: 'blocks', items: dependencies.blocks},
+    {type: 'relates_to', items: dependencies.relatesTo},
+  ];
+  const hasAny = groups.some((g) => g.items.length > 0);
+
+  const addErrorMessage = (() => {
+    if (!add.isError) return null;
+    if (add.error instanceof ApiError) {
+      if (add.error.code === 'dependency_cycle') return t('dependencyCycleError');
+      if (add.error.code === 'task_not_found') return t('dependencyNotFoundError');
+      if (add.error.code === 'invalid_request') return t('dependencyInvalidError');
+    }
+    return t('dependencyAddFailed');
+  })();
+
+  const submit = async () => {
+    const trimmed = targetKey.trim().toUpperCase();
+    if (!trimmed || !canWrite) return;
+    if (await saved(add.mutateAsync({targetKey: trimmed, type: depType}))) {
+      setTargetKey('');
+    }
+  };
+
+  return (
+    <Section title={t('dependencies')}>
+      {remove.isError && <Banner status="error" title={t('dependencyRemoveFailed')} />}
+      {!hasAny ? (
+        <Text type="body" color="secondary">
+          {t('dependenciesEmpty')}
+        </Text>
+      ) : (
+        <VStack gap={3} role="list" aria-label={t('dependencies')}>
+          {groups
+            .filter((g) => g.items.length > 0)
+            .map((group) => (
+              <VStack key={group.type} gap={2}>
+                <Text type="supporting" color="secondary" weight="semibold">
+                  {t(`dependencyType.${group.type}`)}
+                </Text>
+                {group.items.map((item) => {
+                  const isDone = item.status.category === 'done';
+                  return (
+                    <HStack key={item.id} gap={2} vAlign="center" hAlign="between" role="listitem">
+                      <HStack gap={2} vAlign="center">
+                        <Text type="supporting" color="secondary">
+                          {item.key}
+                        </Text>
+                        <Link href={`/${ws}/tasks/${item.key}`}>{item.title}</Link>
+                      </HStack>
+                      <HStack gap={2} vAlign="center">
+                        <Badge label={item.status.name} variant={isDone ? 'success' : 'neutral'} />
+                        {canWrite && (
+                          <Button
+                            label={t('removeDependency')}
+                            variant="ghost"
+                            size="sm"
+                            isLoading={remove.isPending && remove.variables === item.id}
+                            isDisabled={remove.isPending}
+                            onClick={() => remove.mutate(item.id)}
+                          />
+                        )}
+                      </HStack>
+                    </HStack>
+                  );
+                })}
+              </VStack>
+            ))}
+        </VStack>
+      )}
+      {canWrite && (
+        <VStack gap={2}>
+          <HStack gap={2} vAlign="center" wrap="wrap">
+            <Selector
+              label={t('dependencyTypeLabel')}
+              isLabelHidden
+              options={TaskDependencyType.options.map((value) => ({
+                value,
+                label: t(`dependencyType.${value}`),
+              }))}
+              value={depType}
+              onChange={(next) => {
+                if (next) setDepType(TaskDependencyType.parse(next));
+              }}
+            />
+            <StackItem size="fill">
+              <TextInput
+                label={t('dependencyTargetLabel')}
+                isLabelHidden
+                placeholder={t('dependencyTargetPlaceholder')}
+                value={targetKey}
+                onChange={(val) => {
+                  if (add.isError) add.reset();
+                  setTargetKey(val);
+                }}
+                onEnter={submit}
+              />
+            </StackItem>
+            <Button
+              label={t('addDependency')}
+              variant="secondary"
+              size="sm"
+              isLoading={add.isPending}
+              isDisabled={!targetKey.trim()}
+              onClick={submit}
+            />
+          </HStack>
+          {addErrorMessage && <Banner status="error" title={addErrorMessage} />}
+        </VStack>
+      )}
+    </Section>
   );
 }
 

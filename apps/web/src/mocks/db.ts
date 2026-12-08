@@ -13,6 +13,13 @@ export type MockApiToken = ApiToken & {userId: string; secret: string};
 export type MockLlmKey = {workspaceId: string; provider: LlmProvider; apiKey: string; baseUrl: string | null; model: string | null; updatedAt: string};
 export type MockInvite = {workspaceId: string; email: string; token: string; expiresAt: string; invitedById: string};
 export type MockTaskWatcher = {taskId: string; userId: string};
+export type MockTaskDependency = {
+  id: string;
+  sourceTaskId: string;
+  targetTaskId: string;
+  type: 'blocks' | 'relates_to';
+  createdAt: string;
+};
 
 /** Keeps the mock sign-in across reloads in this tab, so deep links work in dev and tests. */
 export const MOCK_SESSION_KEY = 'oxygen.mock.session';
@@ -66,6 +73,7 @@ export const db = {
   llmKeys: [] as MockLlmKey[],
   attachments: [] as TaskAttachment[],
   watchers: buildInitialWatchers(seed),
+  dependencies: [] as MockTaskDependency[],
   /** The signed-in user, set by login and signup, cleared by logout. */
   get sessionUserId(): string | null {
     const id = storage()?.getItem(MOCK_SESSION_KEY) ?? null;

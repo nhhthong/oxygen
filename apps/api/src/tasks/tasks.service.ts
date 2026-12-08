@@ -1,4 +1,4 @@
-import {BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional} from '@nestjs/common';
+import {BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional} from '@nestjs/common';
 import {
   canDeleteTask,
   canManageComment,
@@ -6,11 +6,14 @@ import {
   encodeTaskCursor,
   type ApiErrorBody,
   type BulkUpdateTasksRequest,
+  type CreateTaskDependencyRequest,
   type CreateTaskRequest,
   type Task,
   type TaskActivity,
   type TaskAttachment,
   type TaskComment,
+  type TaskDependencies,
+  type TaskDependencyItem,
   type TaskDetail,
   type TaskList,
   type TaskListQuery,
@@ -45,7 +48,7 @@ type TaskWithStatus = {
 
 type SubtaskRollup = {total: number; done: number};
 
-export function toTaskDto(row: TaskWithStatus, rollup?: SubtaskRollup): Task {
+export function toTaskDto(row: TaskWithStatus, rollup?: SubtaskRollup, blockedByCount?: number): Task {
   return {
     id: row.id,
     key: row.key,
@@ -65,6 +68,7 @@ export function toTaskDto(row: TaskWithStatus, rollup?: SubtaskRollup): Task {
     labels: row.labels,
     subtaskCount: rollup?.total ?? 0,
     subtaskDoneCount: rollup?.done ?? 0,
+    blockedByCount: blockedByCount ?? 0,
     creatorId: row.creatorId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -142,6 +146,85 @@ export class TasksService {
       map.set(row.parentId, {total: row.total, done: row.done});
     }
     return map;
+  }
+
+  private async getBlockedByCounts(
+    client: PrismaService | Prisma.TransactionClient,
+    taskIds: string[],
+  ): Promise<Map<string, number>> {
+    const map = new Map<string, number>();
+    if (taskIds.length === 0) return map;
+    const rows = await client.$queryRaw<{targetTaskId: string; count: number}[]>`
+      SELECT
+        d."targetTaskId" AS "targetTaskId",
+        COUNT(*)::int AS count
+      FROM "TaskDependency" d
+      JOIN "Task" src ON src.id = d."sourceTaskId"
+      JOIN "TaskStatus" s ON s.id = src."statusId"
+      WHERE d.type = 'blocks'
+        AND d."targetTaskId" IN (${Prisma.join(taskIds)})
+        AND s.category <> 'done'
+      GROUP BY d."targetTaskId"
+    `;
+    for (const row of rows) {
+      map.set(row.targetTaskId, row.count);
+    }
+    return map;
+  }
+
+  private async getTaskDependencies(
+    client: PrismaService | Prisma.TransactionClient,
+    taskId: string,
+  ): Promise<TaskDependencies> {
+    const rows = await client.taskDependency.findMany({
+      where: {OR: [{sourceTaskId: taskId}, {targetTaskId: taskId}]},
+      orderBy: [{createdAt: 'asc'}, {id: 'asc'}],
+      include: {
+        sourceTask: {
+          select: {
+            id: true,
+            key: true,
+            title: true,
+            status: {select: {slug: true, name: true, category: true}},
+          },
+        },
+        targetTask: {
+          select: {
+            id: true,
+            key: true,
+            title: true,
+            status: {select: {slug: true, name: true, category: true}},
+          },
+        },
+      },
+    });
+    const toItem = (
+      depId: string,
+      linked: {id: string; key: string; title: string; status: {slug: string; name: string; category: string}},
+    ): TaskDependencyItem => ({
+      id: depId,
+      taskId: linked.id,
+      key: linked.key,
+      title: linked.title,
+      status: {
+        id: linked.status.slug,
+        name: linked.status.name,
+        category: linked.status.category as TaskStatusCategory,
+      },
+    });
+    const blocks: TaskDependencyItem[] = [];
+    const blockedBy: TaskDependencyItem[] = [];
+    const relatesTo: TaskDependencyItem[] = [];
+    for (const row of rows) {
+      if (row.type === 'blocks') {
+        if (row.sourceTaskId === taskId) blocks.push(toItem(row.id, row.targetTask));
+        else blockedBy.push(toItem(row.id, row.sourceTask));
+      } else if (row.type === 'relates_to') {
+        const linked = row.sourceTaskId === taskId ? row.targetTask : row.sourceTask;
+        relatesTo.push(toItem(row.id, linked));
+      }
+    }
+    return {blocks, blockedBy, relatesTo};
   }
 
   async createTask(workspaceId: string, actorId: string, body: CreateTaskRequest, viaAgent = false): Promise<Task> {
@@ -272,20 +355,22 @@ export class TasksService {
     });
 
     if (query.limit === undefined) {
-      const rollups = await this.getSubtaskRollups(
-        this.prisma,
-        rows.map((r) => r.id),
-      );
-      return {tasks: rows.map((r) => toTaskDto(r, rollups.get(r.id)))};
+      const ids = rows.map((r) => r.id);
+      const [rollups, blockedByCounts] = await Promise.all([
+        this.getSubtaskRollups(this.prisma, ids),
+        this.getBlockedByCounts(this.prisma, ids),
+      ]);
+      return {tasks: rows.map((r) => toTaskDto(r, rollups.get(r.id), blockedByCounts.get(r.id)))};
     }
 
     const hasMore = rows.length > query.limit;
     const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
-    const rollups = await this.getSubtaskRollups(
-      this.prisma,
-      pageRows.map((r) => r.id),
-    );
-    const tasks = pageRows.map((r) => toTaskDto(r, rollups.get(r.id)));
+    const pageIds = pageRows.map((r) => r.id);
+    const [rollups, blockedByCounts] = await Promise.all([
+      this.getSubtaskRollups(this.prisma, pageIds),
+      this.getBlockedByCounts(this.prisma, pageIds),
+    ]);
+    const tasks = pageRows.map((r) => toTaskDto(r, rollups.get(r.id), blockedByCounts.get(r.id)));
     const last = pageRows[pageRows.length - 1];
     const nextCursor =
       hasMore && last
@@ -306,7 +391,7 @@ export class TasksService {
   ): Promise<TaskList> {
     const uniqueIds = [...new Set(body.taskIds)];
     const sortedIds = [...uniqueIds].sort();
-    const {result, parentKeys} = await this.prisma.$transaction(async (tx) => {
+    const {result, extraUpdatedKeys} = await this.prisma.$transaction(async (tx) => {
       await this.assertAssignee(tx, workspaceId, body.assigneeId);
 
       // Lock rows in deterministic order to avoid deadlocks and duplicate activity on concurrent writes.
@@ -340,6 +425,7 @@ export class TasksService {
       }
 
       const changedParentIds = new Set<string>();
+      const statusChangedIds = new Set<string>();
       const finalRowsById = new Map<string, TaskWithStatus>();
       for (const t of existing) {
         const nextStatus = targetStatusByTask.get(t.id);
@@ -364,28 +450,51 @@ export class TasksService {
         if (assigneeChanged && body.assigneeId) {
           await this.addWatchers(tx, t.id, [body.assigneeId]);
         }
-        if (statusChanged && saved.parentId) {
-          changedParentIds.add(saved.parentId);
+        if (statusChanged) {
+          statusChangedIds.add(t.id);
+          if (saved.parentId) {
+            changedParentIds.add(saved.parentId);
+          }
         }
         finalRowsById.set(t.id, saved);
       }
 
-      const rollups = await this.getSubtaskRollups(tx, uniqueIds);
+      const [rollups, blockedByCounts] = await Promise.all([
+        this.getSubtaskRollups(tx, uniqueIds),
+        this.getBlockedByCounts(tx, uniqueIds),
+      ]);
       const affectedParents =
         changedParentIds.size > 0
           ? await tx.task.findMany({where: {id: {in: [...changedParentIds]}}, select: {key: true}})
           : [];
+      const blockedTargets =
+        statusChangedIds.size > 0
+          ? await tx.taskDependency.findMany({
+              where: {sourceTaskId: {in: [...statusChangedIds]}, type: 'blocks'},
+              select: {targetTask: {select: {key: true}}},
+            })
+          : [];
+
+      const updatedTasks = uniqueIds.map((id) => toTaskDto(finalRowsById.get(id)!, rollups.get(id), blockedByCounts.get(id)));
+      const updatedKeys = new Set(updatedTasks.map((t) => t.key));
+      const extraKeys = new Set<string>();
+      for (const p of affectedParents) {
+        if (!updatedKeys.has(p.key)) extraKeys.add(p.key);
+      }
+      for (const b of blockedTargets) {
+        if (!updatedKeys.has(b.targetTask.key)) extraKeys.add(b.targetTask.key);
+      }
 
       return {
-        result: {tasks: uniqueIds.map((id) => toTaskDto(finalRowsById.get(id)!, rollups.get(id)))},
-        parentKeys: affectedParents.map((p) => p.key),
+        result: {tasks: updatedTasks},
+        extraUpdatedKeys: [...extraKeys],
       };
     });
     for (const task of result.tasks) {
       this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', task);
     }
-    for (const parentKey of parentKeys) {
-      this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: parentKey});
+    for (const key of extraUpdatedKeys) {
+      this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key});
     }
     return result;
   }
@@ -426,9 +535,17 @@ export class TasksService {
     );
 
     const subtaskDoneCount = task.subtasks.filter((s) => s.status.category === 'done').length;
+    const [dependencies, subtaskBlockedCounts] = await Promise.all([
+      this.getTaskDependencies(this.prisma, task.id),
+      this.getBlockedByCounts(
+        this.prisma,
+        task.subtasks.map((s) => s.id),
+      ),
+    ]);
+    const blockedByCount = dependencies.blockedBy.filter((d) => d.status.category !== 'done').length;
 
     return {
-      task: toTaskDto(task, {total: task.subtasks.length, done: subtaskDoneCount}),
+      task: toTaskDto(task, {total: task.subtasks.length, done: subtaskDoneCount}, blockedByCount),
       comments: task.comments.map(
         (c): TaskComment => ({
           id: c.id,
@@ -451,7 +568,8 @@ export class TasksService {
       ),
       ...(attachments.length > 0 ? {attachments} : {}),
       watcherIds: task.watchers.map((w) => w.userId),
-      subtasks: task.subtasks.map((s) => toTaskDto(s)),
+      subtasks: task.subtasks.map((s) => toTaskDto(s, undefined, subtaskBlockedCounts.get(s.id))),
+      dependencies,
     };
   }
 
@@ -465,7 +583,7 @@ export class TasksService {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
-    const {result, parentKey} = await this.prisma.$transaction(async (tx) => {
+    const {result, extraUpdatedKeys} = await this.prisma.$transaction(async (tx) => {
       await this.assertAssignee(tx, workspaceId, body.assigneeId);
 
       const locked = await tx.$queryRaw<{id: string}[]>`
@@ -516,17 +634,32 @@ export class TasksService {
       if (assigneeChanged && body.assigneeId) {
         await this.addWatchers(tx, task.id, [body.assigneeId]);
       }
-      const rollups = await this.getSubtaskRollups(tx, [updated.id]);
-      let parentTaskKey: string | null = null;
+      const [rollups, blockedByCounts] = await Promise.all([
+        this.getSubtaskRollups(tx, [updated.id]),
+        this.getBlockedByCounts(tx, [updated.id]),
+      ]);
+      const extraKeys = new Set<string>();
       if (statusChanged && updated.parentId) {
         const parent = await tx.task.findUnique({where: {id: updated.parentId}, select: {key: true}});
-        parentTaskKey = parent?.key ?? null;
+        if (parent) extraKeys.add(parent.key);
       }
-      return {result: toTaskDto(updated, rollups.get(updated.id)), parentKey: parentTaskKey};
+      if (statusChanged) {
+        const blockedTargets = await tx.taskDependency.findMany({
+          where: {sourceTaskId: updated.id, type: 'blocks'},
+          select: {targetTask: {select: {key: true}}},
+        });
+        for (const b of blockedTargets) {
+          if (b.targetTask.key !== updated.key) extraKeys.add(b.targetTask.key);
+        }
+      }
+      return {
+        result: toTaskDto(updated, rollups.get(updated.id), blockedByCounts.get(updated.id)),
+        extraUpdatedKeys: [...extraKeys],
+      };
     });
     this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', result);
-    if (parentKey) {
-      this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: parentKey});
+    for (const updatedKey of extraUpdatedKeys) {
+      this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: updatedKey});
     }
     return result;
   }
@@ -668,7 +801,7 @@ export class TasksService {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
-    const {objectKeys, parentKey} = await this.prisma.$transaction(async (tx) => {
+    const {objectKeys, extraUpdatedKeys} = await this.prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<{id: string; creatorId: string; parentId: string | null}[]>`
         SELECT t.id, t."creatorId", t."parentId"
         FROM "Task" t
@@ -683,22 +816,34 @@ export class TasksService {
       if (!canDeleteTask(role, actorId, task.creatorId)) {
         throw new ForbiddenException({code: 'forbidden'} satisfies ApiErrorBody);
       }
-      let parentTaskKey: string | null = null;
+      const extraKeys = new Set<string>();
       if (task.parentId) {
         const parent = await tx.task.findUnique({where: {id: task.parentId}, select: {key: true}});
-        parentTaskKey = parent?.key ?? null;
+        if (parent) extraKeys.add(parent.key);
+      }
+      const linkedDeps = await tx.taskDependency.findMany({
+        where: {OR: [{sourceTaskId: task.id}, {targetTaskId: task.id}]},
+        select: {
+          sourceTaskId: true,
+          sourceTask: {select: {key: true}},
+          targetTask: {select: {key: true}},
+        },
+      });
+      for (const dep of linkedDeps) {
+        const otherKey = dep.sourceTaskId === task.id ? dep.targetTask.key : dep.sourceTask.key;
+        if (otherKey !== key) extraKeys.add(otherKey);
       }
       const attachments = await tx.taskAttachment.findMany({
         where: {taskId: task.id},
         select: {objectKey: true},
       });
       await tx.task.delete({where: {id: task.id}});
-      return {objectKeys: attachments.map((a) => a.objectKey), parentKey: parentTaskKey};
+      return {objectKeys: attachments.map((a) => a.objectKey), extraUpdatedKeys: [...extraKeys]};
     });
 
     this.realtime?.emitWorkspaceEvent(workspaceId, 'task:deleted', {key});
-    if (parentKey) {
-      this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: parentKey});
+    for (const updatedKey of extraUpdatedKeys) {
+      this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: updatedKey});
     }
 
     if (this.storage && objectKeys.length > 0) {
@@ -711,6 +856,149 @@ export class TasksService {
         ),
       );
     }
+  }
+
+  async addDependency(
+    workspaceId: string,
+    key: string,
+    body: CreateTaskDependencyRequest,
+  ): Promise<TaskDependencies> {
+    if (key.includes('\0') || body.targetKey.includes('\0')) {
+      throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+    }
+    const {dependencies, sourceKey, targetKey} = await this.prisma.$transaction(async (tx) => {
+      // Lock Workspace FOR UPDATE (global order: Workspace -> Project -> Task -> Child) to serialize concurrent cycle checks.
+      await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspaceId} FOR UPDATE`;
+
+      // Lock source & target Task rows in deterministic ID order so concurrent deleteTask cannot cause P2003.
+      const lookupKeys = key === body.targetKey ? [key] : [key, body.targetKey];
+      const matched = await tx.$queryRaw<{id: string; key: string}[]>`
+        SELECT t.id, t.key
+        FROM "Task" t
+        JOIN "Project" p ON p.id = t."projectId"
+        WHERE p."workspaceId" = ${workspaceId} AND t.key IN (${Prisma.join(lookupKeys)})
+        ORDER BY t.id
+        FOR KEY SHARE OF t
+      `;
+      const source = matched.find((t) => t.key === key);
+      const target = matched.find((t) => t.key === body.targetKey);
+      if (!source || !target) {
+        throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+      }
+      if (source.id === target.id) {
+        throw new BadRequestException({code: 'invalid_request'} satisfies ApiErrorBody);
+      }
+
+      let edgeSource: string;
+      let edgeTarget: string;
+      let storedType: 'blocks' | 'relates_to';
+      if (body.type === 'blocks') {
+        edgeSource = source.id;
+        edgeTarget = target.id;
+        storedType = 'blocks';
+      } else if (body.type === 'blocked_by') {
+        edgeSource = target.id;
+        edgeTarget = source.id;
+        storedType = 'blocks';
+      } else {
+        const [a, b] = [source.id, target.id].sort();
+        edgeSource = a!;
+        edgeTarget = b!;
+        storedType = 'relates_to';
+      }
+
+      if (storedType === 'blocks') {
+        const edges = await tx.taskDependency.findMany({
+          where: {type: 'blocks', sourceTask: {project: {workspaceId}}},
+          select: {sourceTaskId: true, targetTaskId: true},
+        });
+        const adj = new Map<string, string[]>();
+        for (const e of edges) {
+          const list = adj.get(e.sourceTaskId);
+          if (list) list.push(e.targetTaskId);
+          else adj.set(e.sourceTaskId, [e.targetTaskId]);
+        }
+        const visited = new Set<string>([edgeTarget]);
+        const queue: string[] = [edgeTarget];
+        for (let i = 0; i < queue.length; i++) {
+          const cur = queue[i]!;
+          if (cur === edgeSource) {
+            throw new ConflictException({code: 'dependency_cycle'} satisfies ApiErrorBody);
+          }
+          const neighbors = adj.get(cur);
+          if (!neighbors) continue;
+          for (const next of neighbors) {
+            if (!visited.has(next)) {
+              visited.add(next);
+              queue.push(next);
+            }
+          }
+        }
+      }
+
+      await tx.taskDependency.upsert({
+        where: {
+          sourceTaskId_targetTaskId_type: {
+            sourceTaskId: edgeSource,
+            targetTaskId: edgeTarget,
+            type: storedType,
+          },
+        },
+        create: {sourceTaskId: edgeSource, targetTaskId: edgeTarget, type: storedType},
+        update: {},
+      });
+
+      const deps = await this.getTaskDependencies(tx, source.id);
+      return {dependencies: deps, sourceKey: source.key, targetKey: target.key};
+    });
+
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: sourceKey});
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: targetKey});
+    return dependencies;
+  }
+
+  async deleteDependency(workspaceId: string, key: string, depId: string): Promise<void> {
+    if (key.includes('\0')) {
+      throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+    }
+    if (depId.includes('\0')) {
+      throw new NotFoundException({code: 'dependency_not_found'} satisfies ApiErrorBody);
+    }
+    const {sourceKey, targetKey} = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{id: string}[]>`
+        SELECT t.id
+        FROM "Task" t
+        JOIN "Project" p ON p.id = t."projectId"
+        WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+        FOR UPDATE OF t
+      `;
+      const task = locked[0];
+      if (!task) {
+        throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+      }
+      const dep = await tx.taskDependency.findFirst({
+        where: {
+          id: depId,
+          OR: [{sourceTaskId: task.id}, {targetTaskId: task.id}],
+          sourceTask: {project: {workspaceId}},
+        },
+        select: {
+          id: true,
+          sourceTask: {select: {key: true}},
+          targetTask: {select: {key: true}},
+        },
+      });
+      if (!dep) {
+        throw new NotFoundException({code: 'dependency_not_found'} satisfies ApiErrorBody);
+      }
+      const removed = await tx.taskDependency.deleteMany({where: {id: dep.id}});
+      if (removed.count === 0) {
+        throw new NotFoundException({code: 'dependency_not_found'} satisfies ApiErrorBody);
+      }
+      return {sourceKey: dep.sourceTask.key, targetKey: dep.targetTask.key};
+    });
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: sourceKey});
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: targetKey});
   }
 
   async watchTask(workspaceId: string, key: string, actorId: string): Promise<TaskWatchersResponse> {

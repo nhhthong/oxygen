@@ -2,6 +2,7 @@ import {
   BulkUpdateTasksRequest,
   ConfirmAttachmentRequest,
   CreateCommentRequest,
+  CreateTaskDependencyRequest,
   CreateTaskRequest,
   PresignAttachmentRequest,
   UpdateCommentRequest,
@@ -19,6 +20,8 @@ import {
   type Task,
   type TaskAttachment,
   type TaskComment,
+  type TaskDependencies,
+  type TaskDependencyItem,
   type TaskDetail,
   type TaskList,
   type TaskWatchersResponse,
@@ -98,6 +101,46 @@ function purgeByTaskId<T extends {taskId: string}>(list: T[], taskId: string) {
   }
 }
 
+function blockedByCountFor(taskId: string): number {
+  let count = 0;
+  for (const dep of db.dependencies) {
+    if (dep.type !== 'blocks' || dep.targetTaskId !== taskId) continue;
+    const src = db.tasks.find((t) => t.id === dep.sourceTaskId);
+    if (src && src.status.category !== 'done') count += 1;
+  }
+  return count;
+}
+
+function dependenciesFor(taskId: string): TaskDependencies {
+  const blocks: TaskDependencyItem[] = [];
+  const blockedBy: TaskDependencyItem[] = [];
+  const relatesTo: TaskDependencyItem[] = [];
+  const toItem = (depId: string, linked: Task): TaskDependencyItem => ({
+    id: depId,
+    taskId: linked.id,
+    key: linked.key,
+    title: linked.title,
+    status: linked.status,
+  });
+  for (const dep of db.dependencies) {
+    if (dep.sourceTaskId !== taskId && dep.targetTaskId !== taskId) continue;
+    if (dep.type === 'blocks') {
+      if (dep.sourceTaskId === taskId) {
+        const target = db.tasks.find((t) => t.id === dep.targetTaskId);
+        if (target) blocks.push(toItem(dep.id, target));
+      } else {
+        const source = db.tasks.find((t) => t.id === dep.sourceTaskId);
+        if (source) blockedBy.push(toItem(dep.id, source));
+      }
+    } else if (dep.type === 'relates_to') {
+      const otherId = dep.sourceTaskId === taskId ? dep.targetTaskId : dep.sourceTaskId;
+      const other = db.tasks.find((t) => t.id === otherId);
+      if (other) relatesTo.push(toItem(dep.id, other));
+    }
+  }
+  return {blocks, blockedBy, relatesTo};
+}
+
 function withSubtaskRollup(task: Task): Task {
   let subtaskCount = 0;
   let subtaskDoneCount = 0;
@@ -112,6 +155,7 @@ function withSubtaskRollup(task: Task): Task {
     parentId: task.parentId ?? null,
     subtaskCount,
     subtaskDoneCount,
+    blockedByCount: blockedByCountFor(task.id),
   };
 }
 
@@ -153,6 +197,7 @@ export function createTask(
     labels: [],
     subtaskCount: 0,
     subtaskDoneCount: 0,
+    blockedByCount: 0,
     creatorId: actorId,
     createdAt: at,
     updatedAt: at,
@@ -188,6 +233,10 @@ export function deleteTask(
   purgeByTaskId(db.activity, task.id);
   purgeByTaskId(db.attachments, task.id);
   purgeByTaskId(db.watchers, task.id);
+  for (let i = db.dependencies.length - 1; i >= 0; i--) {
+    const dep = db.dependencies[i]!;
+    if (dep.sourceTaskId === task.id || dep.targetTaskId === task.id) db.dependencies.splice(i, 1);
+  }
   return {ok: true};
 }
 
@@ -393,6 +442,84 @@ export const taskHandlers = [
     if (index !== -1) db.watchers.splice(index, 1);
     return HttpResponse.json({watcherIds: watcherIdsFor(found.task.id)} satisfies TaskWatchersResponse);
   }),
+  http.post('*/api/workspaces/:slug/tasks/:key/dependencies', async ({params, request}) => {
+    const raw = await request.json().catch(() => null);
+    const found = findTask(params.slug, params.key, WORKSPACE_WRITERS);
+    if (found.response) return found.response;
+    const body = CreateTaskDependencyRequest.safeParse(raw);
+    if (!body.success) return error('invalid_request', 400);
+    const projectIds = new Set(db.projects.filter((p) => p.workspaceId === found.workspace.id).map((p) => p.id));
+    const target = db.tasks.find((t) => t.key === body.data.targetKey && projectIds.has(t.projectId));
+    if (!target) return error('task_not_found', 404);
+    if (target.id === found.task.id) return error('invalid_request', 400);
+
+    let edgeSource: string;
+    let edgeTarget: string;
+    let storedType: 'blocks' | 'relates_to';
+    if (body.data.type === 'blocks') {
+      edgeSource = found.task.id;
+      edgeTarget = target.id;
+      storedType = 'blocks';
+    } else if (body.data.type === 'blocked_by') {
+      edgeSource = target.id;
+      edgeTarget = found.task.id;
+      storedType = 'blocks';
+    } else {
+      const [a, b] = [found.task.id, target.id].sort();
+      edgeSource = a!;
+      edgeTarget = b!;
+      storedType = 'relates_to';
+    }
+
+    if (storedType === 'blocks') {
+      const workspaceTaskIds = new Set(db.tasks.filter((t) => projectIds.has(t.projectId)).map((t) => t.id));
+      const adj = new Map<string, string[]>();
+      for (const dep of db.dependencies) {
+        if (dep.type !== 'blocks' || !workspaceTaskIds.has(dep.sourceTaskId)) continue;
+        const list = adj.get(dep.sourceTaskId);
+        if (list) list.push(dep.targetTaskId);
+        else adj.set(dep.sourceTaskId, [dep.targetTaskId]);
+      }
+      const visited = new Set<string>([edgeTarget]);
+      const queue: string[] = [edgeTarget];
+      for (let i = 0; i < queue.length; i++) {
+        const cur = queue[i]!;
+        if (cur === edgeSource) return error('dependency_cycle', 409);
+        const neighbors = adj.get(cur);
+        if (!neighbors) continue;
+        for (const next of neighbors) {
+          if (!visited.has(next)) {
+            visited.add(next);
+            queue.push(next);
+          }
+        }
+      }
+    }
+
+    const exists = db.dependencies.some(
+      (d) => d.sourceTaskId === edgeSource && d.targetTaskId === edgeTarget && d.type === storedType,
+    );
+    if (!exists) {
+      db.dependencies.push({
+        id: `dep_${nextEntry++}`,
+        sourceTaskId: edgeSource,
+        targetTaskId: edgeTarget,
+        type: storedType,
+        createdAt: new Date().toISOString(),
+      });
+    }
+    return HttpResponse.json(dependenciesFor(found.task.id) satisfies TaskDependencies, {status: 201});
+  }),
+  http.delete('*/api/workspaces/:slug/tasks/:key/dependencies/:depId', ({params}) => {
+    const found = findTask(params.slug, params.key, WORKSPACE_WRITERS);
+    if (found.response) return found.response;
+    const index = db.dependencies.findIndex(
+      (d) => d.id === params.depId && (d.sourceTaskId === found.task.id || d.targetTaskId === found.task.id),
+    );
+    if (index === -1) return error('dependency_not_found', 404);
+    db.dependencies.splice(index, 1);
+    return new HttpResponse(null, {status: 204});
+  }),
   http.get('*/api/workspaces/:slug/tasks/:key', ({params}) => {
     const access = workspaceAccess(db.sessionUserId, params.slug);
     if ('code' in access) return error(access.code, access.status);
@@ -412,6 +539,7 @@ export const taskHandlers = [
       attachments: db.attachments.filter((a) => a.taskId === task.id),
       watcherIds: watcherIdsFor(task.id),
       subtasks,
+      dependencies: dependenciesFor(task.id),
     } satisfies TaskDetail);
   }),
   http.delete('*/api/workspaces/:slug/tasks/:key', ({params}) => {

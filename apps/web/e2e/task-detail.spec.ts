@@ -322,3 +322,55 @@ test.describe('subtasks and progress rollup (T-69)', () => {
     await expect(drawer.getByRole('button', {name: t.addSubtask})).toHaveCount(0);
   });
 });
+
+test.describe('acyclic task dependencies (T-70)', () => {
+  // Cycle rejection intentionally returns 409 Conflict.
+  test.use({allowedConsoleError: /409.*\/api\/workspaces\/acme\/tasks\/OXY-\d+\/dependencies/});
+
+  test('links tasks, shows Blocked badge on Kanban and TaskDetail, rejects cycles, and removes links', async ({page}) => {
+    await signIn(page);
+    await page.goto('/acme/projects/OXY?view=board');
+
+    const oxy1Card = page.locator('[data-task="OXY-1"]');
+    const oxy2Card = page.locator('[data-task="OXY-2"]');
+    await expect(oxy1Card).toBeVisible();
+    await expect(oxy2Card).toBeVisible();
+
+    // Open OXY-1 drawer and add "OXY-1 blocks OXY-2"
+    await oxy1Card.getByRole('link').click();
+    const drawer = page.getByRole('dialog');
+    await expect(drawer.getByRole('heading', {name: t.dependencies})).toBeVisible();
+
+    const targetInput = drawer.getByLabel(t.dependencyTargetLabel);
+    await targetInput.fill('OXY-2');
+    await drawer.getByRole('button', {name: t.addDependency, exact: true}).click();
+
+    const depsList = drawer.getByRole('list', {name: t.dependencies});
+    await expect(depsList.getByText('OXY-2', {exact: true})).toBeVisible();
+
+    // Close drawer -> OXY-2 card on Kanban board shows Blocked badge
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(oxy2Card.getByText(en.Board.blocked, {exact: true})).toBeVisible();
+
+    // Open OXY-2 drawer -> Blocked badge in header and OXY-1 listed under Blocked by
+    await oxy2Card.getByRole('link').click();
+    await expect(drawer.getByText(t.blockedBadge, {exact: true})).toBeVisible();
+    await expect(drawer.getByRole('list', {name: t.dependencies}).getByText('OXY-1', {exact: true})).toBeVisible();
+
+    // Attempt cyclic link "OXY-2 blocks OXY-1" -> cycle error banner shown
+    await drawer.getByLabel(t.dependencyTargetLabel).fill('OXY-1');
+    await drawer.getByRole('button', {name: t.addDependency, exact: true}).click();
+    await expect(drawer.getByText(t.dependencyCycleError)).toBeVisible();
+
+    // Remove the blocking dependency -> Blocked badge disappears from drawer and Kanban card
+    const depRow = drawer.getByRole('list', {name: t.dependencies}).getByRole('listitem').filter({hasText: 'OXY-1'});
+    await depRow.getByRole('button', {name: t.removeDependency, exact: true}).click();
+    await expect(drawer.getByText(t.dependenciesEmpty)).toBeVisible();
+    await expect(drawer.getByText(t.blockedBadge, {exact: true})).toHaveCount(0);
+
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(oxy2Card.getByText(en.Board.blocked, {exact: true})).toHaveCount(0);
+  });
+});

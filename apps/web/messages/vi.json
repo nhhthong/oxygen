@@ -514,7 +514,25 @@
     "subtaskCreateFailed": "Không thêm được công việc con. Hãy thử lại.",
     "subtaskToggleFailed": "Không cập nhật được công việc con. Hãy thử lại.",
     "toggleSubtask": "Đánh dấu {key} hoàn thành",
-    "subtaskIndicator": "Công việc con"
+    "subtaskIndicator": "Công việc con",
+    "blockedBadge": "Đang bị chặn",
+    "dependencies": "Phụ thuộc",
+    "dependenciesEmpty": "Chưa có phụ thuộc nào.",
+    "dependencyType": {
+      "blocks": "Chặn",
+      "blocked_by": "Bị chặn bởi",
+      "relates_to": "Liên quan đến"
+    },
+    "dependencyTypeLabel": "Loại quan hệ",
+    "dependencyTargetLabel": "Mã công việc đích",
+    "dependencyTargetPlaceholder": "VD: OXY-2",
+    "addDependency": "Thêm liên kết",
+    "removeDependency": "Gỡ",
+    "dependencyCycleError": "Liên kết này sẽ tạo ra vòng lặp chặn nhau.",
+    "dependencyNotFoundError": "Không tìm thấy công việc này trong không gian làm việc.",
+    "dependencyInvalidError": "Nhập một mã công việc hợp lệ khác.",
+    "dependencyAddFailed": "Không thêm được phụ thuộc. Hãy thử lại.",
+    "dependencyRemoveFailed": "Không gỡ được phụ thuộc. Hãy thử lại."
   },
   "Project": {
     "loading": "Đang tải dự án",
@@ -534,7 +552,8 @@
     "moveTo": "Chuyển sang {status}",
     "empty": "Không có công việc",
     "moveFailed": "Chưa chuyển được thẻ. Hãy thử lại.",
-    "subtaskProgress": "{done}/{total}"
+    "subtaskProgress": "{done}/{total}",
+    "blocked": "Bị chặn"
   },
   "Dashboard": {
     "title": "Bảng điều khiển",

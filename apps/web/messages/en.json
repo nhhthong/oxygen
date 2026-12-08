@@ -514,7 +514,25 @@
     "subtaskCreateFailed": "Could not add the subtask. Try again.",
     "subtaskToggleFailed": "Could not update the subtask. Try again.",
     "toggleSubtask": "Mark {key} as done",
-    "subtaskIndicator": "Subtask"
+    "subtaskIndicator": "Subtask",
+    "blockedBadge": "Blocked",
+    "dependencies": "Dependencies",
+    "dependenciesEmpty": "No dependencies yet.",
+    "dependencyType": {
+      "blocks": "Blocks",
+      "blocked_by": "Blocked by",
+      "relates_to": "Relates to"
+    },
+    "dependencyTypeLabel": "Relationship",
+    "dependencyTargetLabel": "Target task key",
+    "dependencyTargetPlaceholder": "e.g. OXY-2",
+    "addDependency": "Add link",
+    "removeDependency": "Remove",
+    "dependencyCycleError": "This link would create a circular blocking dependency.",
+    "dependencyNotFoundError": "Task not found in this workspace.",
+    "dependencyInvalidError": "Enter a different valid task key.",
+    "dependencyAddFailed": "Could not add the dependency. Try again.",
+    "dependencyRemoveFailed": "Could not remove the dependency. Try again."
   },
   "Project": {
     "loading": "Loading project",
@@ -534,7 +552,8 @@
     "moveTo": "Move to {status}",
     "empty": "No tasks",
     "moveFailed": "The card was not moved. Try again.",
-    "subtaskProgress": "{done}/{total}"
+    "subtaskProgress": "{done}/{total}",
+    "blocked": "Blocked"
   },
   "Dashboard": {
     "title": "Dashboard",
