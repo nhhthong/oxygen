@@ -12,6 +12,7 @@
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r --if-present test",
-    "e2e": "pnpm --filter @oxygen-pm/web e2e"
+    "e2e": "pnpm --filter @oxygen-pm/web e2e",
+    "e2e:real": "pnpm --filter @oxygen-pm/web e2e:real"
   }
 }
