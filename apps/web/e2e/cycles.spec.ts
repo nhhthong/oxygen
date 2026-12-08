@@ -14,6 +14,25 @@ test.describe('cycles lifecycle, task assignment, and rollover', () => {
     await expect(main.getByRole('heading', {level: 3, name: 'Sprint 1'})).toBeVisible();
     await expect(main.getByRole('heading', {level: 3, name: 'Sprint 2'})).toBeVisible();
 
+    // Active cycle (Sprint 2) analytics panel renders stats, burndown chart, and velocity chart
+    const sprint2Analytics = main.getByRole('region', {
+      name: en.Cycles.analytics.heading.replace('{name}', 'Sprint 2'),
+    });
+    await expect(sprint2Analytics).toBeVisible();
+    await expect(sprint2Analytics.getByRole('heading', {name: en.Cycles.analytics.tasksCompleted})).toBeVisible();
+    await expect(sprint2Analytics.getByRole('heading', {name: en.Cycles.analytics.estimateCompleted})).toBeVisible();
+    await expect(sprint2Analytics.getByRole('img', {name: en.Cycles.analytics.burndownTitle})).toBeVisible();
+    await expect(sprint2Analytics.getByRole('img', {name: en.Cycles.analytics.velocityTitle})).toBeVisible();
+
+    // Switching analytics to Sprint 1 updates the analytics panel
+    const sprint1Row = main.getByRole('listitem').filter({has: page.getByRole('heading', {name: 'Sprint 1'})});
+    await sprint1Row.getByRole('button', {name: en.Cycles.analyticsButton}).click();
+    const sprint1Analytics = main.getByRole('region', {
+      name: en.Cycles.analytics.heading.replace('{name}', 'Sprint 1'),
+    });
+    await expect(sprint1Analytics).toBeVisible();
+    await expect(sprint1Analytics.getByRole('img', {name: en.Cycles.analytics.burndownTitle})).toBeVisible();
+
     // Create Sprint 3
     await main.getByRole('button', {name: en.Cycles.newButton}).click();
     const createDialog = page.getByRole('dialog');

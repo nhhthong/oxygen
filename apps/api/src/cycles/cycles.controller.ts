@@ -20,6 +20,15 @@ export class CyclesController {
     return this.cyclesService.listCycles(req.workspace.id, key, req.user.id, req.workspaceRole);
   }
 
+  @Get(':cycleId/analytics')
+  getCycleAnalytics(
+    @Req() req: WorkspaceRequest,
+    @Param('key') key: string,
+    @Param('cycleId') cycleId: string,
+  ) {
+    return this.cyclesService.getCycleAnalytics(req.workspace.id, key, cycleId, req.user.id, req.workspaceRole);
+  }
+
   @Post()
   @HttpCode(201)
   @RequireWorkspaceRoles(...WORKSPACE_WRITERS)

@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type {INestApplication} from '@nestjs/common';
 import {Test} from '@nestjs/testing';
-import {CompleteCycleResponse, Cycle, CycleList, Task, TaskList} from '@oxygen-pm/shared';
+import {CompleteCycleResponse, Cycle, CycleAnalytics, CycleList, Task, TaskList} from '@oxygen-pm/shared';
 import request from 'supertest';
 import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest';
 import {AppModule} from '../src/app.module';
@@ -425,5 +425,171 @@ describe('T-76 cycles lifecycle, task assignment, and rollover', () => {
       .get('/api/workspaces/aclws/projects/SEC/cycles')
       .set('Cookie', member.cookie)
       .expect(200);
+
+    // Guest can read analytics on PUB
+    const guestAnalytics = CycleAnalytics.parse(
+      (
+        await request(app.getHttpServer())
+          .get(`/api/workspaces/aclws/projects/PUB/cycles/${pubCycle.id}/analytics`)
+          .set('Cookie', guest.cookie)
+          .expect(200)
+      ).body,
+    );
+    expect(guestAnalytics.cycleId).toBe(pubCycle.id);
+
+    // D-13: Guest (not a member of private SEC) gets 404 on SEC analytics
+    await request(app.getHttpServer())
+      .get(`/api/workspaces/aclws/projects/SEC/cycles/${secCycle.id}/analytics`)
+      .set('Cookie', guest.cookie)
+      .expect(404)
+      .expect({code: 'project_not_found'});
+
+    // Member (now in SEC) can read SEC analytics
+    await request(app.getHttpServer())
+      .get(`/api/workspaces/aclws/projects/SEC/cycles/${secCycle.id}/analytics`)
+      .set('Cookie', member.cookie)
+      .expect(200);
+  });
+
+  it('computes cycle analytics (progress, burndown, velocity) and enforces 404s (T-77)', async () => {
+    const owner = await signup('Analytics Owner', 'cycle-analytics@oxygen.dev');
+
+    await request(app.getHttpServer())
+      .post('/api/workspaces')
+      .set('Cookie', owner.cookie)
+      .send({name: 'AnalyticsWs', slug: 'anws'})
+      .expect(201);
+
+    const projRes = await request(app.getHttpServer())
+      .post('/api/workspaces/anws/projects')
+      .set('Cookie', owner.cookie)
+      .send({name: 'Analytics', key: 'ANL'})
+      .expect(201);
+    const projectId = projRes.body.id as string;
+
+    const now = Date.now();
+    const day = 86_400_000;
+    const iso = (offsetDays: number) => new Date(now + offsetDays * day).toISOString();
+
+    const sprint1 = Cycle.parse(
+      (
+        await request(app.getHttpServer())
+          .post('/api/workspaces/anws/projects/ANL/cycles')
+          .set('Cookie', owner.cookie)
+          .send({
+            name: 'Sprint 1',
+            startDate: iso(-20),
+            endDate: iso(-11),
+            status: 'completed',
+          })
+          .expect(201)
+      ).body,
+    );
+
+    const sprint2 = Cycle.parse(
+      (
+        await request(app.getHttpServer())
+          .post('/api/workspaces/anws/projects/ANL/cycles')
+          .set('Cookie', owner.cookie)
+          .send({
+            name: 'Sprint 2',
+            startDate: iso(-2),
+            endDate: iso(2),
+            status: 'active',
+          })
+          .expect(201)
+      ).body,
+    );
+
+    // 1 done task in Sprint 1
+    const s1Task = Task.parse(
+      (
+        await request(app.getHttpServer())
+          .post('/api/workspaces/anws/tasks')
+          .set('Cookie', owner.cookie)
+          .send({projectId, title: 'S1 done', estimate: 8, cycleId: sprint1.id})
+          .expect(201)
+      ).body,
+    );
+    await request(app.getHttpServer())
+      .patch(`/api/workspaces/anws/tasks/${s1Task.key}`)
+      .set('Cookie', owner.cookie)
+      .send({statusId: 'done'})
+      .expect(200);
+
+    // 2 tasks in Sprint 2: 1 done (est 3), 1 open (est 5)
+    const s2Done = Task.parse(
+      (
+        await request(app.getHttpServer())
+          .post('/api/workspaces/anws/tasks')
+          .set('Cookie', owner.cookie)
+          .send({projectId, title: 'S2 done', estimate: 3, cycleId: sprint2.id})
+          .expect(201)
+      ).body,
+    );
+    await request(app.getHttpServer())
+      .patch(`/api/workspaces/anws/tasks/${s2Done.key}`)
+      .set('Cookie', owner.cookie)
+      .send({statusId: 'done'})
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .post('/api/workspaces/anws/tasks')
+      .set('Cookie', owner.cookie)
+      .send({projectId, title: 'S2 open', estimate: 5, cycleId: sprint2.id})
+      .expect(201);
+
+    const analytics = CycleAnalytics.parse(
+      (
+        await request(app.getHttpServer())
+          .get(`/api/workspaces/anws/projects/ANL/cycles/${sprint2.id}/analytics`)
+          .set('Cookie', owner.cookie)
+          .expect(200)
+      ).body,
+    );
+
+    expect(analytics.cycleId).toBe(sprint2.id);
+    expect(analytics.totalTasks).toBe(2);
+    expect(analytics.completedTasks).toBe(1);
+    expect(analytics.totalEstimate).toBe(8);
+    expect(analytics.completedEstimate).toBe(3);
+
+    // Burndown covers 5 days (-2..+2), ideal starts at 2 and ends at 0
+    expect(analytics.burndown).toHaveLength(5);
+    expect(analytics.burndown[0]!.ideal).toBe(2);
+    expect(analytics.burndown.at(-1)!.ideal).toBe(0);
+    // On final day (+2, after today), both tasks are in scope and 1 remains open
+    expect(analytics.burndown.at(-1)!.scope).toBe(2);
+    expect(analytics.burndown.at(-1)!.remaining).toBe(1);
+
+    // Velocity is chronologically ordered (Sprint 1 then Sprint 2)
+    expect(analytics.velocity.map((v) => v.name)).toEqual(['Sprint 1', 'Sprint 2']);
+    expect(analytics.velocity[0]).toMatchObject({
+      cycleId: sprint1.id,
+      completedTasks: 1,
+      totalTasks: 1,
+      completedEstimate: 8,
+      totalEstimate: 8,
+    });
+    expect(analytics.velocity[1]).toMatchObject({
+      cycleId: sprint2.id,
+      completedTasks: 1,
+      totalTasks: 2,
+      completedEstimate: 3,
+      totalEstimate: 8,
+    });
+
+    // Missing and NUL-byte cycleId -> 404 cycle_not_found
+    await request(app.getHttpServer())
+      .get('/api/workspaces/anws/projects/ANL/cycles/nonexistent/analytics')
+      .set('Cookie', owner.cookie)
+      .expect(404)
+      .expect({code: 'cycle_not_found'});
+
+    await request(app.getHttpServer())
+      .get(`/api/workspaces/anws/projects/ANL/cycles/${encodeURIComponent('bad\0id')}/analytics`)
+      .set('Cookie', owner.cookie)
+      .expect(404)
+      .expect({code: 'cycle_not_found'});
   });
 });

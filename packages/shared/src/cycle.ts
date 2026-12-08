@@ -79,3 +79,33 @@ export const CompleteCycleResponse = z.object({
   rolledOverCount: z.number().int().min(0),
 });
 export type CompleteCycleResponse = z.infer<typeof CompleteCycleResponse>;
+
+export const CycleBurndownPoint = z.object({
+  date: z.string(),
+  ideal: z.number(),
+  remaining: z.number(),
+  scope: z.number(),
+});
+export type CycleBurndownPoint = z.infer<typeof CycleBurndownPoint>;
+
+export const CycleVelocityPoint = z.object({
+  cycleId: z.string(),
+  name: z.string(),
+  completedTasks: z.number().int().min(0),
+  totalTasks: z.number().int().min(0),
+  completedEstimate: z.number().int().min(0),
+  totalEstimate: z.number().int().min(0),
+});
+export type CycleVelocityPoint = z.infer<typeof CycleVelocityPoint>;
+
+export const CycleAnalytics = z.object({
+  cycleId: z.string(),
+  totalTasks: z.number().int().min(0),
+  completedTasks: z.number().int().min(0),
+  totalEstimate: z.number().int().min(0),
+  completedEstimate: z.number().int().min(0),
+  burndown: z.array(CycleBurndownPoint),
+  velocity: z.array(CycleVelocityPoint),
+});
+export type CycleAnalytics = z.infer<typeof CycleAnalytics>;
+

@@ -5,8 +5,11 @@ import {
   type CompleteCycleResponse,
   type CreateCycleRequest,
   type Cycle,
+  type CycleAnalytics,
+  type CycleBurndownPoint,
   type CycleList,
   type CycleStatus,
+  type CycleVelocityPoint,
   type UpdateCycleRequest,
   type WorkspaceRole,
 } from '@oxygen-pm/shared';
@@ -284,4 +287,127 @@ export class CyclesService {
       };
     });
   }
+
+  async getCycleAnalytics(
+    workspaceId: string,
+    projectKey: string,
+    cycleId: string,
+    userId: string,
+    role: WorkspaceRole,
+  ): Promise<CycleAnalytics> {
+    if (cycleId.includes('\0')) {
+      throw new NotFoundException({code: 'cycle_not_found'} satisfies ApiErrorBody);
+    }
+    const project = await this.findAccessibleProject(workspaceId, projectKey, userId, role);
+    const cycle = await this.prisma.cycle.findFirst({
+      where: {id: cycleId, projectId: project.id},
+    });
+    if (!cycle) {
+      throw new NotFoundException({code: 'cycle_not_found'} satisfies ApiErrorBody);
+    }
+
+    const tasks = await this.prisma.task.findMany({
+      where: {cycleId: cycle.id},
+      select: {
+        estimate: true,
+        createdAt: true,
+        updatedAt: true,
+        status: {select: {category: true}},
+      },
+    });
+
+    let completedTasks = 0;
+    let totalEstimate = 0;
+    let completedEstimate = 0;
+    for (const task of tasks) {
+      const est = task.estimate ?? 0;
+      totalEstimate += est;
+      if (task.status.category === 'done') {
+        completedTasks += 1;
+        completedEstimate += est;
+      }
+    }
+
+    const burndown = buildBurndown(
+      cycle.startDate,
+      cycle.endDate,
+      tasks.map((t) => ({
+        createdAtMs: t.createdAt.getTime(),
+        updatedAtMs: t.updatedAt.getTime(),
+        isDone: t.status.category === 'done',
+      })),
+    );
+
+    const recentCycles = await this.prisma.cycle.findMany({
+      where: {projectId: project.id},
+      orderBy: [{startDate: 'desc'}, {createdAt: 'desc'}],
+      take: 6,
+      select: {id: true, name: true},
+    });
+    recentCycles.reverse();
+    const velocityStats = await this.getCycleStats(
+      this.prisma,
+      recentCycles.map((c) => c.id),
+    );
+    const velocity: CycleVelocityPoint[] = recentCycles.map((c) => {
+      const s = velocityStats.get(c.id);
+      return {
+        cycleId: c.id,
+        name: c.name,
+        completedTasks: s?.doneTaskCount ?? 0,
+        totalTasks: s?.taskCount ?? 0,
+        completedEstimate: s?.doneEstimate ?? 0,
+        totalEstimate: s?.totalEstimate ?? 0,
+      };
+    });
+
+    return {
+      cycleId: cycle.id,
+      totalTasks: tasks.length,
+      completedTasks,
+      totalEstimate,
+      completedEstimate,
+      burndown,
+      velocity,
+    };
+  }
 }
+
+const MS_PER_DAY = 86_400_000;
+const MAX_BURNDOWN_POINTS = 60;
+
+function buildBurndown(
+  startDate: Date,
+  endDate: Date,
+  tasks: {createdAtMs: number; updatedAtMs: number; isDone: boolean}[],
+): CycleBurndownPoint[] {
+  const startDayMs = Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth(), startDate.getUTCDate());
+  const endDayMs = Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), endDate.getUTCDate());
+  const totalDays = Math.max(1, Math.floor((endDayMs - startDayMs) / MS_PER_DAY) + 1);
+  const pointCount = Math.min(totalDays, MAX_BURNDOWN_POINTS);
+  const initialScope = tasks.length;
+  const points: CycleBurndownPoint[] = [];
+
+  for (let i = 0; i < pointCount; i++) {
+    const dayOffset =
+      totalDays <= MAX_BURNDOWN_POINTS ? i : Math.round((i * (totalDays - 1)) / (pointCount - 1));
+    const dayMs = startDayMs + dayOffset * MS_PER_DAY;
+    const dayEndMs = dayMs + MS_PER_DAY - 1;
+    const date = new Date(dayMs).toISOString().slice(0, 10);
+    const ideal = pointCount === 1 ? 0 : Number((initialScope * (1 - i / (pointCount - 1))).toFixed(2));
+    let scope = 0;
+    let remaining = 0;
+    for (const t of tasks) {
+      if (t.createdAtMs <= dayEndMs) {
+        scope += 1;
+        if (!(t.isDone && t.updatedAtMs <= dayEndMs)) {
+          remaining += 1;
+        }
+      }
+    }
+    points.push({date, ideal, remaining, scope});
+  }
+
+  return points;
+}
+

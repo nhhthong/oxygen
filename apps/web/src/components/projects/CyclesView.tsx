@@ -2,7 +2,7 @@
 
 import {useState, type ComponentProps, type FormEvent} from 'react';
 import {useTranslations} from 'next-intl';
-import {CalendarDaysIcon, CheckCircleIcon, PlusIcon, TrashIcon} from '@heroicons/react/24/outline';
+import {CalendarDaysIcon, ChartBarIcon, CheckCircleIcon, PlusIcon, TrashIcon} from '@heroicons/react/24/outline';
 import {
   CreateCycleRequest,
   CycleStatus,
@@ -34,6 +34,7 @@ import {
   useDeleteCycle,
   useUpdateCycle,
 } from '@/api/cycles';
+import {CycleAnalytics} from './CycleAnalytics';
 
 type DateValue = ComponentProps<typeof DateInput>['value'];
 
@@ -61,6 +62,7 @@ export function CyclesView({ws, projectKey}: {ws: string; projectKey: string}) {
   const canWrite = myRole !== undefined && (WORKSPACE_WRITERS as readonly string[]).includes(myRole);
 
   const [newOpen, setNewOpen] = useState(false);
+  const [selectedCycleId, setSelectedCycleId] = useState<string | null>(null);
   const [completingCycle, setCompletingCycle] = useState<Cycle | null>(null);
   const [deletingCycle, setDeletingCycle] = useState<Cycle | null>(null);
   const [rolloverBanner, setRolloverBanner] = useState<{name: string; count: number} | null>(null);
@@ -81,6 +83,8 @@ export function CyclesView({ws, projectKey}: {ws: string; projectKey: string}) {
   }
 
   const cycles = cyclesQuery.data.cycles;
+  const selectedCycle =
+    cycles.find((c) => c.id === selectedCycleId) ?? cycles.find((c) => c.status === 'active') ?? cycles[0] ?? null;
 
   return (
     <VStack gap={4} padding={6}>
@@ -175,42 +179,58 @@ export function CyclesView({ws, projectKey}: {ws: string; projectKey: string}) {
                   </VStack>
                 </StackItem>
 
-                {canWrite && (
-                  <HStack gap={2} vAlign="center">
-                    {cycle.status === 'upcoming' && (
+                <HStack gap={2} vAlign="center">
+                  <Button
+                    label={selectedCycle?.id === cycle.id ? t('analyticsSelected') : t('analyticsButton')}
+                    variant={selectedCycle?.id === cycle.id ? 'primary' : 'secondary'}
+                    size="sm"
+                    icon={<Icon icon={ChartBarIcon} size="sm" />}
+                    onClick={() => setSelectedCycleId(cycle.id)}
+                  />
+                  {canWrite && (
+                    <>
+                      {cycle.status === 'upcoming' && (
+                        <Button
+                          label={t('startButton')}
+                          variant="secondary"
+                          size="sm"
+                          isLoading={updateCycle.isPending}
+                          onClick={() => updateCycle.mutate({cycleId: cycle.id, status: 'active'})}
+                        />
+                      )}
+                      {cycle.status !== 'completed' && (
+                        <Button
+                          label={t('complete.button')}
+                          variant="secondary"
+                          size="sm"
+                          icon={<Icon icon={CheckCircleIcon} size="sm" />}
+                          onClick={() => {
+                            setRolloverBanner(null);
+                            setCompletingCycle(cycle);
+                          }}
+                        />
+                      )}
                       <Button
-                        label={t('startButton')}
-                        variant="secondary"
+                        label={t('delete.button')}
+                        variant="ghost"
                         size="sm"
-                        isLoading={updateCycle.isPending}
-                        onClick={() => updateCycle.mutate({cycleId: cycle.id, status: 'active'})}
+                        icon={<Icon icon={TrashIcon} size="sm" />}
+                        onClick={() => setDeletingCycle(cycle)}
                       />
-                    )}
-                    {cycle.status !== 'completed' && (
-                      <Button
-                        label={t('complete.button')}
-                        variant="secondary"
-                        size="sm"
-                        icon={<Icon icon={CheckCircleIcon} size="sm" />}
-                        onClick={() => {
-                          setRolloverBanner(null);
-                          setCompletingCycle(cycle);
-                        }}
-                      />
-                    )}
-                    <Button
-                      label={t('delete.button')}
-                      variant="ghost"
-                      size="sm"
-                      icon={<Icon icon={TrashIcon} size="sm" />}
-                      onClick={() => setDeletingCycle(cycle)}
-                    />
-                  </HStack>
-                )}
+                    </>
+                  )}
+                </HStack>
               </HStack>
             </VStack>
           ))}
         </VStack>
+      )}
+
+      {selectedCycle && (
+        <>
+          <Divider />
+          <CycleAnalytics ws={ws} projectKey={projectKey} cycle={selectedCycle} />
+        </>
       )}
 
       <NewCycleDialog ws={ws} projectKey={projectKey} isOpen={newOpen} onOpenChange={setNewOpen} />

@@ -1,4 +1,4 @@
-import {CompleteCycleResponse, Cycle, CycleList, Task, TaskList} from '@oxygen-pm/shared';
+import {CompleteCycleResponse, Cycle, CycleAnalytics, CycleList, Task, TaskList} from '@oxygen-pm/shared';
 import {setupServer} from 'msw/node';
 import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {db} from '../db';
@@ -95,5 +95,50 @@ describe('MSW cycle handlers', () => {
     });
     expect(delRes.status).toBe(204);
     expect(db.tasks.find((t) => t.id === movedTask.id)?.cycleId).toBeNull();
+  });
+
+  it('computes cycle analytics (progress, burndown, velocity) and enforces 404s', async () => {
+    const res = await fetch('http://localhost/api/workspaces/acme/projects/OXY/cycles/cyc_oxy_2/analytics');
+    expect(res.status).toBe(200);
+    const analytics = CycleAnalytics.parse(await res.json());
+    expect(analytics.cycleId).toBe('cyc_oxy_2');
+    expect(analytics.totalTasks).toBeGreaterThan(0);
+    expect(analytics.burndown.length).toBeGreaterThan(0);
+    expect(analytics.burndown[0]!.ideal).toBe(analytics.totalTasks);
+    expect(analytics.burndown.at(-1)!.ideal).toBe(0);
+    expect(analytics.velocity.map((v) => v.name)).toEqual(['Sprint 1', 'Sprint 2']);
+
+    // Missing and NUL-byte cycleId -> 404
+    const missing = await fetch('http://localhost/api/workspaces/acme/projects/OXY/cycles/nonexistent/analytics');
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({code: 'cycle_not_found'});
+
+    const nul = await fetch(
+      `http://localhost/api/workspaces/acme/projects/OXY/cycles/${encodeURIComponent('bad\0id')}/analytics`,
+    );
+    expect(nul.status).toBe(404);
+    expect(await nul.json()).toEqual({code: 'cycle_not_found'});
+
+    // D-13: private project returns 404 for non-member
+    const oxyProject = db.projects.find((p) => p.key === 'OXY')!;
+    const prevVisibility = oxyProject.visibility;
+    const prevProjectMembers = [...db.projectMembers];
+    try {
+      oxyProject.visibility = 'private';
+      db.projectMembers.splice(
+        0,
+        db.projectMembers.length,
+        ...db.projectMembers.filter((m) => m.projectId !== oxyProject.id),
+      );
+      const memberUser = db.memberships.find((m) => m.workspaceId === oxyProject.workspaceId && m.role === 'member');
+      expect(memberUser).toBeDefined();
+      vi.spyOn(db, 'sessionUserId', 'get').mockReturnValue(memberUser!.userId);
+      const privRes = await fetch('http://localhost/api/workspaces/acme/projects/OXY/cycles/cyc_oxy_2/analytics');
+      expect(privRes.status).toBe(404);
+      expect(await privRes.json()).toEqual({code: 'project_not_found'});
+    } finally {
+      oxyProject.visibility = prevVisibility;
+      db.projectMembers.splice(0, db.projectMembers.length, ...prevProjectMembers);
+    }
   });
 });

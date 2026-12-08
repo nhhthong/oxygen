@@ -630,6 +630,31 @@
       "title": "Xoá {name}?",
       "description": "Các công việc trong chu kỳ này sẽ được đưa về backlog.",
       "confirm": "Xoá chu kỳ"
+    },
+    "analyticsButton": "Phân tích",
+    "analyticsSelected": "Đang xem phân tích",
+    "analytics": {
+      "heading": "Phân tích — {name}",
+      "loading": "Đang tải phân tích chu kỳ",
+      "loadFailed": "Không tải được phân tích chu kỳ.",
+      "statsLabel": "Tóm tắt tiến độ chu kỳ",
+      "tasksCompleted": "Công việc hoàn thành",
+      "tasksRatio": "{done} / {total} ({percent}%)",
+      "estimateCompleted": "Điểm ước lượng hoàn thành",
+      "estimateRatio": "{done} / {total} điểm ({percent}%)",
+      "burndownTitle": "Biểu đồ Burndown",
+      "burndownSubtitle": "Lý tưởng so với công việc còn lại trong chu kỳ",
+      "ideal": "Lý tưởng",
+      "remaining": "Còn lại",
+      "scope": "Phạm vi",
+      "burndownEmpty": "Chưa có dữ liệu burndown.",
+      "burndownPoint": "{date}: còn {remaining}, lý tưởng {ideal}",
+      "velocityTitle": "Tốc độ dự án",
+      "velocitySubtitle": "Công việc hoàn thành so với tổng số qua các chu kỳ gần đây",
+      "completedTasks": "Hoàn thành",
+      "totalTasks": "Tổng cộng",
+      "velocityEmpty": "Chưa có dữ liệu tốc độ chu kỳ.",
+      "velocityPoint": "{name}: hoàn thành {completed}/{total} công việc"
     }
   },
   "Board": {

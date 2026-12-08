@@ -6,7 +6,10 @@ import {
   type ApiErrorBody,
   type CompleteCycleResponse,
   type Cycle,
+  type CycleAnalytics,
+  type CycleBurndownPoint,
   type CycleList,
+  type CycleVelocityPoint,
   type WorkspaceRole,
 } from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
@@ -63,6 +66,68 @@ export const cycleHandlers = [
       .toSorted((a, b) => Date.parse(b.startDate) - Date.parse(a.startDate) || Date.parse(b.createdAt) - Date.parse(a.createdAt))
       .map((c) => toCycleDto(c, project.key));
     return HttpResponse.json({cycles} satisfies CycleList);
+  }),
+
+  http.get('*/api/workspaces/:slug/projects/:key/cycles/:cycleId/analytics', ({params}) => {
+    const access = workspaceAccess(db.sessionUserId, params.slug);
+    if ('code' in access) return error(access.code, access.status);
+    const cycleId = params.cycleId;
+    if (typeof cycleId !== 'string' || cycleId.includes('\0')) return error('cycle_not_found', 404);
+    const project = findAccessibleProject(access.workspace.id, params.key, db.sessionUserId!, access.role);
+    if (!project) return error('project_not_found', 404);
+    const cycle = db.cycles.find((c) => c.id === cycleId && c.projectId === project.id);
+    if (!cycle) return error('cycle_not_found', 404);
+
+    const tasks = db.tasks.filter((t) => t.cycleId === cycle.id);
+    let completedTasks = 0;
+    let totalEstimate = 0;
+    let completedEstimate = 0;
+    for (const task of tasks) {
+      const est = task.estimate ?? 0;
+      totalEstimate += est;
+      if (task.status.category === 'done') {
+        completedTasks += 1;
+        completedEstimate += est;
+      }
+    }
+
+    const burndown = buildBurndown(
+      new Date(cycle.startDate),
+      new Date(cycle.endDate),
+      tasks.map((t) => ({
+        createdAtMs: Date.parse(t.createdAt),
+        updatedAtMs: Date.parse(t.updatedAt),
+        isDone: t.status.category === 'done',
+      })),
+    );
+
+    const recentCycles = db.cycles
+      .filter((c) => c.projectId === project.id)
+      .toSorted((a, b) => Date.parse(b.startDate) - Date.parse(a.startDate) || Date.parse(b.createdAt) - Date.parse(a.createdAt))
+      .slice(0, 6)
+      .reverse();
+
+    const velocity: CycleVelocityPoint[] = recentCycles.map((c) => {
+      const dto = toCycleDto(c, project.key);
+      return {
+        cycleId: c.id,
+        name: c.name,
+        completedTasks: dto.doneTaskCount,
+        totalTasks: dto.taskCount,
+        completedEstimate: dto.doneEstimate,
+        totalEstimate: dto.totalEstimate,
+      };
+    });
+
+    return HttpResponse.json({
+      cycleId: cycle.id,
+      totalTasks: tasks.length,
+      completedTasks,
+      totalEstimate,
+      completedEstimate,
+      burndown,
+      velocity,
+    } satisfies CycleAnalytics);
   }),
 
   http.post('*/api/workspaces/:slug/projects/:key/cycles', async ({params, request}) => {
@@ -171,3 +236,41 @@ export const cycleHandlers = [
     return new HttpResponse(null, {status: 204});
   }),
 ];
+
+const MS_PER_DAY = 86_400_000;
+const MAX_BURNDOWN_POINTS = 60;
+
+function buildBurndown(
+  startDate: Date,
+  endDate: Date,
+  tasks: {createdAtMs: number; updatedAtMs: number; isDone: boolean}[],
+): CycleBurndownPoint[] {
+  const startDayMs = Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth(), startDate.getUTCDate());
+  const endDayMs = Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), endDate.getUTCDate());
+  const totalDays = Math.max(1, Math.floor((endDayMs - startDayMs) / MS_PER_DAY) + 1);
+  const pointCount = Math.min(totalDays, MAX_BURNDOWN_POINTS);
+  const initialScope = tasks.length;
+  const points: CycleBurndownPoint[] = [];
+
+  for (let i = 0; i < pointCount; i++) {
+    const dayOffset =
+      totalDays <= MAX_BURNDOWN_POINTS ? i : Math.round((i * (totalDays - 1)) / (pointCount - 1));
+    const dayMs = startDayMs + dayOffset * MS_PER_DAY;
+    const dayEndMs = dayMs + MS_PER_DAY - 1;
+    const date = new Date(dayMs).toISOString().slice(0, 10);
+    const ideal = pointCount === 1 ? 0 : Number((initialScope * (1 - i / (pointCount - 1))).toFixed(2));
+    let scope = 0;
+    let remaining = 0;
+    for (const t of tasks) {
+      if (t.createdAtMs <= dayEndMs) {
+        scope += 1;
+        if (!(t.isDone && t.updatedAtMs <= dayEndMs)) {
+          remaining += 1;
+        }
+      }
+    }
+    points.push({date, ideal, remaining, scope});
+  }
+
+  return points;
+}

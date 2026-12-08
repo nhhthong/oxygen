@@ -1,6 +1,7 @@
 import {
   CompleteCycleResponse,
   Cycle,
+  CycleAnalytics,
   CycleList,
   type CompleteCycleRequest,
   type CreateCycleRequest,
@@ -18,6 +19,17 @@ export function useCycles(slug: string, projectKey: string) {
     queryKey: ['workspaces', slug, 'projects', projectKey, 'cycles'],
     queryFn: () => apiRequest(cyclesPath(slug, projectKey), {response: CycleList}),
     enabled: Boolean(slug && projectKey),
+  });
+}
+
+export function useCycleAnalytics(slug: string, projectKey: string, cycleId: string | null) {
+  return useQuery({
+    queryKey: ['workspaces', slug, 'projects', projectKey, 'cycles', cycleId, 'analytics'],
+    queryFn: () =>
+      apiRequest(`${cyclesPath(slug, projectKey)}/${encodeURIComponent(cycleId!)}/analytics`, {
+        response: CycleAnalytics,
+      }),
+    enabled: Boolean(slug && projectKey && cycleId),
   });
 }
 

@@ -630,6 +630,31 @@
       "title": "Delete {name}?",
       "description": "Tasks in this cycle will be moved back to the backlog.",
       "confirm": "Delete cycle"
+    },
+    "analyticsButton": "Analytics",
+    "analyticsSelected": "Viewing analytics",
+    "analytics": {
+      "heading": "Analytics — {name}",
+      "loading": "Loading cycle analytics",
+      "loadFailed": "Could not load cycle analytics.",
+      "statsLabel": "Cycle progress summary",
+      "tasksCompleted": "Tasks completed",
+      "tasksRatio": "{done} / {total} ({percent}%)",
+      "estimateCompleted": "Estimate completed",
+      "estimateRatio": "{done} / {total} pts ({percent}%)",
+      "burndownTitle": "Burndown",
+      "burndownSubtitle": "Ideal vs remaining tasks across the cycle",
+      "ideal": "Ideal",
+      "remaining": "Remaining",
+      "scope": "Scope",
+      "burndownEmpty": "No burndown data yet.",
+      "burndownPoint": "{date}: {remaining} remaining, {ideal} ideal",
+      "velocityTitle": "Project velocity",
+      "velocitySubtitle": "Completed vs total tasks across recent cycles",
+      "completedTasks": "Completed",
+      "totalTasks": "Total",
+      "velocityEmpty": "No cycle velocity data yet.",
+      "velocityPoint": "{name}: {completed} of {total} tasks completed"
     }
   },
   "Board": {
