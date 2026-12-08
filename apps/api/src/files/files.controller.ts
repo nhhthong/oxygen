@@ -159,9 +159,9 @@ export class FilesController {
       throw new NotFoundException({code: 'attachment_not_found'} satisfies ApiErrorBody);
     }
 
-    const objectKey = await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{id: string}[]>`
-        SELECT t.id
+    const {objectKey, projectId, visibility} = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{id: string; projectId: string; visibility: string}[]>`
+        SELECT t.id, p.id AS "projectId", p.visibility
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${req.workspace.id}
@@ -182,10 +182,14 @@ export class FilesController {
         throw new ForbiddenException({code: 'forbidden'} satisfies ApiErrorBody);
       }
       await tx.taskAttachment.delete({where: {id: attachment.id}});
-      return attachment.objectKey;
+      return {
+        objectKey: attachment.objectKey,
+        projectId: task.projectId,
+        visibility: task.visibility as 'workspace' | 'private',
+      };
     });
 
-    this.realtime?.emitWorkspaceEvent(req.workspace.id, 'task:updated', {key});
+    await this.realtime?.emitProjectScopedEvent(req.workspace.id, projectId, visibility, 'task:updated', {key});
 
     await this.storage.delete(objectKey).catch((err) => {
       this.logger.warn(`Failed to delete attachment ${objectKey}: ${err instanceof Error ? err.message : String(err)}`);

@@ -42,6 +42,7 @@ export function ProjectHeader({
           <Badge variant={project.color} label={project.key} data-color={project.color} />
           <Heading level={1}>{project.name}</Heading>
           <Badge label={t(`status.${project.status}`)} />
+          {project.visibility === 'private' && <Badge label={t('visibility.private')} />}
         </HStack>
         {canEdit && (
           <HStack gap={2} vAlign="center">

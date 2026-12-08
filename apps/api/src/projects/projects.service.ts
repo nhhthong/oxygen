@@ -172,7 +172,13 @@ export class ProjectsService {
       }
       throw err;
     }
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'project:created', created);
+    await this.realtime?.emitProjectScopedEvent(
+      workspaceId,
+      created.id,
+      created.visibility ?? 'workspace',
+      'project:created',
+      created,
+    );
     return created;
   }
 
@@ -282,7 +288,13 @@ export class ProjectsService {
       });
       return toProjectSummary(updated);
     });
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'project:updated', result);
+    await this.realtime?.emitProjectScopedEvent(
+      workspaceId,
+      result.id,
+      result.visibility ?? 'workspace',
+      'project:updated',
+      result,
+    );
     return result;
   }
 
@@ -290,11 +302,11 @@ export class ProjectsService {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'project_not_found'} satisfies ApiErrorBody);
     }
-    const objectKeys = await this.prisma.$transaction(async (tx) => {
+    const {objectKeys, projectId, visibility, memberUserIds} = await this.prisma.$transaction(async (tx) => {
       // Align with Workspace -> Project -> Task lock hierarchy so concurrent removeMember (Workspace FOR UPDATE) cannot deadlock.
       await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspaceId} FOR SHARE`;
-      const locked = await tx.$queryRaw<{id: string}[]>`
-        SELECT p.id FROM "Project" p
+      const locked = await tx.$queryRaw<{id: string; visibility: string}[]>`
+        SELECT p.id, p.visibility FROM "Project" p
         WHERE p."workspaceId" = ${workspaceId} AND p.key = ${key}
           AND ${accessibleProjectSql(userId, role, 'p')}
         FOR UPDATE
@@ -310,16 +322,33 @@ export class ProjectsService {
         ORDER BY id
         FOR UPDATE
       `;
-      const attachments = await tx.taskAttachment.findMany({
-        where: {task: {projectId: row.id}},
-        select: {objectKey: true},
-      });
+      const [attachments, projectMembers] = await Promise.all([
+        tx.taskAttachment.findMany({
+          where: {task: {projectId: row.id}},
+          select: {objectKey: true},
+        }),
+        row.visibility === 'private'
+          ? tx.projectMember.findMany({where: {projectId: row.id}, select: {userId: true}})
+          : Promise.resolve([]),
+      ]);
       await tx.task.deleteMany({where: {projectId: row.id}});
       await tx.project.delete({where: {id: row.id}});
-      return attachments.map((a) => a.objectKey);
+      return {
+        objectKeys: attachments.map((a) => a.objectKey),
+        projectId: row.id,
+        visibility: row.visibility as ProjectVisibility,
+        memberUserIds: projectMembers.map((m) => m.userId),
+      };
     });
 
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'project:deleted', {key});
+    await this.realtime?.emitProjectScopedEvent(
+      workspaceId,
+      projectId,
+      visibility,
+      'project:deleted',
+      {key},
+      visibility === 'private' ? memberUserIds : undefined,
+    );
 
     if (this.storage && objectKeys.length > 0) {
       const storage = this.storage;
@@ -364,19 +393,19 @@ export class ProjectsService {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'project_not_found'} satisfies ApiErrorBody);
     }
-    const list = await this.prisma.$transaction(async (tx) => {
+    const {list, project} = await this.prisma.$transaction(async (tx) => {
       // Lock Workspace FOR SHARE -> Project FOR UPDATE so concurrent removeMember cannot leave a removed user in ProjectMember.
       await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspaceId} FOR SHARE`;
-      const projectId = await this.lockProject(tx, workspaceId, key, actorUserId, actorRole);
+      const locked = await this.lockProject(tx, workspaceId, key, actorUserId, actorRole);
       await this.verifyWorkspaceMember(tx, workspaceId, targetUserId, 'invalid_member');
       await tx.projectMember.upsert({
-        where: {projectId_userId: {projectId, userId: targetUserId}},
-        create: {projectId, userId: targetUserId},
+        where: {projectId_userId: {projectId: locked.id, userId: targetUserId}},
+        create: {projectId: locked.id, userId: targetUserId},
         update: {},
       });
-      return this.buildProjectMemberList(tx, workspaceId, projectId);
+      return {list: await this.buildProjectMemberList(tx, workspaceId, locked.id), project: locked};
     });
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'project:updated', {key});
+    await this.realtime?.emitProjectScopedEvent(workspaceId, project.id, project.visibility, 'project:updated', {key});
     return list;
   }
 
@@ -393,16 +422,17 @@ export class ProjectsService {
     if (targetUserId.includes('\0')) {
       throw new NotFoundException({code: 'member_not_found'} satisfies ApiErrorBody);
     }
-    await this.prisma.$transaction(async (tx) => {
-      const projectId = await this.lockProject(tx, workspaceId, key, actorUserId, actorRole);
+    const project = await this.prisma.$transaction(async (tx) => {
+      const locked = await this.lockProject(tx, workspaceId, key, actorUserId, actorRole);
       const removed = await tx.projectMember.deleteMany({
-        where: {projectId, userId: targetUserId},
+        where: {projectId: locked.id, userId: targetUserId},
       });
       if (removed.count === 0) {
         throw new NotFoundException({code: 'member_not_found'} satisfies ApiErrorBody);
       }
+      return locked;
     });
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'project:updated', {key});
+    await this.realtime?.emitProjectScopedEvent(workspaceId, project.id, project.visibility, 'project:updated', {key});
   }
 
   private async lockProject(
@@ -411,12 +441,12 @@ export class ProjectsService {
     key: string,
     userId: string,
     role: WorkspaceRole,
-  ): Promise<string> {
+  ): Promise<{id: string; visibility: ProjectVisibility}> {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'project_not_found'} satisfies ApiErrorBody);
     }
-    const locked = await tx.$queryRaw<{id: string}[]>`
-      SELECT p.id FROM "Project" p
+    const locked = await tx.$queryRaw<{id: string; visibility: string}[]>`
+      SELECT p.id, p.visibility FROM "Project" p
       WHERE p."workspaceId" = ${workspaceId} AND p.key = ${key}
         AND ${accessibleProjectSql(userId, role, 'p')}
       FOR UPDATE
@@ -425,7 +455,7 @@ export class ProjectsService {
     if (!row) {
       throw new NotFoundException({code: 'project_not_found'} satisfies ApiErrorBody);
     }
-    return row.id;
+    return {id: row.id, visibility: row.visibility as ProjectVisibility};
   }
 
   async createStatus(
@@ -435,19 +465,25 @@ export class ProjectsService {
     role: WorkspaceRole,
     body: CreateProjectStatusRequest,
   ): Promise<TaskStatus> {
-    const created = await this.prisma.$transaction(async (tx) => {
-      const projectId = await this.lockProject(tx, workspaceId, key, userId, role);
-      const existing = await tx.taskStatus.findMany({where: {projectId}, select: {slug: true}});
+    const {created, project} = await this.prisma.$transaction(async (tx) => {
+      const locked = await this.lockProject(tx, workspaceId, key, userId, role);
+      const existing = await tx.taskStatus.findMany({where: {projectId: locked.id}, select: {slug: true}});
       const slug = slugifyStatusName(
         body.name,
         existing.map((s) => s.slug),
       );
       const row = await tx.taskStatus.create({
-        data: {projectId, slug, name: body.name, category: body.category, position: existing.length},
+        data: {projectId: locked.id, slug, name: body.name, category: body.category, position: existing.length},
       });
-      return {id: row.slug, name: row.name, category: row.category as TaskStatusCategory};
+      return {
+        created: {id: row.slug, name: row.name, category: row.category as TaskStatusCategory},
+        project: locked,
+      };
     });
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'project:updated', {key, status: created});
+    await this.realtime?.emitProjectScopedEvent(workspaceId, project.id, project.visibility, 'project:updated', {
+      key,
+      status: created,
+    });
     return created;
   }
 
@@ -462,10 +498,10 @@ export class ProjectsService {
     if (statusId.includes('\0')) {
       throw new NotFoundException({code: 'status_not_found'} satisfies ApiErrorBody);
     }
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const projectId = await this.lockProject(tx, workspaceId, key, userId, role);
+    const {updated, project} = await this.prisma.$transaction(async (tx) => {
+      const locked = await this.lockProject(tx, workspaceId, key, userId, role);
       const existing = await tx.taskStatus.findUnique({
-        where: {projectId_slug: {projectId, slug: statusId}},
+        where: {projectId_slug: {projectId: locked.id, slug: statusId}},
         select: {id: true},
       });
       if (!existing) {
@@ -478,9 +514,15 @@ export class ProjectsService {
           ...(body.category !== undefined ? {category: body.category} : {}),
         },
       });
-      return {id: row.slug, name: row.name, category: row.category as TaskStatusCategory};
+      return {
+        updated: {id: row.slug, name: row.name, category: row.category as TaskStatusCategory},
+        project: locked,
+      };
     });
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'project:updated', {key, status: updated});
+    await this.realtime?.emitProjectScopedEvent(workspaceId, project.id, project.visibility, 'project:updated', {
+      key,
+      status: updated,
+    });
     return updated;
   }
 
@@ -491,9 +533,9 @@ export class ProjectsService {
     role: WorkspaceRole,
     body: ReorderProjectStatusesRequest,
   ): Promise<ProjectStatusListResponse> {
-    const result = await this.prisma.$transaction(async (tx) => {
-      const projectId = await this.lockProject(tx, workspaceId, key, userId, role);
-      const existing = await tx.taskStatus.findMany({where: {projectId}, orderBy: {position: 'asc'}});
+    const {result, project} = await this.prisma.$transaction(async (tx) => {
+      const locked = await this.lockProject(tx, workspaceId, key, userId, role);
+      const existing = await tx.taskStatus.findMany({where: {projectId: locked.id}, orderBy: {position: 'asc'}});
       const bySlug = new Map(existing.map((s) => [s.slug, s]));
       const unique = new Set(body.statusIds);
       if (
@@ -509,13 +551,19 @@ export class ProjectsService {
         ),
       );
       return {
-        statuses: body.statusIds.map((slug) => {
-          const s = bySlug.get(slug)!;
-          return {id: s.slug, name: s.name, category: s.category as TaskStatusCategory};
-        }),
+        result: {
+          statuses: body.statusIds.map((slug) => {
+            const s = bySlug.get(slug)!;
+            return {id: s.slug, name: s.name, category: s.category as TaskStatusCategory};
+          }),
+        },
+        project: locked,
       };
     });
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'project:updated', {key, statuses: result.statuses});
+    await this.realtime?.emitProjectScopedEvent(workspaceId, project.id, project.visibility, 'project:updated', {
+      key,
+      statuses: result.statuses,
+    });
     return result;
   }
 
@@ -530,18 +578,18 @@ export class ProjectsService {
     if (statusId.includes('\0')) {
       throw new NotFoundException({code: 'status_not_found'} satisfies ApiErrorBody);
     }
-    const result = await this.prisma.$transaction(async (tx) => {
+    const {result, project} = await this.prisma.$transaction(async (tx) => {
       // Align with Workspace -> Project -> Task lock hierarchy so concurrent removeMember (Workspace FOR UPDATE) cannot deadlock.
       await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspaceId} FOR SHARE`;
-      const projectId = await this.lockProject(tx, workspaceId, key, userId, role);
+      const locked = await this.lockProject(tx, workspaceId, key, userId, role);
       // Lock all project tasks in deterministic order so concurrent task mutations cannot assign to the deleted status.
       await tx.$queryRaw`
         SELECT id FROM "Task"
-        WHERE "projectId" = ${projectId}
+        WHERE "projectId" = ${locked.id}
         ORDER BY id
         FOR UPDATE
       `;
-      const existing = await tx.taskStatus.findMany({where: {projectId}, orderBy: {position: 'asc'}});
+      const existing = await tx.taskStatus.findMany({where: {projectId: locked.id}, orderBy: {position: 'asc'}});
       const target = existing.find((s) => s.slug === statusId);
       if (!target) {
         throw new NotFoundException({code: 'status_not_found'} satisfies ApiErrorBody);
@@ -556,13 +604,13 @@ export class ProjectsService {
       if (replacementStatusId !== undefined && !replacement) {
         throw new BadRequestException({code: 'invalid_status'} satisfies ApiErrorBody);
       }
-      const taskCount = await tx.task.count({where: {projectId, statusId: target.id}});
+      const taskCount = await tx.task.count({where: {projectId: locked.id, statusId: target.id}});
       if (taskCount > 0) {
         if (!replacement) {
           throw new ConflictException({code: 'status_in_use'} satisfies ApiErrorBody);
         }
         await tx.task.updateMany({
-          where: {projectId, statusId: target.id},
+          where: {projectId: locked.id, statusId: target.id},
           data: {statusId: replacement.id},
         });
       }
@@ -574,14 +622,20 @@ export class ProjectsService {
         ),
       );
       return {
-        statuses: remaining.map((s) => ({
-          id: s.slug,
-          name: s.name,
-          category: s.category as TaskStatusCategory,
-        })),
+        result: {
+          statuses: remaining.map((s) => ({
+            id: s.slug,
+            name: s.name,
+            category: s.category as TaskStatusCategory,
+          })),
+        },
+        project: locked,
       };
     });
-    this.realtime?.emitWorkspaceEvent(workspaceId, 'project:updated', {key, statuses: result.statuses});
+    await this.realtime?.emitProjectScopedEvent(workspaceId, project.id, project.visibility, 'project:updated', {
+      key,
+      statuses: result.statuses,
+    });
     return result;
   }
 }

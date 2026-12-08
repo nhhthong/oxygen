@@ -3,26 +3,34 @@ import {
   type DashboardRange,
   type DashboardSummary,
   TaskStatusCategory,
+  type WorkspaceRole,
 } from '@oxygen-pm/shared';
 import {PrismaService} from '../prisma/prisma.service';
+import {accessibleProjectWhere} from '../projects/project-access';
 
 @Injectable()
 export class DashboardService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getSummary(workspaceId: string, range: DashboardRange): Promise<DashboardSummary> {
+  async getSummary(
+    workspaceId: string,
+    userId: string,
+    role: WorkspaceRole,
+    range: DashboardRange,
+  ): Promise<DashboardSummary> {
     const now = new Date();
     const today = now.toISOString().slice(0, 10);
     const since = new Date(now.getTime() - Number(range) * 86_400_000);
+    const projectFilter = accessibleProjectWhere(workspaceId, userId, role);
 
     const [projects, tasks, activities] = await Promise.all([
       this.prisma.project.findMany({
-        where: {workspaceId},
+        where: projectFilter,
         select: {id: true, key: true, name: true, status: true},
         orderBy: {name: 'asc'},
       }),
       this.prisma.task.findMany({
-        where: {project: {workspaceId}},
+        where: {project: projectFilter},
         select: {
           id: true,
           key: true,
@@ -36,7 +44,7 @@ export class DashboardService {
       }),
       this.prisma.taskActivity.findMany({
         where: {
-          task: {project: {workspaceId}},
+          task: {project: projectFilter},
           createdAt: {gte: since, lte: now},
         },
         include: {task: {select: {key: true, title: true}}},
