@@ -11,6 +11,7 @@ export type MockConversation = Conversation & {workspaceId: string; userId: stri
 /** The mock keeps the secret to show it once; a real API stores only its hash. */
 export type MockApiToken = ApiToken & {userId: string; secret: string};
 export type MockLlmKey = {workspaceId: string; provider: LlmProvider; apiKey: string; baseUrl: string | null; model: string | null; updatedAt: string};
+export type MockInvite = {workspaceId: string; email: string; token: string; expiresAt: string; invitedById: string};
 
 /** Keeps the mock sign-in across reloads in this tab, so deep links work in dev and tests. */
 export const MOCK_SESSION_KEY = 'oxygen.mock.session';
@@ -22,7 +23,22 @@ export const db = {
   ...seed,
   passwordResets: [] as string[],
   resetTokens: new Map<string, string>([['valid-reset-token', 'u_ada']]),
-  invites: [] as {workspaceId: string; email: string}[],
+  invites: [
+    {
+      workspaceId: 'w_acme',
+      email: 'invited@oxygen.dev',
+      token: 'demo-invite-token',
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      invitedById: 'u_ada',
+    },
+    {
+      workspaceId: 'w_acme',
+      email: 'expired@oxygen.dev',
+      token: 'expired-invite-token',
+      expiresAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+      invitedById: 'u_ada',
+    },
+  ] as MockInvite[],
   conversations: [] as MockConversation[],
   messages: [] as ChatMessage[],
   apiTokens: [] as MockApiToken[],

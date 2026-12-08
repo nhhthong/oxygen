@@ -83,7 +83,7 @@ export class WorkspacesController {
     @Req() req: WorkspaceRequest,
     @Body(new ZodValidationPipe(InviteMembersRequest)) body: InviteMembersRequest,
   ) {
-    return this.workspacesService.inviteMembers(req.workspace.id, body);
+    return this.workspacesService.inviteMembers(req.workspace, req.user.id, body);
   }
 
   @Get(':slug/invites')

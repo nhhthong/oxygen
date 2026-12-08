@@ -90,6 +90,9 @@ model WorkspaceInvite {
   id          String    @id @default(cuid())
   workspaceId String
   email       String
+  tokenHash   String?   @unique
+  expiresAt   DateTime?
+  invitedById String?
   createdAt   DateTime  @default(now())
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 

@@ -1,16 +1,27 @@
 import 'reflect-metadata';
 import type {INestApplication} from '@nestjs/common';
 import {Test} from '@nestjs/testing';
-import {InviteList, InviteMembersResponse, MemberList, Session, Workspace, WorkspaceHome} from '@oxygen-pm/shared';
+import {
+  AcceptInviteResponse,
+  InviteList,
+  InviteMembersResponse,
+  InvitePreviewResponse,
+  MemberList,
+  Session,
+  Workspace,
+  WorkspaceHome,
+} from '@oxygen-pm/shared';
 import request from 'supertest';
-import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest';
+import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AppModule} from '../src/app.module';
 import {setupApp} from '../src/app.setup';
+import {MailService} from '../src/mail/mail.service';
 import {PrismaService} from '../src/prisma/prisma.service';
 
 describe('T-35 workspaces, members, invites, and membership guard', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let mail: MailService;
 
   async function signup(name: string, email: string) {
     const res = await request(app.getHttpServer())
@@ -27,6 +38,7 @@ describe('T-35 workspaces, members, invites, and membership guard', () => {
     app = moduleRef.createNestApplication({bodyParser: false});
     setupApp(app);
     prisma = app.get(PrismaService);
+    mail = app.get(MailService);
     await app.init();
   });
 
@@ -46,6 +58,7 @@ describe('T-35 workspaces, members, invites, and membership guard', () => {
   }
 
   beforeEach(cleanup);
+  afterEach(() => vi.restoreAllMocks());
 
   afterAll(async () => {
     await cleanup();
@@ -278,5 +291,119 @@ describe('T-35 workspaces, members, invites, and membership guard', () => {
     expect(d1.body.task.assigneeId).toBeNull();
     expect(d2.body.task.assigneeId).toBeNull();
     expect(dOther.body.task.assigneeId).toBe(removed.id);
+  });
+
+  it('T-65 sends hashed expiring invite tokens via MailService, previews, rotates on re-invite, and accepts atomically', async () => {
+    const owner = await signup('Owner', 'inv-owner@oxygen.dev');
+    const invitee = await signup('Invitee', 'invitee@oxygen.dev');
+    const other = await signup('Other', 'other@oxygen.dev');
+    const sendSpy = vi.spyOn(mail, 'send').mockResolvedValue();
+
+    const wsRes = await request(app.getHttpServer())
+      .post('/api/workspaces')
+      .set('Cookie', owner.cookie)
+      .send({name: 'Gamma Labs', slug: 'gamma'})
+      .expect(201);
+    const wsId = wsRes.body.id as string;
+
+    await request(app.getHttpServer())
+      .post('/api/workspaces/gamma/invites')
+      .set('Cookie', owner.cookie)
+      .send({emails: ['Invitee@Oxygen.dev']})
+      .expect(201);
+    expect(sendSpy).toHaveBeenCalledTimes(1);
+    const firstMail = sendSpy.mock.calls[0]?.[0];
+    expect(firstMail?.to).toBe('invitee@oxygen.dev');
+    const token1 = firstMail?.text.match(/\/invite\/([A-Za-z0-9_-]+)/)?.[1];
+    expect(token1).toBeTruthy();
+
+    const stored = await prisma.workspaceInvite.findUniqueOrThrow({
+      where: {workspaceId_email: {workspaceId: wsId, email: 'invitee@oxygen.dev'}},
+    });
+    expect(stored.tokenHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(stored.tokenHash).not.toBe(token1);
+    expect(stored.invitedById).toBe(owner.id);
+    expect(stored.expiresAt!.getTime()).toBeGreaterThan(Date.now() + 6 * 24 * 60 * 60 * 1000);
+
+    // Public preview works without auth, rejects unknown & null-byte with 404
+    const preview1 = await request(app.getHttpServer()).get(`/api/invites/${token1}`).expect(200);
+    expect(InvitePreviewResponse.parse(preview1.body)).toMatchObject({
+      workspaceName: 'Gamma Labs',
+      workspaceSlug: 'gamma',
+      email: 'invitee@oxygen.dev',
+    });
+    await request(app.getHttpServer()).get('/api/invites/unknown-token').expect(404).expect({code: 'invite_not_found'});
+    await request(app.getHttpServer()).get('/api/invites/bad%00token').expect(404).expect({code: 'invite_not_found'});
+
+    // Re-inviting rotates token (old token returns 404, new token works)
+    await request(app.getHttpServer())
+      .post('/api/workspaces/gamma/invites')
+      .set('Cookie', owner.cookie)
+      .send({emails: ['invitee@oxygen.dev']})
+      .expect(201);
+    const token2 = sendSpy.mock.calls[1]?.[0]?.text.match(/\/invite\/([A-Za-z0-9_-]+)/)?.[1];
+    expect(token2).toBeTruthy();
+    expect(token2).not.toBe(token1);
+    await request(app.getHttpServer()).get(`/api/invites/${token1}`).expect(404).expect({code: 'invite_not_found'});
+    await request(app.getHttpServer()).get(`/api/invites/${token2}`).expect(200);
+
+    // Expired invite returns 410 on preview and accept
+    await prisma.workspaceInvite.update({
+      where: {id: stored.id},
+      data: {expiresAt: new Date(Date.now() - 1000)},
+    });
+    await request(app.getHttpServer()).get(`/api/invites/${token2}`).expect(410).expect({code: 'invite_expired'});
+    await request(app.getHttpServer())
+      .post(`/api/invites/${token2}/accept`)
+      .set('Cookie', invitee.cookie)
+      .expect(410)
+      .expect({code: 'invite_expired'});
+
+    // Restore expiry; enforce 401 unauthenticated and 403 email_mismatch
+    await prisma.workspaceInvite.update({
+      where: {id: stored.id},
+      data: {expiresAt: new Date(Date.now() + 60_000)},
+    });
+    await request(app.getHttpServer()).post(`/api/invites/${token2}/accept`).expect(401).expect({code: 'unauthenticated'});
+    await request(app.getHttpServer())
+      .post(`/api/invites/${token2}/accept`)
+      .set('Cookie', other.cookie)
+      .expect(403)
+      .expect({code: 'email_mismatch'});
+
+    // Concurrent double-accept: exactly one 200 and one 404, invite deleted, user joins as member
+    const [a1, a2] = await Promise.all([
+      request(app.getHttpServer()).post(`/api/invites/${token2}/accept`).set('Cookie', invitee.cookie),
+      request(app.getHttpServer()).post(`/api/invites/${token2}/accept`).set('Cookie', invitee.cookie),
+    ]);
+    expect([a1.status, a2.status].sort()).toEqual([200, 404]);
+    const okRes = a1.status === 200 ? a1 : a2;
+    expect(AcceptInviteResponse.parse(okRes.body).workspace.slug).toBe('gamma');
+
+    const membersRes = await request(app.getHttpServer())
+      .get('/api/workspaces/gamma/members')
+      .set('Cookie', invitee.cookie)
+      .expect(200);
+    expect(MemberList.parse(membersRes.body).members.find((m) => m.id === invitee.id)?.role).toBe('member');
+    const pendingRes = await request(app.getHttpServer())
+      .get('/api/workspaces/gamma/invites')
+      .set('Cookie', owner.cookie)
+      .expect(200);
+    expect(InviteList.parse(pendingRes.body).invites).toEqual([]);
+
+    // Accepting an invite when already a member preserves existing role (owner stays owner)
+    await request(app.getHttpServer())
+      .post('/api/workspaces/gamma/invites')
+      .set('Cookie', owner.cookie)
+      .send({emails: ['inv-owner@oxygen.dev']})
+      .expect(201);
+    const ownerToken = sendSpy.mock.calls[2]?.[0]?.text.match(/\/invite\/([A-Za-z0-9_-]+)/)?.[1];
+    expect(ownerToken).toBeTruthy();
+    await request(app.getHttpServer()).post(`/api/invites/${ownerToken}/accept`).set('Cookie', owner.cookie).expect(200);
+    const afterOwnerAccept = await request(app.getHttpServer())
+      .get('/api/workspaces/gamma/members')
+      .set('Cookie', owner.cookie)
+      .expect(200);
+    expect(MemberList.parse(afterOwnerAccept.body).members.find((m) => m.id === owner.id)?.role).toBe('owner');
   });
 });
