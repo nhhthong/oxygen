@@ -489,7 +489,15 @@
     "delete": "Delete",
     "deleteTitle": "Delete {key}?",
     "deleteDescription": "This permanently removes the task, its comments, activity and attachments.",
-    "deleteFailed": "Could not delete the task. Try again."
+    "deleteFailed": "Could not delete the task. Try again.",
+    "editComment": "Edit",
+    "removeComment": "Remove",
+    "commentEditLabel": "Edit comment",
+    "commentEdited": "edited",
+    "commentUpdateFailed": "Could not update the comment. Try again.",
+    "commentDeleteFailed": "Could not remove the comment. Try again.",
+    "removeAttachment": "Remove",
+    "attachmentDeleteFailed": "Could not remove the attachment. Try again."
   },
   "Project": {
     "loading": "Loading project",

@@ -3,8 +3,12 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
+  ForbiddenException,
   HttpCode,
+  Logger,
   NotFoundException,
+  Optional,
   Param,
   Post,
   Req,
@@ -12,6 +16,7 @@ import {
 } from '@nestjs/common';
 import {
   type ApiErrorBody,
+  canDeleteAttachment,
   ConfirmAttachmentRequest,
   MAX_ATTACHMENT_BYTES,
   PresignAttachmentRequest,
@@ -25,14 +30,18 @@ import {AuthGuard} from '../auth/auth.guard';
 import {RequireWorkspaceRoles, WorkspaceMemberGuard, type WorkspaceRequest} from '../common/workspace-member.guard';
 import {ZodValidationPipe} from '../common/zod-validation.pipe';
 import {PrismaService} from '../prisma/prisma.service';
+import {RealtimeGateway} from '../realtime/realtime.gateway';
 import {StorageService} from './storage';
 
 @Controller('api/workspaces/:slug/tasks/:key/attachments')
 @UseGuards(AuthGuard, WorkspaceMemberGuard)
 export class FilesController {
+  private readonly logger = new Logger(FilesController.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    @Optional() private readonly realtime?: RealtimeGateway,
   ) {}
 
   private async findTask(workspaceId: string, key: string) {
@@ -127,5 +136,52 @@ export class FilesController {
       }
       throw err;
     }
+  }
+
+  @Delete(':attachmentId')
+  @HttpCode(204)
+  @RequireWorkspaceRoles(...WORKSPACE_WRITERS)
+  async deleteAttachment(
+    @Req() req: WorkspaceRequest,
+    @Param('key') key: string,
+    @Param('attachmentId') attachmentId: string,
+  ): Promise<void> {
+    if (key.includes('\0')) {
+      throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+    }
+    if (attachmentId.includes('\0')) {
+      throw new NotFoundException({code: 'attachment_not_found'} satisfies ApiErrorBody);
+    }
+
+    const objectKey = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{id: string}[]>`
+        SELECT t.id
+        FROM "Task" t
+        JOIN "Project" p ON p.id = t."projectId"
+        WHERE t.key = ${key} AND p."workspaceId" = ${req.workspace.id}
+        FOR UPDATE OF t
+      `;
+      const task = locked[0];
+      if (!task) {
+        throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+      }
+      const attachment = await tx.taskAttachment.findFirst({
+        where: {id: attachmentId, taskId: task.id},
+      });
+      if (!attachment) {
+        throw new NotFoundException({code: 'attachment_not_found'} satisfies ApiErrorBody);
+      }
+      if (!canDeleteAttachment(req.workspaceRole, req.user.id, attachment.uploaderId)) {
+        throw new ForbiddenException({code: 'forbidden'} satisfies ApiErrorBody);
+      }
+      await tx.taskAttachment.delete({where: {id: attachment.id}});
+      return attachment.objectKey;
+    });
+
+    this.realtime?.emitWorkspaceEvent(req.workspace.id, 'task:updated', {key});
+
+    await this.storage.delete(objectKey).catch((err) => {
+      this.logger.warn(`Failed to delete attachment ${objectKey}: ${err instanceof Error ? err.message : String(err)}`);
+    });
   }
 }

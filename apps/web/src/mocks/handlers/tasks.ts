@@ -4,10 +4,13 @@ import {
   CreateCommentRequest,
   CreateTaskRequest,
   PresignAttachmentRequest,
+  UpdateCommentRequest,
   UpdateTaskRequest,
   TaskListQuery,
   WORKSPACE_WRITERS,
+  canDeleteAttachment,
   canDeleteTask,
+  canManageComment,
   decodeTaskCursor,
   encodeTaskCursor,
   isOpenStatus,
@@ -149,7 +152,7 @@ function findTask(slug: unknown, key: unknown, roles?: readonly WorkspaceRole[])
   if ('code' in access) return {response: error(access.code, access.status)};
   const task = db.tasks.find((t) => t.key === key && db.projects.some((p) => p.id === t.projectId && p.workspaceId === access.workspace.id));
   if (!task) return {response: error('task_not_found', 404)};
-  return {userId: db.sessionUserId!, workspace: access.workspace, task};
+  return {userId: db.sessionUserId!, workspace: access.workspace, role: access.role, task};
 }
 
 export const taskHandlers = [
@@ -175,10 +178,39 @@ export const taskHandlers = [
     const body = CreateCommentRequest.safeParse(raw);
     if (!body.success) return error('invalid_request', 400);
     const at = new Date().toISOString();
-    const comment: TaskComment = {id: `c_new_${nextEntry++}`, taskId: found.task.id, authorId: found.userId, body: body.data.body, createdAt: at};
+    const comment: TaskComment = {
+      id: `c_new_${nextEntry++}`,
+      taskId: found.task.id,
+      authorId: found.userId,
+      body: body.data.body,
+      createdAt: at,
+      updatedAt: null,
+    };
     db.comments.push(comment);
     db.activity.push({id: `a_comment_${nextEntry++}`, taskId: found.task.id, actorId: found.userId, type: 'commented', viaAgent: false, createdAt: at});
     return HttpResponse.json(comment, {status: 201});
+  }),
+  http.patch('*/api/workspaces/:slug/tasks/:key/comments/:commentId', async ({params, request}) => {
+    const raw = await request.json().catch(() => null);
+    const found = findTask(params.slug, params.key, WORKSPACE_WRITERS);
+    if (found.response) return found.response;
+    const body = UpdateCommentRequest.safeParse(raw);
+    if (!body.success) return error('invalid_request', 400);
+    const comment = db.comments.find((c) => c.id === params.commentId && c.taskId === found.task.id);
+    if (!comment) return error('comment_not_found', 404);
+    if (!canManageComment(found.role, found.userId, comment.authorId)) return error('forbidden', 403);
+    comment.body = body.data.body;
+    comment.updatedAt = new Date().toISOString();
+    return HttpResponse.json(comment satisfies TaskComment);
+  }),
+  http.delete('*/api/workspaces/:slug/tasks/:key/comments/:commentId', ({params}) => {
+    const found = findTask(params.slug, params.key, WORKSPACE_WRITERS);
+    if (found.response) return found.response;
+    const index = db.comments.findIndex((c) => c.id === params.commentId && c.taskId === found.task.id);
+    if (index === -1) return error('comment_not_found', 404);
+    if (!canManageComment(found.role, found.userId, db.comments[index]!.authorId)) return error('forbidden', 403);
+    db.comments.splice(index, 1);
+    return new HttpResponse(null, {status: 204});
   }),
   http.post('*/api/workspaces/:slug/tasks/:key/attachments/presign', async ({params, request}) => {
     const raw = await request.json().catch(() => null);
@@ -207,6 +239,15 @@ export const taskHandlers = [
     };
     db.attachments.push(attachment);
     return HttpResponse.json(attachment, {status: 201});
+  }),
+  http.delete('*/api/workspaces/:slug/tasks/:key/attachments/:attachmentId', ({params}) => {
+    const found = findTask(params.slug, params.key, WORKSPACE_WRITERS);
+    if (found.response) return found.response;
+    const index = db.attachments.findIndex((a) => a.id === params.attachmentId && a.taskId === found.task.id);
+    if (index === -1) return error('attachment_not_found', 404);
+    if (!canDeleteAttachment(found.role, found.userId, db.attachments[index]!.uploaderId)) return error('forbidden', 403);
+    db.attachments.splice(index, 1);
+    return new HttpResponse(null, {status: 204});
   }),
   http.post('*/api/workspaces/:slug/tasks', async ({params, request}) => {
     const raw = await request.json().catch(() => null);

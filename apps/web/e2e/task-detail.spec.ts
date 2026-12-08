@@ -162,3 +162,69 @@ test.describe('task deletion from page and role checks', () => {
     await expect(page.getByRole('button', {name: t.delete})).toHaveCount(0);
   });
 });
+
+test.describe('comment and attachment mutations (T-67)', () => {
+  test('edits and removes a comment and removes an uploaded attachment', async ({page}) => {
+    await signIn(page);
+    await page.goto('/acme/tasks/OXY-1');
+    const main = page.getByRole('main');
+
+    // Add a new comment
+    await main.getByRole('textbox', {name: t.commentLabel}).fill('Original comment body');
+    await main.getByRole('button', {name: t.comment, exact: true}).click();
+    const list = main.getByRole('list').last();
+    const commentItem = list.getByRole('listitem').filter({hasText: 'Original comment body'});
+    await expect(commentItem).toBeVisible();
+
+    // Edit inline and save
+    await commentItem.getByRole('button', {name: t.editComment, exact: true}).click();
+    const editingItem = list.getByRole('listitem').filter({has: page.getByRole('textbox', {name: t.commentEditLabel})});
+    await editingItem.getByRole('textbox', {name: t.commentEditLabel}).fill('Updated comment body');
+    await editingItem.getByRole('button', {name: t.save, exact: true}).click();
+    const updatedItem = list.getByRole('listitem').filter({hasText: 'Updated comment body'});
+    await expect(updatedItem).toBeVisible();
+    await expect(updatedItem.getByText(`(${t.commentEdited})`)).toBeVisible();
+
+    // Remove the comment
+    await updatedItem.getByRole('button', {name: t.removeComment, exact: true}).click();
+    await expect(list.getByText('Updated comment body')).toHaveCount(0);
+
+    // Upload an attachment and then remove it
+    await main.locator('input[type=file]').setInputFiles({name: 'remove-me.txt', mimeType: 'text/plain', buffer: Buffer.from('bye')});
+    const attLink = main.getByRole('link', {name: 'remove-me.txt'});
+    await expect(attLink).toBeVisible();
+    await attLink.locator('..').getByRole('button', {name: t.removeAttachment, exact: true}).click();
+    await expect(main.getByRole('link', {name: 'remove-me.txt'})).toHaveCount(0);
+  });
+
+  test('member sees comment edit/remove only on own comments and attachment remove on own uploads', async ({page}) => {
+    await signIn(page, 'u_p2');
+    const detailRes = page.waitForResponse((res) => new URL(res.url()).pathname === '/api/workspaces/acme/tasks/OXY-1');
+    await page.goto('/acme/tasks/OXY-1');
+    const detail = TaskDetail.parse(await (await detailRes).json());
+    const main = page.getByRole('main');
+    const list = main.getByRole('list').last();
+
+    // Existing comments authored by others have no Edit or Remove buttons for member u_p2
+    const foreignComment = detail.comments.find((c) => c.authorId !== 'u_p2');
+    if (foreignComment) {
+      const foreignItem = list.getByRole('listitem').filter({hasText: foreignComment.body});
+      await expect(foreignItem).toBeVisible();
+      await expect(foreignItem.getByRole('button', {name: t.editComment, exact: true})).toHaveCount(0);
+      await expect(foreignItem.getByRole('button', {name: t.removeComment, exact: true})).toHaveCount(0);
+    }
+
+    // Member's own comment shows Edit and Remove
+    await main.getByRole('textbox', {name: t.commentLabel}).fill('Member u_p2 own comment');
+    await main.getByRole('button', {name: t.comment, exact: true}).click();
+    const ownItem = list.getByRole('listitem').filter({hasText: 'Member u_p2 own comment'});
+    await expect(ownItem.getByRole('button', {name: t.editComment, exact: true})).toBeVisible();
+    await expect(ownItem.getByRole('button', {name: t.removeComment, exact: true})).toBeVisible();
+
+    // Member's own uploaded attachment shows Remove
+    await main.locator('input[type=file]').setInputFiles({name: 'member-file.txt', mimeType: 'text/plain', buffer: Buffer.from('ok')});
+    const attLink = main.getByRole('link', {name: 'member-file.txt'});
+    await expect(attLink).toBeVisible();
+    await expect(attLink.locator('..').getByRole('button', {name: t.removeAttachment, exact: true})).toBeVisible();
+  });
+});

@@ -385,4 +385,80 @@ describe('T-37 tasks CRUD, atomic keys, bulk update, comments, and activity', ()
       .expect(400)
       .expect({code: 'invalid_request'});
   });
+
+  it('T-67 edits and deletes comments with role permissions, cross-task isolation, and NUL-byte 404 handling', async () => {
+    const owner = await signup('Owner', 'cmt-owner@oxygen.dev');
+    const admin = await signup('Admin', 'cmt-admin@oxygen.dev');
+    const memberA = await signup('Member A', 'cmt-member-a@oxygen.dev');
+    const memberB = await signup('Member B', 'cmt-member-b@oxygen.dev');
+    const guest = await signup('Guest', 'cmt-guest@oxygen.dev');
+    const outsider = await signup('Outsider', 'cmt-outsider@oxygen.dev');
+
+    const server = app.getHttpServer();
+    const wsRes = await request(server).post('/api/workspaces').set('Cookie', owner.cookie).send({name: 'CmtWs', slug: 'cmtws'}).expect(201);
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId: wsRes.body.id, userId: admin.id, role: 'admin'},
+        {workspaceId: wsRes.body.id, userId: memberA.id, role: 'member'},
+        {workspaceId: wsRes.body.id, userId: memberB.id, role: 'member'},
+        {workspaceId: wsRes.body.id, userId: guest.id, role: 'guest'},
+      ],
+    });
+    const projRes = await request(server).post('/api/workspaces/cmtws/projects').set('Cookie', owner.cookie).send({name: 'Cmt', key: 'CMT'}).expect(201);
+    const projectId = projRes.body.id as string;
+
+    const task1 = (await request(server).post('/api/workspaces/cmtws/tasks').set('Cookie', owner.cookie).send({projectId, title: 'Task 1'}).expect(201)).body as Task;
+    const task2 = (await request(server).post('/api/workspaces/cmtws/tasks').set('Cookie', owner.cookie).send({projectId, title: 'Task 2'}).expect(201)).body as Task;
+
+    const cMemberA = TaskComment.parse(
+      (await request(server).post(`/api/workspaces/cmtws/tasks/${task1.key}/comments`).set('Cookie', memberA.cookie).send({body: 'Member A note'}).expect(201)).body,
+    );
+    const cOwner = TaskComment.parse(
+      (await request(server).post(`/api/workspaces/cmtws/tasks/${task1.key}/comments`).set('Cookie', owner.cookie).send({body: 'Owner note'}).expect(201)).body,
+    );
+    expect(cMemberA.updatedAt).toBeNull();
+
+    // Outsider -> 404; Guest -> 403; other Member -> 403
+    await request(server).patch(`/api/workspaces/cmtws/tasks/${task1.key}/comments/${cMemberA.id}`).set('Cookie', outsider.cookie).send({body: 'Nope'}).expect(404);
+    await request(server).delete(`/api/workspaces/cmtws/tasks/${task1.key}/comments/${cMemberA.id}`).set('Cookie', outsider.cookie).expect(404);
+    await request(server).patch(`/api/workspaces/cmtws/tasks/${task1.key}/comments/${cMemberA.id}`).set('Cookie', guest.cookie).send({body: 'Nope'}).expect(403).expect({code: 'forbidden'});
+    await request(server).delete(`/api/workspaces/cmtws/tasks/${task1.key}/comments/${cMemberA.id}`).set('Cookie', guest.cookie).expect(403).expect({code: 'forbidden'});
+    await request(server).patch(`/api/workspaces/cmtws/tasks/${task1.key}/comments/${cMemberA.id}`).set('Cookie', memberB.cookie).send({body: 'Nope'}).expect(403).expect({code: 'forbidden'});
+    await request(server).delete(`/api/workspaces/cmtws/tasks/${task1.key}/comments/${cMemberA.id}`).set('Cookie', memberB.cookie).expect(403).expect({code: 'forbidden'});
+
+    // Empty body -> 400 invalid_request
+    await request(server).patch(`/api/workspaces/cmtws/tasks/${task1.key}/comments/${cMemberA.id}`).set('Cookie', memberA.cookie).send({body: '   '}).expect(400).expect({code: 'invalid_request'});
+
+    // Missing / cross-task / NUL-byte IDs -> 404
+    await request(server).patch(`/api/workspaces/cmtws/tasks/${task2.key}/comments/${cMemberA.id}`).set('Cookie', owner.cookie).send({body: 'Wrong task'}).expect(404).expect({code: 'comment_not_found'});
+    await request(server).delete(`/api/workspaces/cmtws/tasks/${task2.key}/comments/${cMemberA.id}`).set('Cookie', owner.cookie).expect(404).expect({code: 'comment_not_found'});
+    await request(server).patch(`/api/workspaces/cmtws/tasks/${task1.key}/comments/missing`).set('Cookie', owner.cookie).send({body: 'Missing'}).expect(404).expect({code: 'comment_not_found'});
+    await request(server).patch(`/api/workspaces/cmtws/tasks/${task1.key}/comments/bad%00id`).set('Cookie', owner.cookie).send({body: 'NUL'}).expect(404).expect({code: 'comment_not_found'});
+    await request(server).delete(`/api/workspaces/cmtws/tasks/${task1.key}/comments/bad%00id`).set('Cookie', owner.cookie).expect(404).expect({code: 'comment_not_found'});
+    await request(server).delete(`/api/workspaces/cmtws/tasks/CMT%00-1/comments/${cMemberA.id}`).set('Cookie', owner.cookie).expect(404).expect({code: 'task_not_found'});
+
+    // Author (Member A) edits own comment -> 200 with updatedAt set
+    const editedByAuthor = TaskComment.parse(
+      (await request(server).patch(`/api/workspaces/cmtws/tasks/${task1.key}/comments/${cMemberA.id}`).set('Cookie', memberA.cookie).send({body: 'Member A edited'}).expect(200)).body,
+    );
+    expect(editedByAuthor.body).toBe('Member A edited');
+    expect(typeof editedByAuthor.updatedAt).toBe('string');
+
+    // Admin edits Owner's comment -> 200
+    const editedByAdmin = TaskComment.parse(
+      (await request(server).patch(`/api/workspaces/cmtws/tasks/${task1.key}/comments/${cOwner.id}`).set('Cookie', admin.cookie).send({body: 'Admin moderated'}).expect(200)).body,
+    );
+    expect(editedByAdmin.body).toBe('Admin moderated');
+
+    // Author deletes own comment -> 204
+    await request(server).delete(`/api/workspaces/cmtws/tasks/${task1.key}/comments/${cMemberA.id}`).set('Cookie', memberA.cookie).expect(204);
+    expect(await prisma.taskComment.findUnique({where: {id: cMemberA.id}})).toBeNull();
+
+    // Owner deletes remaining comment -> 204
+    await request(server).delete(`/api/workspaces/cmtws/tasks/${task1.key}/comments/${cOwner.id}`).set('Cookie', owner.cookie).expect(204);
+    const detailAfter = TaskDetail.parse(
+      (await request(server).get(`/api/workspaces/cmtws/tasks/${task1.key}`).set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(detailAfter.comments).toHaveLength(0);
+  });
 });

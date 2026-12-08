@@ -7,6 +7,16 @@ export function canDeleteTask(role: WorkspaceRole, userId: string, creatorId: st
   return role === 'owner' || role === 'admin' || (role === 'member' && creatorId === userId);
 }
 
+/** Owners and Admins edit/delete any comment; a Member only their own; a Guest none. */
+export function canManageComment(role: WorkspaceRole, userId: string, authorId: string): boolean {
+  return role === 'owner' || role === 'admin' || (role === 'member' && authorId === userId);
+}
+
+/** Owners and Admins delete any attachment; a Member only one they uploaded; a Guest none. */
+export function canDeleteAttachment(role: WorkspaceRole, userId: string, uploaderId: string): boolean {
+  return role === 'owner' || role === 'admin' || (role === 'member' && uploaderId === userId);
+}
+
 /** Where a status sits in the flow; "open" means not done and not canceled. */
 export const TaskStatusCategory = z.enum(['backlog', 'unstarted', 'started', 'done', 'canceled']);
 export type TaskStatusCategory = z.infer<typeof TaskStatusCategory>;
@@ -109,6 +119,7 @@ export const TaskComment = z.object({
   authorId: z.string(),
   body: z.string().min(1),
   createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime().nullable().optional(),
 });
 export type TaskComment = z.infer<typeof TaskComment>;
 
@@ -273,3 +284,8 @@ export const CreateCommentRequest = z.object({
   body: z.string().trim().min(1).max(5000),
 });
 export type CreateCommentRequest = z.infer<typeof CreateCommentRequest>;
+
+export const UpdateCommentRequest = z.object({
+  body: z.string().trim().min(1).max(5000),
+});
+export type UpdateCommentRequest = z.infer<typeof UpdateCommentRequest>;

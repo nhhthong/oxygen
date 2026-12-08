@@ -1,6 +1,7 @@
 import {BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional} from '@nestjs/common';
 import {
   canDeleteTask,
+  canManageComment,
   decodeTaskCursor,
   encodeTaskCursor,
   type ApiErrorBody,
@@ -337,6 +338,7 @@ export class TasksService {
           authorId: c.authorId,
           body: c.body,
           createdAt: c.createdAt.toISOString(),
+          updatedAt: c.updatedAt ? c.updatedAt.toISOString() : null,
         }),
       ),
       activity: task.activity.map(
@@ -450,10 +452,102 @@ export class TasksService {
         authorId: comment.authorId,
         body: comment.body,
         createdAt: comment.createdAt.toISOString(),
+        updatedAt: comment.updatedAt ? comment.updatedAt.toISOString() : null,
       };
     });
     this.realtime?.emitWorkspaceEvent(workspaceId, 'task:commented', created);
     return created;
+  }
+
+  async updateComment(
+    workspaceId: string,
+    key: string,
+    commentId: string,
+    actorId: string,
+    role: WorkspaceRole,
+    bodyText: string,
+  ): Promise<TaskComment> {
+    if (key.includes('\0')) {
+      throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+    }
+    if (commentId.includes('\0')) {
+      throw new NotFoundException({code: 'comment_not_found'} satisfies ApiErrorBody);
+    }
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{id: string}[]>`
+        SELECT t.id
+        FROM "Task" t
+        JOIN "Project" p ON p.id = t."projectId"
+        WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+        FOR UPDATE OF t
+      `;
+      const task = locked[0];
+      if (!task) {
+        throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+      }
+      const comment = await tx.taskComment.findFirst({
+        where: {id: commentId, taskId: task.id},
+      });
+      if (!comment) {
+        throw new NotFoundException({code: 'comment_not_found'} satisfies ApiErrorBody);
+      }
+      if (!canManageComment(role, actorId, comment.authorId)) {
+        throw new ForbiddenException({code: 'forbidden'} satisfies ApiErrorBody);
+      }
+      const saved = await tx.taskComment.update({
+        where: {id: comment.id},
+        data: {body: bodyText, updatedAt: new Date()},
+      });
+      return {
+        id: saved.id,
+        taskId: saved.taskId,
+        authorId: saved.authorId,
+        body: saved.body,
+        createdAt: saved.createdAt.toISOString(),
+        updatedAt: saved.updatedAt ? saved.updatedAt.toISOString() : null,
+      };
+    });
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key});
+    return updated;
+  }
+
+  async deleteComment(
+    workspaceId: string,
+    key: string,
+    commentId: string,
+    actorId: string,
+    role: WorkspaceRole,
+  ): Promise<void> {
+    if (key.includes('\0')) {
+      throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+    }
+    if (commentId.includes('\0')) {
+      throw new NotFoundException({code: 'comment_not_found'} satisfies ApiErrorBody);
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{id: string}[]>`
+        SELECT t.id
+        FROM "Task" t
+        JOIN "Project" p ON p.id = t."projectId"
+        WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+        FOR UPDATE OF t
+      `;
+      const task = locked[0];
+      if (!task) {
+        throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+      }
+      const comment = await tx.taskComment.findFirst({
+        where: {id: commentId, taskId: task.id},
+      });
+      if (!comment) {
+        throw new NotFoundException({code: 'comment_not_found'} satisfies ApiErrorBody);
+      }
+      if (!canManageComment(role, actorId, comment.authorId)) {
+        throw new ForbiddenException({code: 'forbidden'} satisfies ApiErrorBody);
+      }
+      await tx.taskComment.delete({where: {id: comment.id}});
+    });
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key});
   }
 
   async deleteTask(workspaceId: string, key: string, actorId: string, role: WorkspaceRole): Promise<void> {

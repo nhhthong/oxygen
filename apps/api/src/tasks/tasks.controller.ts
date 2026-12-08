@@ -4,6 +4,7 @@ import {
   CreateCommentRequest,
   CreateTaskRequest,
   TaskListQuery,
+  UpdateCommentRequest,
   UpdateTaskRequest,
   WORKSPACE_WRITERS,
 } from '@oxygen-pm/shared';
@@ -68,6 +69,28 @@ export class TasksController {
     @Body(new ZodValidationPipe(CreateCommentRequest)) body: CreateCommentRequest,
   ) {
     return this.tasksService.addComment(req.workspace.id, key, req.user.id, body.body);
+  }
+
+  @Patch(':key/comments/:commentId')
+  @RequireWorkspaceRoles(...WORKSPACE_WRITERS)
+  updateComment(
+    @Req() req: WorkspaceRequest,
+    @Param('key') key: string,
+    @Param('commentId') commentId: string,
+    @Body(new ZodValidationPipe(UpdateCommentRequest)) body: UpdateCommentRequest,
+  ) {
+    return this.tasksService.updateComment(req.workspace.id, key, commentId, req.user.id, req.workspaceRole, body.body);
+  }
+
+  @Delete(':key/comments/:commentId')
+  @HttpCode(204)
+  @RequireWorkspaceRoles(...WORKSPACE_WRITERS)
+  deleteComment(
+    @Req() req: WorkspaceRequest,
+    @Param('key') key: string,
+    @Param('commentId') commentId: string,
+  ): Promise<void> {
+    return this.tasksService.deleteComment(req.workspace.id, key, commentId, req.user.id, req.workspaceRole);
   }
 
   @Delete(':key')
