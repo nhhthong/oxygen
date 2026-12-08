@@ -304,6 +304,16 @@
       },
       "cancel": "Hủy",
       "save": "Lưu thay đổi"
+    },
+    "delete": {
+      "button": "Xóa dự án",
+      "dialogTitle": "Xóa {name}?",
+      "description": "Thao tác này sẽ xóa vĩnh viễn dự án {key} cùng toàn bộ công việc, bình luận, hoạt động và tệp đính kèm. Không thể hoàn tác.",
+      "cancel": "Hủy",
+      "confirm": "Xóa dự án",
+      "errors": {
+        "failed": "Không xóa được dự án."
+      }
     }
   },
   "Tasks": {

@@ -3,14 +3,16 @@ import type {INestApplication} from '@nestjs/common';
 import {Test} from '@nestjs/testing';
 import {DEFAULT_TASK_STATUSES, ProjectDetail, ProjectList, ProjectSummary} from '@oxygen-pm/shared';
 import request from 'supertest';
-import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest';
+import {afterAll, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AppModule} from '../src/app.module';
 import {setupApp} from '../src/app.setup';
+import {StorageService} from '../src/files/storage';
 import {PrismaService} from '../src/prisma/prisma.service';
 
 describe('T-36 projects, project members, and default task statuses', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let storage: StorageService;
 
   async function signup(name: string, email: string) {
     const res = await request(app.getHttpServer())
@@ -25,10 +27,12 @@ describe('T-36 projects, project members, and default task statuses', () => {
     app = moduleRef.createNestApplication({bodyParser: false});
     setupApp(app);
     prisma = app.get(PrismaService);
+    storage = app.get(StorageService);
     await app.init();
   });
 
   beforeEach(async () => {
+    await prisma.taskAttachment.deleteMany();
     await prisma.taskActivity.deleteMany();
     await prisma.taskComment.deleteMany();
     await prisma.task.deleteMany();
@@ -43,6 +47,7 @@ describe('T-36 projects, project members, and default task statuses', () => {
   });
 
   afterAll(async () => {
+    await prisma.taskAttachment.deleteMany();
     await prisma.taskActivity.deleteMany();
     await prisma.taskComment.deleteMany();
     await prisma.task.deleteMany();
@@ -250,5 +255,83 @@ describe('T-36 projects, project members, and default task statuses', () => {
       .send({name: 'Null byte'})
       .expect(404)
       .expect({code: 'project_not_found'});
+  });
+
+  it('T-58 deletes projects for Owners/Admins, cascades rows, cleans storage, handles errors, and serializes concurrent deletes', async () => {
+    const owner = await signup('Owner', 'delp-owner@oxygen.dev');
+    const admin = await signup('Admin', 'delp-admin@oxygen.dev');
+    const member = await signup('Member', 'delp-member@oxygen.dev');
+    const guest = await signup('Guest', 'delp-guest@oxygen.dev');
+    const outsider = await signup('Outsider', 'delp-outsider@oxygen.dev');
+
+    const server = app.getHttpServer();
+    await request(server).post('/api/workspaces').set('Cookie', owner.cookie).send({name: 'DelP', slug: 'delp'}).expect(201);
+    const ws = await prisma.workspace.findUniqueOrThrow({where: {slug: 'delp'}});
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId: ws.id, userId: admin.id, role: 'admin'},
+        {workspaceId: ws.id, userId: member.id, role: 'member'},
+        {workspaceId: ws.id, userId: guest.id, role: 'guest'},
+      ],
+    });
+
+    const p1Res = await request(server).post('/api/workspaces/delp/projects').set('Cookie', owner.cookie).send({name: 'P1', key: 'P1'}).expect(201);
+    const p2Res = await request(server).post('/api/workspaces/delp/projects').set('Cookie', owner.cookie).send({name: 'P2', key: 'P2'}).expect(201);
+    const p3Res = await request(server).post('/api/workspaces/delp/projects').set('Cookie', owner.cookie).send({name: 'P3', key: 'P3'}).expect(201);
+    const p1Id = p1Res.body.id as string;
+    const p2Id = p2Res.body.id as string;
+
+    // Create task + comment + attachment on P1
+    const t1 = (await request(server).post('/api/workspaces/delp/tasks').set('Cookie', owner.cookie).send({projectId: p1Id, title: 'T1'}).expect(201)).body;
+    await request(server).post(`/api/workspaces/delp/tasks/${t1.key}/comments`).set('Cookie', owner.cookie).send({body: 'comment'}).expect(201);
+    const presign = await request(server)
+      .post(`/api/workspaces/delp/tasks/${t1.key}/attachments/presign`)
+      .set('Cookie', owner.cookie)
+      .send({filename: 'spec.txt', contentType: 'text/plain', sizeBytes: 5})
+      .expect(200);
+    await request(server).put(presign.body.uploadUrl).set('content-type', 'text/plain').send('hello').expect(200);
+    await request(server)
+      .post(`/api/workspaces/delp/tasks/${t1.key}/attachments`)
+      .set('Cookie', owner.cookie)
+      .send({objectKey: presign.body.objectKey, filename: 'spec.txt', contentType: 'text/plain', sizeBytes: 5})
+      .expect(201);
+    expect(await storage.size(presign.body.objectKey)).toBe(5);
+
+    // Member & Guest -> 403 forbidden; outsider -> 404; missing & null-byte -> 404 project_not_found
+    for (const cookie of [member.cookie, guest.cookie]) {
+      await request(server).delete('/api/workspaces/delp/projects/P1').set('Cookie', cookie).expect(403).expect({code: 'forbidden'});
+    }
+    await request(server).delete('/api/workspaces/delp/projects/P1').set('Cookie', outsider.cookie).expect(404);
+    await request(server).delete('/api/workspaces/delp/projects/NOPE').set('Cookie', owner.cookie).expect(404).expect({code: 'project_not_found'});
+    await request(server).delete('/api/workspaces/delp/projects/P1%00').set('Cookie', owner.cookie).expect(404).expect({code: 'project_not_found'});
+
+    // Owner deletes P1 -> 204 + DB cascade + stored file removed
+    await request(server).delete('/api/workspaces/delp/projects/P1').set('Cookie', owner.cookie).expect(204);
+    expect(await prisma.project.findUnique({where: {id: p1Id}})).toBeNull();
+    expect(await prisma.projectMember.count({where: {projectId: p1Id}})).toBe(0);
+    expect(await prisma.taskStatus.count({where: {projectId: p1Id}})).toBe(0);
+    expect(await prisma.task.count({where: {projectId: p1Id}})).toBe(0);
+    expect(await prisma.taskComment.count({where: {taskId: t1.id}})).toBe(0);
+    expect(await prisma.taskActivity.count({where: {taskId: t1.id}})).toBe(0);
+    expect(await prisma.taskAttachment.count({where: {taskId: t1.id}})).toBe(0);
+    expect(await storage.size(presign.body.objectKey)).toBeNull();
+
+    // Admin deletes P2 even when storage.delete throws -> 204 (post-commit)
+    const t2 = (await request(server).post('/api/workspaces/delp/tasks').set('Cookie', admin.cookie).send({projectId: p2Id, title: 'T2'}).expect(201)).body;
+    await prisma.taskAttachment.create({
+      data: {taskId: t2.id, objectKey: 'fail/proj-key.txt', filename: 'f.txt', contentType: 'text/plain', sizeBytes: 1, uploaderId: admin.id},
+    });
+    const spy = vi.spyOn(storage, 'delete').mockRejectedValueOnce(new Error('storage unavailable'));
+    await request(server).delete('/api/workspaces/delp/projects/P2').set('Cookie', admin.cookie).expect(204);
+    expect(spy).toHaveBeenCalledWith('fail/proj-key.txt');
+    expect(await prisma.project.findUnique({where: {id: p2Id}})).toBeNull();
+    spy.mockRestore();
+
+    // Concurrent double-delete on P3 -> one 204, one 404
+    const [d1, d2] = await Promise.all([
+      request(server).delete(`/api/workspaces/delp/projects/${p3Res.body.key}`).set('Cookie', owner.cookie),
+      request(server).delete(`/api/workspaces/delp/projects/${p3Res.body.key}`).set('Cookie', admin.cookie),
+    ]);
+    expect([d1.status, d2.status].sort()).toEqual([204, 404]);
   });
 });

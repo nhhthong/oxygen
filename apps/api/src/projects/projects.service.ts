@@ -1,4 +1,4 @@
-import {BadRequestException, ConflictException, Injectable, NotFoundException} from '@nestjs/common';
+import {BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional} from '@nestjs/common';
 import {
   type ApiErrorBody,
   type CreateProjectRequest,
@@ -12,6 +12,7 @@ import {
   type UpdateProjectRequest,
 } from '@oxygen-pm/shared';
 import {Prisma} from '@prisma/client';
+import {StorageService} from '../files/storage';
 import {PrismaService} from '../prisma/prisma.service';
 
 type ProjectRow = {
@@ -53,7 +54,12 @@ function toProjectSummary(p: ProjectRow): ProjectSummary {
 
 @Injectable()
 export class ProjectsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(ProjectsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly storage?: StorageService,
+  ) {}
 
   private async assertLead(tx: Prisma.TransactionClient, workspaceId: string, leadId: string | null | undefined) {
     if (leadId === undefined || leadId === null) return;
@@ -194,5 +200,51 @@ export class ProjectsService {
       });
       return toProjectSummary(updated);
     });
+  }
+
+  async deleteProject(workspaceId: string, key: string): Promise<void> {
+    if (key.includes('\0')) {
+      throw new NotFoundException({code: 'project_not_found'} satisfies ApiErrorBody);
+    }
+    const objectKeys = await this.prisma.$transaction(async (tx) => {
+      // Align with Workspace -> Project -> Task lock hierarchy so concurrent removeMember (Workspace FOR UPDATE) cannot deadlock.
+      await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspaceId} FOR SHARE`;
+      const locked = await tx.$queryRaw<{id: string}[]>`
+        SELECT id FROM "Project"
+        WHERE "workspaceId" = ${workspaceId} AND key = ${key}
+        FOR UPDATE
+      `;
+      const row = locked[0];
+      if (!row) {
+        throw new NotFoundException({code: 'project_not_found'} satisfies ApiErrorBody);
+      }
+      // Lock child Task rows in deterministic order so concurrent confirmAttachment/updateTask cannot race and orphan files.
+      await tx.$queryRaw`
+        SELECT id FROM "Task"
+        WHERE "projectId" = ${row.id}
+        ORDER BY id
+        FOR UPDATE
+      `;
+      const attachments = await tx.taskAttachment.findMany({
+        where: {task: {projectId: row.id}},
+        select: {objectKey: true},
+      });
+      await tx.task.deleteMany({where: {projectId: row.id}});
+      await tx.project.delete({where: {id: row.id}});
+      return attachments.map((a) => a.objectKey);
+    });
+
+    if (this.storage && objectKeys.length > 0) {
+      const storage = this.storage;
+      await Promise.all(
+        objectKeys.map((objectKey) =>
+          storage.delete(objectKey).catch((err) => {
+            this.logger.warn(
+              `Failed to delete attachment ${objectKey}: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          }),
+        ),
+      );
+    }
   }
 }

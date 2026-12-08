@@ -156,4 +156,70 @@ describe('projectHandlers access (T-56)', () => {
       db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_edit');
     }
   });
+
+  it('deletes projects and cascades members, tasks, comments, activity, and attachments for Owners/Admins (T-58)', async () => {
+    db.memberships.push({userId: 'u_guest_del', workspaceId: 'w_acme', role: 'guest'});
+    const created = createProject('w_acme', {name: 'Disposable', key: 'DSP', description: ''}, 'u_ada');
+    if ('code' in created) throw new Error(created.code);
+    const taskId = 't_dsp_1';
+    db.tasks.push({
+      ...db.tasks[0]!,
+      id: taskId,
+      key: 'DSP-1',
+      projectId: created.id,
+      title: 'To remove',
+    });
+    db.comments.push({id: 'c_dsp_1', taskId, authorId: 'u_ada', body: 'hi', createdAt: new Date().toISOString()});
+    db.activity.push({id: 'a_dsp_1', taskId, actorId: 'u_ada', type: 'created', viaAgent: false, createdAt: new Date().toISOString()});
+    db.attachments.push({
+      id: 'att_dsp_1',
+      taskId,
+      filename: 'f.txt',
+      contentType: 'text/plain',
+      sizeBytes: 3,
+      uploaderId: 'u_ada',
+      createdAt: new Date().toISOString(),
+    });
+    try {
+      const session = vi.spyOn(db, 'sessionUserId', 'get');
+
+      for (const userId of ['u_p2', 'u_guest_del']) {
+        session.mockReturnValue(userId);
+        const res = await fetch('http://localhost/api/workspaces/acme/projects/DSP', {method: 'DELETE'});
+        expect(res.status).toBe(403);
+        expect(await res.json()).toEqual({code: 'forbidden'});
+      }
+
+      session.mockReturnValue('u_outsider_del');
+      const outsiderRes = await fetch('http://localhost/api/workspaces/acme/projects/DSP', {method: 'DELETE'});
+      expect(outsiderRes.status).toBe(404);
+      expect(await outsiderRes.json()).toEqual({code: 'workspace_not_found'});
+
+      session.mockReturnValue('u_ada');
+      const missingRes = await fetch('http://localhost/api/workspaces/acme/projects/NOPE', {method: 'DELETE'});
+      expect(missingRes.status).toBe(404);
+      expect(await missingRes.json()).toEqual({code: 'project_not_found'});
+
+      const nullRes = await fetch('http://localhost/api/workspaces/acme/projects/DSP%00', {method: 'DELETE'});
+      expect(nullRes.status).toBe(404);
+      expect(await nullRes.json()).toEqual({code: 'project_not_found'});
+
+      const okRes = await fetch('http://localhost/api/workspaces/acme/projects/DSP', {method: 'DELETE'});
+      expect(okRes.status).toBe(204);
+      expect(db.projects.some((p) => p.id === created.id)).toBe(false);
+      expect(db.projectMembers.some((m) => m.projectId === created.id)).toBe(false);
+      expect(db.tasks.some((t) => t.projectId === created.id)).toBe(false);
+      expect(db.comments.some((c) => c.taskId === taskId)).toBe(false);
+      expect(db.activity.some((a) => a.taskId === taskId)).toBe(false);
+      expect(db.attachments.some((a) => a.taskId === taskId)).toBe(false);
+    } finally {
+      db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_del');
+      db.projects = db.projects.filter((p) => p.id !== created.id);
+      db.projectMembers = db.projectMembers.filter((m) => m.projectId !== created.id);
+      db.tasks = db.tasks.filter((t) => t.id !== taskId);
+      db.comments = db.comments.filter((c) => c.taskId !== taskId);
+      db.activity = db.activity.filter((a) => a.taskId !== taskId);
+      db.attachments = db.attachments.filter((a) => a.taskId !== taskId);
+    }
+  });
 });

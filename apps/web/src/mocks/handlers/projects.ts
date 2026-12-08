@@ -89,6 +89,22 @@ export function updateProject(
   return summarize(project, db.tasks);
 }
 
+/** Permanently deletes a project and all its child records in the mock db, or answers the error. */
+export function deleteProject(workspaceId: string, key: string): {ok: true} | {code: string; status: number} {
+  if (key.includes('\0')) return {code: 'project_not_found', status: 404};
+  const index = db.projects.findIndex((p) => p.workspaceId === workspaceId && p.key === key);
+  if (index === -1) return {code: 'project_not_found', status: 404};
+  const project = db.projects[index]!;
+  db.projects.splice(index, 1);
+  db.projectMembers = db.projectMembers.filter((m) => m.projectId !== project.id);
+  const removedTaskIds = new Set(db.tasks.filter((t) => t.projectId === project.id).map((t) => t.id));
+  db.tasks = db.tasks.filter((t) => t.projectId !== project.id);
+  db.comments = db.comments.filter((c) => !removedTaskIds.has(c.taskId));
+  db.activity = db.activity.filter((a) => !removedTaskIds.has(a.taskId));
+  db.attachments = db.attachments.filter((a) => !removedTaskIds.has(a.taskId));
+  return {ok: true};
+}
+
 export const projectHandlers = [
   http.post('*/api/workspaces/:slug/projects', async ({params, request}) => {
     const raw = await request.json().catch(() => null);
@@ -122,5 +138,12 @@ export const projectHandlers = [
     const result = updateProject(access.workspace.id, String(params.key), body.data);
     if ('code' in result) return error(result.code, result.status);
     return HttpResponse.json(result satisfies ProjectSummary);
+  }),
+  http.delete('*/api/workspaces/:slug/projects/:key', ({params}) => {
+    const access = workspaceAccess(db.sessionUserId, params.slug, MEMBER_MANAGERS);
+    if ('code' in access) return error(access.code, access.status);
+    const result = deleteProject(access.workspace.id, String(params.key));
+    if ('code' in result) return error(result.code, result.status);
+    return new HttpResponse(null, {status: 204});
   }),
 ];
