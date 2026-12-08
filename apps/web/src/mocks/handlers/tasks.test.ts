@@ -541,4 +541,128 @@ describe('taskHandlers access (T-56)', () => {
       }
     }
   });
+
+  it('T-70: mirrors acyclic task dependencies, cycle detection, blockedByCount, roles, and cascade delete', async () => {
+    const jsonReq = (url: string, method: string, body?: unknown) =>
+      fetch(url, {
+        method,
+        ...(body !== undefined ? {headers: {'content-type': 'application/json'}, body: JSON.stringify(body)} : {}),
+      });
+    const session = vi.spyOn(db, 'sessionUserId', 'get').mockReturnValue('u_ada');
+    const oxy = db.projects.find((p) => p.key === 'OXY')!;
+    db.memberships.push({userId: 'u_guest_t70', workspaceId: workspace.id, role: 'guest'});
+    const keysToClean: string[] = [];
+
+    try {
+      const a = (await (await jsonReq('http://localhost/api/workspaces/acme/tasks', 'POST', {projectId: oxy.id, title: 'Dep A'})).json()) as {
+        id: string;
+        key: string;
+      };
+      const b = (await (await jsonReq('http://localhost/api/workspaces/acme/tasks', 'POST', {projectId: oxy.id, title: 'Dep B'})).json()) as {
+        id: string;
+        key: string;
+      };
+      const c = (await (await jsonReq('http://localhost/api/workspaces/acme/tasks', 'POST', {projectId: oxy.id, title: 'Dep C'})).json()) as {
+        id: string;
+        key: string;
+      };
+      keysToClean.push(a.key, b.key, c.key);
+
+      // Self-link -> 400
+      const selfRes = await jsonReq(`http://localhost/api/workspaces/acme/tasks/${a.key}/dependencies`, 'POST', {
+        targetKey: a.key,
+        type: 'blocks',
+      });
+      expect(selfRes.status).toBe(400);
+      expect(await selfRes.json()).toEqual({code: 'invalid_request'});
+
+      // Unknown target -> 404
+      const missingRes = await jsonReq(`http://localhost/api/workspaces/acme/tasks/${a.key}/dependencies`, 'POST', {
+        targetKey: 'OXY-99999',
+        type: 'blocks',
+      });
+      expect(missingRes.status).toBe(404);
+      expect(await missingRes.json()).toEqual({code: 'task_not_found'});
+
+      // Guest -> 403
+      session.mockReturnValue('u_guest_t70');
+      const guestRes = await jsonReq(`http://localhost/api/workspaces/acme/tasks/${a.key}/dependencies`, 'POST', {
+        targetKey: b.key,
+        type: 'blocks',
+      });
+      expect(guestRes.status).toBe(403);
+      session.mockReturnValue('u_ada');
+
+      // A blocks B
+      const addAB = await jsonReq(`http://localhost/api/workspaces/acme/tasks/${a.key}/dependencies`, 'POST', {
+        targetKey: b.key,
+        type: 'blocks',
+      });
+      expect(addAB.status).toBe(201);
+      const depsA = (await addAB.json()) as {blocks: Array<{id: string; key: string}>};
+      expect(depsA.blocks).toHaveLength(1);
+      expect(depsA.blocks[0]!.key).toBe(b.key);
+
+      // C blocked_by B -> B blocks C
+      const addCB = await jsonReq(`http://localhost/api/workspaces/acme/tasks/${c.key}/dependencies`, 'POST', {
+        targetKey: b.key,
+        type: 'blocked_by',
+      });
+      expect(addCB.status).toBe(201);
+
+      // Transitive cycle C blocks A -> 409 dependency_cycle
+      const cycleRes = await jsonReq(`http://localhost/api/workspaces/acme/tasks/${c.key}/dependencies`, 'POST', {
+        targetKey: a.key,
+        type: 'blocks',
+      });
+      expect(cycleRes.status).toBe(409);
+      expect(await cycleRes.json()).toEqual({code: 'dependency_cycle'});
+
+      // Symmetric relates_to deduplicates
+      const rel1 = (await (
+        await jsonReq(`http://localhost/api/workspaces/acme/tasks/${a.key}/dependencies`, 'POST', {targetKey: c.key, type: 'relates_to'})
+      ).json()) as {relatesTo: Array<{id: string}>};
+      const rel2 = (await (
+        await jsonReq(`http://localhost/api/workspaces/acme/tasks/${c.key}/dependencies`, 'POST', {targetKey: a.key, type: 'relates_to'})
+      ).json()) as {relatesTo: Array<{id: string}>};
+      expect(rel1.relatesTo).toHaveLength(1);
+      expect(rel2.relatesTo).toHaveLength(1);
+      expect(rel2.relatesTo[0]!.id).toBe(rel1.relatesTo[0]!.id);
+
+      // blockedByCount on list and detail
+      const listRes = (await (await fetch('http://localhost/api/workspaces/acme/tasks?project=OXY')).json()) as {
+        tasks: Array<{id: string; blockedByCount?: number}>;
+      };
+      expect(listRes.tasks.find((t) => t.id === b.id)!.blockedByCount).toBe(1);
+      expect(listRes.tasks.find((t) => t.id === c.id)!.blockedByCount).toBe(1);
+
+      // Completing A drops B's blockedByCount to 0
+      expect((await jsonReq(`http://localhost/api/workspaces/acme/tasks/${a.key}`, 'PATCH', {statusId: 'done'})).status).toBe(200);
+      const bDetail = (await (await fetch(`http://localhost/api/workspaces/acme/tasks/${b.key}`)).json()) as {
+        task: {blockedByCount: number};
+        dependencies: {blocks: Array<{id: string}>; blockedBy: Array<{id: string}>};
+      };
+      expect(bDetail.task.blockedByCount).toBe(0);
+      expect(bDetail.dependencies.blockedBy).toHaveLength(1);
+      expect(bDetail.dependencies.blocks).toHaveLength(1);
+
+      // Delete dependency
+      const depId = depsA.blocks[0]!.id;
+      expect((await jsonReq(`http://localhost/api/workspaces/acme/tasks/${a.key}/dependencies/${depId}`, 'DELETE')).status).toBe(204);
+
+      // Cascade delete on task delete
+      expect((await jsonReq(`http://localhost/api/workspaces/acme/tasks/${b.key}`, 'DELETE')).status).toBe(204);
+      const cDetail = (await (await fetch(`http://localhost/api/workspaces/acme/tasks/${c.key}`)).json()) as {
+        dependencies: {blockedBy: Array<{id: string}>; relatesTo: Array<{id: string}>};
+      };
+      expect(cDetail.dependencies.blockedBy).toHaveLength(0);
+      expect(cDetail.dependencies.relatesTo).toHaveLength(1);
+      session.mockRestore();
+    } finally {
+      for (const key of keysToClean) {
+        deleteTask(workspace.id, key, 'u_ada');
+      }
+      db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_t70');
+    }
+  });
 });

@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type {INestApplication} from '@nestjs/common';
 import {Test} from '@nestjs/testing';
-import {Task, TaskComment, TaskDetail, TaskList, TaskWatchersResponse} from '@oxygen-pm/shared';
+import {Task, TaskComment, TaskDependencies, TaskDetail, TaskList, TaskWatchersResponse} from '@oxygen-pm/shared';
 import request from 'supertest';
 import {afterAll, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AppModule} from '../src/app.module';
@@ -23,6 +23,7 @@ describe('T-37 tasks CRUD, atomic keys, bulk update, comments, and activity', ()
   }
 
   async function cleanup() {
+    await prisma.taskDependency.deleteMany();
     await prisma.taskWatcher.deleteMany();
     await prisma.taskAttachment.deleteMany();
     await prisma.taskActivity.deleteMany();
@@ -778,5 +779,223 @@ describe('T-37 tasks CRUD, atomic keys, bulk update, comments, and activity', ()
       (await request(server).get(`/api/workspaces/subws/tasks/${sub2.key}`).set('Cookie', owner.cookie).expect(200)).body,
     );
     expect(sub2AfterParentDelete.task.parentId).toBeNull();
+  });
+
+  it('T-70: manages acyclic task dependencies (blocks, blocked_by, relates_to), cycle checks, blockedByCount, roles, and cascade delete', async () => {
+    const server = app.getHttpServer();
+    const owner = await signup('Owner', 'dep-owner@example.com');
+    const guest = await signup('Guest', 'dep-guest@example.com');
+    const otherOwner = await signup('Other', 'dep-other@example.com');
+
+    await request(server).post('/api/workspaces').set('Cookie', owner.cookie).send({name: 'Dep WS', slug: 'depws'}).expect(201);
+    await request(server).post('/api/workspaces').set('Cookie', otherOwner.cookie).send({name: 'Other WS', slug: 'otherdepws'}).expect(201);
+
+    const ws = await prisma.workspace.findUniqueOrThrow({where: {slug: 'depws'}});
+    await prisma.workspaceMember.create({data: {workspaceId: ws.id, userId: guest.id, role: 'guest'}});
+
+    const proj = (
+      await request(server).post('/api/workspaces/depws/projects').set('Cookie', owner.cookie).send({name: 'Dep', key: 'DEP'}).expect(201)
+    ).body;
+    const otherProj = (
+      await request(server)
+        .post('/api/workspaces/otherdepws/projects')
+        .set('Cookie', otherOwner.cookie)
+        .send({name: 'Other', key: 'OTH'})
+        .expect(201)
+    ).body;
+
+    const taskA = Task.parse(
+      (await request(server).post('/api/workspaces/depws/tasks').set('Cookie', owner.cookie).send({projectId: proj.id, title: 'Task A'}).expect(201))
+        .body,
+    );
+    const taskB = Task.parse(
+      (await request(server).post('/api/workspaces/depws/tasks').set('Cookie', owner.cookie).send({projectId: proj.id, title: 'Task B'}).expect(201))
+        .body,
+    );
+    const taskC = Task.parse(
+      (await request(server).post('/api/workspaces/depws/tasks').set('Cookie', owner.cookie).send({projectId: proj.id, title: 'Task C'}).expect(201))
+        .body,
+    );
+    const foreignTask = Task.parse(
+      (
+        await request(server)
+          .post('/api/workspaces/otherdepws/tasks')
+          .set('Cookie', otherOwner.cookie)
+          .send({projectId: otherProj.id, title: 'Foreign'})
+          .expect(201)
+      ).body,
+    );
+
+    // Self-link rejected (400)
+    const selfRes = await request(server)
+      .post(`/api/workspaces/depws/tasks/${taskA.key}/dependencies`)
+      .set('Cookie', owner.cookie)
+      .send({targetKey: taskA.key, type: 'blocks'})
+      .expect(400);
+    expect(selfRes.body).toEqual({code: 'invalid_request'});
+
+    // Cross-workspace target rejected (404)
+    const crossRes = await request(server)
+      .post(`/api/workspaces/depws/tasks/${taskA.key}/dependencies`)
+      .set('Cookie', owner.cookie)
+      .send({targetKey: foreignTask.key, type: 'blocks'})
+      .expect(404);
+    expect(crossRes.body).toEqual({code: 'task_not_found'});
+
+    // Guest cannot add dependency (403)
+    const guestAdd = await request(server)
+      .post(`/api/workspaces/depws/tasks/${taskA.key}/dependencies`)
+      .set('Cookie', guest.cookie)
+      .send({targetKey: taskB.key, type: 'blocks'})
+      .expect(403);
+    expect(guestAdd.body).toEqual({code: 'forbidden'});
+
+    // A blocks B
+    const depsA1 = TaskDependencies.parse(
+      (
+        await request(server)
+          .post(`/api/workspaces/depws/tasks/${taskA.key}/dependencies`)
+          .set('Cookie', owner.cookie)
+          .send({targetKey: taskB.key, type: 'blocks'})
+          .expect(201)
+      ).body,
+    );
+    expect(depsA1.blocks).toHaveLength(1);
+    expect(depsA1.blocks[0]!.key).toBe(taskB.key);
+
+    // Idempotent duplicate A blocks B does not create second row
+    const depsA1Dup = TaskDependencies.parse(
+      (
+        await request(server)
+          .post(`/api/workspaces/depws/tasks/${taskA.key}/dependencies`)
+          .set('Cookie', owner.cookie)
+          .send({targetKey: taskB.key, type: 'blocks'})
+          .expect(201)
+      ).body,
+    );
+    expect(depsA1Dup.blocks).toHaveLength(1);
+
+    // Direct 2-node cycle B blocks A -> 409 dependency_cycle
+    const directCycle = await request(server)
+      .post(`/api/workspaces/depws/tasks/${taskB.key}/dependencies`)
+      .set('Cookie', owner.cookie)
+      .send({targetKey: taskA.key, type: 'blocks'})
+      .expect(409);
+    expect(directCycle.body).toEqual({code: 'dependency_cycle'});
+
+    // C blocked_by B normalizes to B blocks C
+    const depsC1 = TaskDependencies.parse(
+      (
+        await request(server)
+          .post(`/api/workspaces/depws/tasks/${taskC.key}/dependencies`)
+          .set('Cookie', owner.cookie)
+          .send({targetKey: taskB.key, type: 'blocked_by'})
+          .expect(201)
+      ).body,
+    );
+    expect(depsC1.blockedBy).toHaveLength(1);
+    expect(depsC1.blockedBy[0]!.key).toBe(taskB.key);
+
+    // Transitive 3-node cycle C blocks A (and A blocked_by C) -> 409 dependency_cycle
+    const transCycle1 = await request(server)
+      .post(`/api/workspaces/depws/tasks/${taskC.key}/dependencies`)
+      .set('Cookie', owner.cookie)
+      .send({targetKey: taskA.key, type: 'blocks'})
+      .expect(409);
+    expect(transCycle1.body).toEqual({code: 'dependency_cycle'});
+
+    const transCycle2 = await request(server)
+      .post(`/api/workspaces/depws/tasks/${taskA.key}/dependencies`)
+      .set('Cookie', owner.cookie)
+      .send({targetKey: taskC.key, type: 'blocked_by'})
+      .expect(409);
+    expect(transCycle2.body).toEqual({code: 'dependency_cycle'});
+
+    // Symmetric relates_to deduplicates regardless of direction
+    const relFromA = TaskDependencies.parse(
+      (
+        await request(server)
+          .post(`/api/workspaces/depws/tasks/${taskA.key}/dependencies`)
+          .set('Cookie', owner.cookie)
+          .send({targetKey: taskC.key, type: 'relates_to'})
+          .expect(201)
+      ).body,
+    );
+    expect(relFromA.relatesTo).toHaveLength(1);
+    expect(relFromA.relatesTo[0]!.key).toBe(taskC.key);
+
+    const relFromC = TaskDependencies.parse(
+      (
+        await request(server)
+          .post(`/api/workspaces/depws/tasks/${taskC.key}/dependencies`)
+          .set('Cookie', owner.cookie)
+          .send({targetKey: taskA.key, type: 'relates_to'})
+          .expect(201)
+      ).body,
+    );
+    expect(relFromC.relatesTo).toHaveLength(1);
+    expect(relFromC.relatesTo[0]!.id).toBe(relFromA.relatesTo[0]!.id);
+
+    // blockedByCount on listTasks and getTaskDetail
+    const listBefore = TaskList.parse(
+      (await request(server).get('/api/workspaces/depws/tasks?project=DEP').set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(listBefore.tasks.find((t) => t.id === taskA.id)!.blockedByCount).toBe(0);
+    expect(listBefore.tasks.find((t) => t.id === taskB.id)!.blockedByCount).toBe(1);
+    expect(listBefore.tasks.find((t) => t.id === taskC.id)!.blockedByCount).toBe(1);
+
+    // Completing blocker A drops B's blockedByCount to 0 (both detail and list)
+    await request(server)
+      .patch(`/api/workspaces/depws/tasks/${taskA.key}`)
+      .set('Cookie', owner.cookie)
+      .send({statusId: 'done'})
+      .expect(200);
+
+    const detailB = TaskDetail.parse(
+      (await request(server).get(`/api/workspaces/depws/tasks/${taskB.key}`).set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(detailB.task.blockedByCount).toBe(0);
+    expect(detailB.dependencies.blockedBy).toHaveLength(1);
+    expect(detailB.dependencies.blocks).toHaveLength(1);
+
+    // Bulk completing B drops C's blockedByCount to 0
+    const bulkRes = TaskList.parse(
+      (
+        await request(server)
+          .patch('/api/workspaces/depws/tasks')
+          .set('Cookie', owner.cookie)
+          .send({taskIds: [taskB.id, taskC.id], statusId: 'done'})
+          .expect(200)
+      ).body,
+    );
+    expect(bulkRes.tasks.find((t) => t.id === taskC.id)!.blockedByCount).toBe(0);
+
+    // Guest cannot delete dependency (403)
+    const depId = depsA1.blocks[0]!.id;
+    await request(server)
+      .delete(`/api/workspaces/depws/tasks/${taskA.key}/dependencies/${depId}`)
+      .set('Cookie', guest.cookie)
+      .expect(403);
+
+    // Deleting dependency via unrelated task C returns 404
+    const wrongTaskDel = await request(server)
+      .delete(`/api/workspaces/depws/tasks/${taskC.key}/dependencies/${depId}`)
+      .set('Cookie', owner.cookie)
+      .expect(404);
+    expect(wrongTaskDel.body).toEqual({code: 'dependency_not_found'});
+
+    // Owner deletes dependency via taskA -> 204
+    await request(server)
+      .delete(`/api/workspaces/depws/tasks/${taskA.key}/dependencies/${depId}`)
+      .set('Cookie', owner.cookie)
+      .expect(204);
+
+    // Deleting taskB cascades its remaining dependency with taskC
+    await request(server).delete(`/api/workspaces/depws/tasks/${taskB.key}`).set('Cookie', owner.cookie).expect(204);
+    const detailCAfterDel = TaskDetail.parse(
+      (await request(server).get(`/api/workspaces/depws/tasks/${taskC.key}`).set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(detailCAfterDel.dependencies.blockedBy).toHaveLength(0);
+    expect(detailCAfterDel.dependencies.relatesTo).toHaveLength(1);
   });
 });

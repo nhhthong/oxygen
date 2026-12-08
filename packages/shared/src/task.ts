@@ -114,6 +114,7 @@ export const Task = z.object({
   labels: z.array(z.string()),
   subtaskCount: z.number().int().min(0).optional(),
   subtaskDoneCount: z.number().int().min(0).optional(),
+  blockedByCount: z.number().int().min(0).optional(),
   creatorId: z.string(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
@@ -238,6 +239,35 @@ export const ConfirmAttachmentRequest = PresignAttachmentRequest.extend({
 });
 export type ConfirmAttachmentRequest = z.infer<typeof ConfirmAttachmentRequest>;
 
+export const TaskDependencyType = z.enum(['blocks', 'blocked_by', 'relates_to']);
+export type TaskDependencyType = z.infer<typeof TaskDependencyType>;
+
+export const TaskDependencyItem = z.object({
+  id: z.string(),
+  taskId: z.string(),
+  key: TaskKey,
+  title: z.string(),
+  status: TaskStatus,
+});
+export type TaskDependencyItem = z.infer<typeof TaskDependencyItem>;
+
+export const TaskDependencies = z.object({
+  blocks: z.array(TaskDependencyItem),
+  blockedBy: z.array(TaskDependencyItem),
+  relatesTo: z.array(TaskDependencyItem),
+});
+export type TaskDependencies = z.infer<typeof TaskDependencies>;
+
+export const CreateTaskDependencyRequest = z.object({
+  targetKey: z
+    .string()
+    .trim()
+    .min(1)
+    .refine((s) => !s.includes('\0')),
+  type: TaskDependencyType,
+});
+export type CreateTaskDependencyRequest = z.infer<typeof CreateTaskDependencyRequest>;
+
 /** `GET /api/workspaces/:slug/tasks/:key`: a task with its comments and history, oldest first. */
 export const TaskDetail = z.object({
   task: Task,
@@ -246,6 +276,7 @@ export const TaskDetail = z.object({
   attachments: z.array(TaskAttachment).optional(),
   watcherIds: z.array(z.string()).default([]),
   subtasks: z.array(Task).default([]),
+  dependencies: TaskDependencies.default({blocks: [], blockedBy: [], relatesTo: []}),
 });
 export type TaskDetail = z.infer<typeof TaskDetail>;
 

@@ -2,6 +2,7 @@ import {Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req,
 import {
   BulkUpdateTasksRequest,
   CreateCommentRequest,
+  CreateTaskDependencyRequest,
   CreateTaskRequest,
   TaskListQuery,
   UpdateCommentRequest,
@@ -103,6 +104,28 @@ export class TasksController {
   @HttpCode(200)
   unwatchTask(@Req() req: WorkspaceRequest, @Param('key') key: string) {
     return this.tasksService.unwatchTask(req.workspace.id, key, req.user.id);
+  }
+
+  @Post(':key/dependencies')
+  @HttpCode(201)
+  @RequireWorkspaceRoles(...WORKSPACE_WRITERS)
+  addDependency(
+    @Req() req: WorkspaceRequest,
+    @Param('key') key: string,
+    @Body(new ZodValidationPipe(CreateTaskDependencyRequest)) body: CreateTaskDependencyRequest,
+  ) {
+    return this.tasksService.addDependency(req.workspace.id, key, body);
+  }
+
+  @Delete(':key/dependencies/:depId')
+  @HttpCode(204)
+  @RequireWorkspaceRoles(...WORKSPACE_WRITERS)
+  deleteDependency(
+    @Req() req: WorkspaceRequest,
+    @Param('key') key: string,
+    @Param('depId') depId: string,
+  ): Promise<void> {
+    return this.tasksService.deleteDependency(req.workspace.id, key, depId);
   }
 
   @Delete(':key')

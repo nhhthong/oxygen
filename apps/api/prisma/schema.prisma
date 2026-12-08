@@ -166,16 +166,31 @@ model Task {
   parent      Task?            @relation("TaskSubtasks", fields: [parentId], references: [id], onDelete: SetNull)
   subtasks    Task[]           @relation("TaskSubtasks")
   status      TaskStatus       @relation(fields: [statusId], references: [id])
-  comments    TaskComment[]
-  activity    TaskActivity[]
-  attachments TaskAttachment[]
-  watchers    TaskWatcher[]
+  comments     TaskComment[]
+  activity     TaskActivity[]
+  attachments  TaskAttachment[]
+  watchers     TaskWatcher[]
+  outgoingDeps TaskDependency[] @relation("TaskDepSource")
+  incomingDeps TaskDependency[] @relation("TaskDepTarget")
 
   @@unique([projectId, key])
   @@index([projectId, createdAt, id])
   @@index([parentId])
   @@index([statusId])
   @@index([assigneeId])
+}
+
+model TaskDependency {
+  id           String   @id @default(cuid())
+  sourceTaskId String
+  targetTaskId String
+  type         String
+  createdAt    DateTime @default(now())
+  sourceTask   Task     @relation("TaskDepSource", fields: [sourceTaskId], references: [id], onDelete: Cascade)
+  targetTask   Task     @relation("TaskDepTarget", fields: [targetTaskId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceTaskId, targetTaskId, type])
+  @@index([targetTaskId])
 }
 
 model TaskWatcher {
