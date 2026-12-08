@@ -335,10 +335,16 @@
       },
       "moveUp": "Move {name} up",
       "moveDown": "Move {name} down",
+      "deleteRow": "Delete {name}",
       "save": "Save",
       "saveRow": "Save {name}",
       "add": "Add status",
       "done": "Done",
+      "reassign": {
+        "prompt": "Move tasks from {name} to",
+        "confirm": "Move and delete",
+        "cancel": "Cancel"
+      },
       "errors": {
         "failed": "Could not update statuses."
       }

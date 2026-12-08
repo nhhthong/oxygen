@@ -2,6 +2,7 @@ import {
   CreateProjectRequest,
   CreateProjectStatusRequest,
   DEFAULT_TASK_STATUSES,
+  DeleteProjectStatusQuery,
   MEMBER_MANAGERS,
   ProjectColor,
   ReorderProjectStatusesRequest,
@@ -222,5 +223,41 @@ export const projectHandlers = [
       }
     }
     return HttpResponse.json(updated satisfies TaskStatus);
+  }),
+  http.delete('*/api/workspaces/:slug/projects/:key/statuses/:statusId', ({params, request}) => {
+    const access = workspaceAccess(db.sessionUserId, params.slug, MEMBER_MANAGERS);
+    if ('code' in access) return error(access.code, access.status);
+    const replacementParams = new URL(request.url).searchParams.getAll('replacementStatusId');
+    if (replacementParams.length > 1 || replacementParams.some((v) => v.includes('\0'))) {
+      return error('invalid_request', 400);
+    }
+    const rawReplacement = replacementParams[0];
+    const query = DeleteProjectStatusQuery.safeParse(
+      rawReplacement === undefined ? {} : {replacementStatusId: rawReplacement},
+    );
+    if (!query.success) return error('invalid_request', 400);
+    const key = String(params.key);
+    const statusId = String(params.statusId);
+    if (key.includes('\0')) return error('project_not_found', 404);
+    if (statusId.includes('\0')) return error('status_not_found', 404);
+    const project = db.projects.find((p) => p.workspaceId === access.workspace.id && p.key === key);
+    if (!project) return error('project_not_found', 404);
+    const target = project.statuses.find((s) => s.id === statusId);
+    if (!target) return error('status_not_found', 404);
+    if (project.statuses.length <= 1) return error('last_status', 409);
+    const replacement =
+      query.data.replacementStatusId !== undefined
+        ? project.statuses.find((s) => s.id === query.data.replacementStatusId && s.id !== target.id)
+        : undefined;
+    if (query.data.replacementStatusId !== undefined && !replacement) {
+      return error('invalid_status', 400);
+    }
+    const affected = db.tasks.filter((t) => t.projectId === project.id && t.status.id === target.id);
+    if (affected.length > 0) {
+      if (!replacement) return error('status_in_use', 409);
+      for (const task of affected) task.status = replacement;
+    }
+    project.statuses = project.statuses.filter((s) => s.id !== target.id);
+    return HttpResponse.json({statuses: project.statuses} satisfies ProjectStatusListResponse);
   }),
 ];

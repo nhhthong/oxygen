@@ -172,6 +172,51 @@ test.describe('project page', () => {
     await expect(page.getByRole('option', {name: 'QA Review'})).toBeVisible();
   });
 
+  test.describe('status deletion with reassignment', () => {
+    // First delete attempt on an in-use status returns 409 status_in_use to trigger the inline reassignment picker.
+    test.use({allowedConsoleError: /409.*\/api\/workspaces\/acme\/projects\/OXY\/statuses\/todo/});
+    test('Owner deletes an unused status directly and deletes an in-use status by reassigning tasks', async ({page}) => {
+      const t = en.Projects.statuses;
+      await page.goto('/acme/projects/OXY?view=board');
+      const main = page.getByRole('main');
+      const board = page.getByRole('list', {name: en.Board.label});
+      await expect(board.getByRole('listitem')).toHaveCount(6);
+      const todoCount = await board.getByRole('listitem', {name: 'Todo', exact: true}).getByRole('link').count();
+      const inProgressBefore = await board.getByRole('listitem', {name: 'In Progress', exact: true}).getByRole('link').count();
+      expect(todoCount).toBeGreaterThan(0);
+
+      await main.getByRole('button', {name: t.button}).click();
+      const dialog = page.getByRole('dialog', {name: t.dialogTitle});
+      await expect(dialog).toBeVisible();
+
+      // Add an unused status, then delete it directly
+      await dialog.getByRole('textbox', {name: t.fields.newName}).fill('Temp');
+      await dialog.getByRole('button', {name: t.add}).click();
+      await expect(dialog.getByRole('textbox', {name: t.fields.nameFor.replace('{name}', 'Temp')})).toBeVisible();
+      await dialog.getByRole('button', {name: t.deleteRow.replace('{name}', 'Temp')}).click();
+      await expect(dialog.getByRole('textbox', {name: t.fields.nameFor.replace('{name}', 'Temp')})).toHaveCount(0);
+
+      // Delete Todo (in use) -> inline reassignment prompt appears, pick In Progress and confirm
+      await dialog.getByRole('button', {name: t.deleteRow.replace('{name}', 'Todo')}).click();
+      const picker = dialog.getByRole('combobox', {name: t.reassign.prompt.replace('{name}', 'Todo')});
+      await expect(picker).toBeVisible();
+      await picker.click();
+      await page.getByRole('option', {name: 'In Progress', exact: true}).click();
+      await dialog.getByRole('button', {name: t.reassign.confirm}).click();
+      await expect(dialog.getByRole('textbox', {name: t.fields.nameFor.replace('{name}', 'Todo')})).toHaveCount(0);
+
+      await dialog.getByRole('button', {name: t.done, exact: true}).click();
+      await expect(dialog).toBeHidden();
+
+      // Kanban loses Todo column and In Progress now includes all reassigned Todo tasks
+      await expect(board.getByRole('listitem')).toHaveCount(5);
+      await expect(board.getByRole('listitem', {name: 'Todo', exact: true})).toHaveCount(0);
+      await expect(board.getByRole('listitem', {name: 'In Progress', exact: true}).getByRole('link')).toHaveCount(
+        inProgressBefore + todoCount,
+      );
+    });
+  });
+
   test.describe('member role', () => {
     test.beforeEach(({page}) => signIn(page, 'u_p2'));
     test('does not show Manage statuses, Edit, or Delete project buttons to Members', async ({page}) => {

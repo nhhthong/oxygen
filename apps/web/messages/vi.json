@@ -335,10 +335,16 @@
       },
       "moveUp": "Di chuyển {name} lên",
       "moveDown": "Di chuyển {name} xuống",
+      "deleteRow": "Xóa {name}",
       "save": "Lưu",
       "saveRow": "Lưu {name}",
       "add": "Thêm trạng thái",
       "done": "Xong",
+      "reassign": {
+        "prompt": "Chuyển công việc từ {name} sang",
+        "confirm": "Chuyển và xóa",
+        "cancel": "Hủy"
+      },
       "errors": {
         "failed": "Không cập nhật được trạng thái."
       }

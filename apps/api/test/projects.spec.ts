@@ -439,4 +439,94 @@ describe('T-36 projects, project members, and default task statuses', () => {
     await request(server).patch(`${base}/todo%00`).set('Cookie', owner.cookie).send({name: 'X'}).expect(404).expect({code: 'status_not_found'});
     await request(server).put('/api/workspaces/stws/projects/ALP%00/statuses/reorder').set('Cookie', owner.cookie).send({statusIds: reversed}).expect(404);
   });
+
+  it('T-60 deletes project statuses, reassigns tasks atomically, and enforces last_status and status_in_use', async () => {
+    const owner = await signup('Owner', 'dst-owner@oxygen.dev');
+    const admin = await signup('Admin', 'dst-admin@oxygen.dev');
+    const member = await signup('Member', 'dst-member@oxygen.dev');
+    const guest = await signup('Guest', 'dst-guest@oxygen.dev');
+    const outsider = await signup('Outsider', 'dst-outsider@oxygen.dev');
+
+    const server = app.getHttpServer();
+    await request(server).post('/api/workspaces').set('Cookie', owner.cookie).send({name: 'DstWs', slug: 'dstws'}).expect(201);
+    const ws = await prisma.workspace.findUniqueOrThrow({where: {slug: 'dstws'}});
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId: ws.id, userId: admin.id, role: 'admin'},
+        {workspaceId: ws.id, userId: member.id, role: 'member'},
+        {workspaceId: ws.id, userId: guest.id, role: 'guest'},
+      ],
+    });
+    const proj = (
+      await request(server).post('/api/workspaces/dstws/projects').set('Cookie', owner.cookie).send({name: 'Alpha', key: 'ALP'}).expect(201)
+    ).body;
+    const otherProj = (
+      await request(server).post('/api/workspaces/dstws/projects').set('Cookie', owner.cookie).send({name: 'Beta', key: 'BET'}).expect(201)
+    ).body;
+    const otherOnly = TaskStatus.parse(
+      (
+        await request(server)
+          .post('/api/workspaces/dstws/projects/BET/statuses')
+          .set('Cookie', owner.cookie)
+          .send({name: 'Beta Only', category: 'started'})
+          .expect(201)
+      ).body,
+    );
+    expect(otherProj.key).toBe('BET');
+
+    const base = '/api/workspaces/dstws/projects/ALP/statuses';
+
+    // Role checks & 404s
+    for (const cookie of [member.cookie, guest.cookie]) {
+      await request(server).delete(`${base}/canceled`).set('Cookie', cookie).expect(403).expect({code: 'forbidden'});
+    }
+    await request(server).delete(`${base}/canceled`).set('Cookie', outsider.cookie).expect(404);
+    await request(server).delete('/api/workspaces/dstws/projects/NOPE/statuses/canceled').set('Cookie', owner.cookie).expect(404);
+    await request(server).delete(`${base}/nope`).set('Cookie', owner.cookie).expect(404).expect({code: 'status_not_found'});
+    await request(server).delete(`${base}/canceled%00`).set('Cookie', owner.cookie).expect(404).expect({code: 'status_not_found'});
+
+    // Delete unused status directly -> 200 with contiguous positions 0..N-1
+    const afterUnused = ProjectStatusListResponse.parse(
+      (await request(server).delete(`${base}/canceled`).set('Cookie', admin.cookie).expect(200)).body,
+    );
+    expect(afterUnused.statuses.map((s) => s.id)).toEqual(['backlog', 'todo', 'in_progress', 'in_review', 'done']);
+    const dbAfterUnused = await prisma.taskStatus.findMany({where: {projectId: proj.id}, orderBy: {position: 'asc'}});
+    expect(dbAfterUnused.map((r) => r.position)).toEqual([0, 1, 2, 3, 4]);
+
+    // Create two tasks in default 'todo' status
+    const t1 = (await request(server).post('/api/workspaces/dstws/tasks').set('Cookie', owner.cookie).send({projectId: proj.id, title: 'T1'}).expect(201)).body;
+    const t2 = (await request(server).post('/api/workspaces/dstws/tasks').set('Cookie', owner.cookie).send({projectId: proj.id, title: 'T2'}).expect(201)).body;
+    expect([t1.status.id, t2.status.id]).toEqual(['todo', 'todo']);
+
+    // Deleting in-use status without replacement -> 409 status_in_use
+    await request(server).delete(`${base}/todo`).set('Cookie', owner.cookie).expect(409).expect({code: 'status_in_use'});
+
+    // Invalid, self, or cross-project replacementStatusId -> 400 invalid_status
+    await request(server).delete(`${base}/todo?replacementStatusId=todo`).set('Cookie', owner.cookie).expect(400).expect({code: 'invalid_status'});
+    await request(server).delete(`${base}/todo?replacementStatusId=nope`).set('Cookie', owner.cookie).expect(400).expect({code: 'invalid_status'});
+    await request(server)
+      .delete(`${base}/todo?replacementStatusId=${otherOnly.id}`)
+      .set('Cookie', owner.cookie)
+      .expect(400)
+      .expect({code: 'invalid_status'});
+
+    // Deleting in-use status with valid same-project replacementStatusId reassigns tasks atomically
+    const afterReassign = ProjectStatusListResponse.parse(
+      (await request(server).delete(`${base}/todo?replacementStatusId=in_progress`).set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(afterReassign.statuses.map((s) => s.id)).toEqual(['backlog', 'in_progress', 'in_review', 'done']);
+    for (const key of [t1.key, t2.key]) {
+      const detail = (await request(server).get(`/api/workspaces/dstws/tasks/${key}`).set('Cookie', owner.cookie).expect(200)).body;
+      expect(detail.task.status.id).toBe('in_progress');
+    }
+
+    // Delete remaining statuses down to 1, then deleting the last status -> 409 last_status
+    await request(server).delete(`${base}/backlog`).set('Cookie', owner.cookie).expect(200);
+    await request(server).delete(`${base}/in_review`).set('Cookie', owner.cookie).expect(200);
+    await request(server).delete(`${base}/done`).set('Cookie', owner.cookie).expect(200);
+    await request(server).delete(`${base}/in_progress`).set('Cookie', owner.cookie).expect(409).expect({code: 'last_status'});
+
+    const finalRows = await prisma.taskStatus.findMany({where: {projectId: proj.id}, orderBy: {position: 'asc'}});
+    expect(finalRows.map((r) => [r.slug, r.position])).toEqual([['in_progress', 0]]);
+  });
 });

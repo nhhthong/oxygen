@@ -87,7 +87,7 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 - backend: R0.7–R0.10, R2.1, R2.2. Cut: epic #82, tickets #83–#94 (two-way: ran). T-33 (#83)..T-44 (#94). Done.
 - ui-polish: R12.1–R12.6 (from `#114` / `.work/spec-ui-polish.md`). Cut: epic #115, tickets #116–#121 (two-way: ran). T-45 (#116)..T-50 (#121). Done.
 - task-crud: R13.1–R13.4. Cut: epic #130, T-51 (#131)..T-55 (#135) (two-way: ran). T-51..T-55 done. Done.
-- v2-core-readiness: R14.1, R14.2, R14.5, R14.6, R14.7 (R14.3, R14.4 wait on O-1). Cut: epic #142, T-56 (#143)..T-63 (#150) (two-way: ran). T-56 (#143): member removal unassigns tasks, Guest & MSW RBAC parity. T-57 (#144): project edit & archive across API, MSW, UI. T-58 (#145): project delete with storage cleanup & confirmation UI. T-59 (#146): custom per-project workflow statuses CRUD & reorder.
+- v2-core-readiness: R14.1, R14.2, R14.5, R14.6, R14.7 (R14.3, R14.4 wait on O-1). Cut: epic #142, T-56 (#143)..T-63 (#150) (two-way: ran). T-56 (#143): member removal unassigns tasks, Guest & MSW RBAC parity. T-57 (#144): project edit & archive across API, MSW, UI. T-58 (#145): project delete with storage cleanup & confirmation UI. T-59 (#146): custom per-project workflow statuses CRUD & reorder. T-60 (#147): delete custom status with atomic task reassignment.
 - v2-advanced-tasks: R15.2–R15.5 (R15.1 waits on O-3). not cut.
 - v2-collaboration: R17.1 (R17.2 waits on O-2). not cut.
 - v2-planning: R16.1–R16.3. not cut.

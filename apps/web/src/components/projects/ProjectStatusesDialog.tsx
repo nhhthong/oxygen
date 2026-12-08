@@ -2,7 +2,7 @@
 
 import {useState, type FormEvent} from 'react';
 import {useTranslations} from 'next-intl';
-import {ArrowDownIcon, ArrowUpIcon} from '@heroicons/react/24/outline';
+import {ArrowDownIcon, ArrowUpIcon, TrashIcon} from '@heroicons/react/24/outline';
 import {
   CreateProjectStatusRequest,
   TaskStatusCategory,
@@ -17,13 +17,15 @@ import {Button} from '@astryxdesign/core/Button';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Icon} from '@astryxdesign/core/Icon';
 import {Text} from '@astryxdesign/core/Text';
+import {ApiError} from '@/api/client';
 import {
   useCreateProjectStatus,
+  useDeleteProjectStatus,
   useReorderProjectStatuses,
   useUpdateProjectStatus,
 } from '@/api/projects';
 
-/** "Manage statuses": lets workspace Owners and Admins add, rename, recategorize, and reorder project statuses. */
+/** "Manage statuses": lets workspace Owners and Admins add, rename, recategorize, reorder, and delete project statuses. */
 export function ProjectStatusesDialog({
   ws,
   projectKey,
@@ -39,7 +41,7 @@ export function ProjectStatusesDialog({
 }) {
   const t = useTranslations('Projects.statuses');
   return (
-    <Dialog isOpen={isOpen} onOpenChange={onOpenChange} purpose="form" width={580}>
+    <Dialog isOpen={isOpen} onOpenChange={onOpenChange} purpose="form" width={620}>
       <DialogHeader title={t('dialogTitle')} onOpenChange={onOpenChange} />
       {isOpen && (
         <ProjectStatusesBody
@@ -68,18 +70,23 @@ function ProjectStatusesBody({
   const create = useCreateProjectStatus(ws, projectKey);
   const update = useUpdateProjectStatus(ws, projectKey);
   const reorder = useReorderProjectStatuses(ws, projectKey);
+  const remove = useDeleteProjectStatus(ws, projectKey);
   const [newName, setNewName] = useState('');
   const [newCategory, setNewCategory] = useState<TaskStatusCategory>('started');
+  const [reassigningId, setReassigningId] = useState<string | null>(null);
+  const [replacementId, setReplacementId] = useState('');
 
   const categoryOptions = TaskStatusCategory.options.map((c) => ({value: c, label: t(`categories.${c}`)}));
-  const isBusy = create.isPending || update.isPending || reorder.isPending;
-  const hasError = create.isError || update.isError || reorder.isError;
+  const isBusy = create.isPending || update.isPending || reorder.isPending || remove.isPending;
+  const isInUseError = remove.isError && remove.error instanceof ApiError && remove.error.code === 'status_in_use';
+  const hasError = create.isError || update.isError || reorder.isError || (remove.isError && !isInUseError);
   const parsedNew = CreateProjectStatusRequest.safeParse({name: newName, category: newCategory});
 
   const resetErrors = () => {
     create.reset();
     update.reset();
     reorder.reset();
+    remove.reset();
   };
 
   const move = (index: number, delta: -1 | 1) => {
@@ -98,6 +105,26 @@ function ProjectStatusesBody({
     create.mutate(parsedNew.data, {onSuccess: () => setNewName('')});
   };
 
+  const deleteStatus = (statusId: string, nextReplacementId?: string) => {
+    resetErrors();
+    remove.mutate(
+      {statusId, replacementStatusId: nextReplacementId},
+      {
+        onSuccess: () => {
+          setReassigningId(null);
+          setReplacementId('');
+        },
+        onError: (err) => {
+          if (!nextReplacementId && err instanceof ApiError && err.code === 'status_in_use') {
+            const fallback = statuses.find((s) => s.id !== statusId)?.id ?? '';
+            setReassigningId(statusId);
+            setReplacementId(fallback);
+          }
+        },
+      },
+    );
+  };
+
   return (
     <VStack gap={4} padding={4}>
       {hasError && <Banner status="error" title={t('errors.failed')} />}
@@ -107,15 +134,26 @@ function ProjectStatusesBody({
             key={`${status.id}:${status.name}:${status.category}`}
             status={status}
             categoryOptions={categoryOptions}
+            replacementOptions={statuses.filter((s) => s.id !== status.id).map((s) => ({value: s.id, label: s.name}))}
             isFirst={idx === 0}
             isLast={idx === statuses.length - 1}
+            canDelete={statuses.length > 1}
             isBusy={isBusy}
+            isReassigning={reassigningId === status.id}
+            replacementId={replacementId}
+            onReplacementChange={setReplacementId}
             onSave={(patch) => {
               resetErrors();
               update.mutate({statusId: status.id, ...patch});
             }}
             onMoveUp={() => move(idx, -1)}
             onMoveDown={() => move(idx, 1)}
+            onDelete={() => deleteStatus(status.id)}
+            onConfirmReassign={() => replacementId && deleteStatus(status.id, replacementId)}
+            onCancelReassign={() => {
+              remove.reset();
+              setReassigningId(null);
+            }}
           />
         ))}
       </VStack>
@@ -155,21 +193,37 @@ function ProjectStatusesBody({
 function StatusRow({
   status,
   categoryOptions,
+  replacementOptions,
   isFirst,
   isLast,
+  canDelete,
   isBusy,
+  isReassigning,
+  replacementId,
+  onReplacementChange,
   onSave,
   onMoveUp,
   onMoveDown,
+  onDelete,
+  onConfirmReassign,
+  onCancelReassign,
 }: {
   status: TaskStatus;
   categoryOptions: {value: TaskStatusCategory; label: string}[];
+  replacementOptions: {value: string; label: string}[];
   isFirst: boolean;
   isLast: boolean;
+  canDelete: boolean;
   isBusy: boolean;
+  isReassigning: boolean;
+  replacementId: string;
+  onReplacementChange: (id: string) => void;
   onSave: (patch: UpdateProjectStatusRequest) => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
+  onDelete: () => void;
+  onConfirmReassign: () => void;
+  onCancelReassign: () => void;
 }) {
   const t = useTranslations('Projects.statuses');
   const [name, setName] = useState(status.name);
@@ -182,46 +236,81 @@ function StatusRow({
   });
 
   return (
-    <HStack gap={2} vAlign="center">
-      <TextInput
-        label={t('fields.nameFor', {name: status.name})}
-        isLabelHidden
-        value={name}
-        onChange={setName}
-      />
-      <Selector
-        label={t('fields.categoryFor', {name: status.name})}
-        isLabelHidden
-        options={categoryOptions}
-        value={category}
-        onChange={(v) => v && setCategory(v as TaskStatusCategory)}
-      />
-      <Button
-        label={t('moveUp', {name: status.name})}
-        variant="ghost"
-        size="sm"
-        isIconOnly
-        icon={<Icon icon={ArrowUpIcon} size="sm" />}
-        isDisabled={isFirst || isBusy}
-        onClick={onMoveUp}
-      />
-      <Button
-        label={t('moveDown', {name: status.name})}
-        variant="ghost"
-        size="sm"
-        isIconOnly
-        icon={<Icon icon={ArrowDownIcon} size="sm" />}
-        isDisabled={isLast || isBusy}
-        onClick={onMoveDown}
-      />
-      <Button
-        label={t('saveRow', {name: status.name})}
-        variant="secondary"
-        size="sm"
-        isDisabled={!dirty || !parsed.success || isBusy}
-        onClick={() => parsed.success && onSave(parsed.data)}>
-        {t('save')}
-      </Button>
-    </HStack>
+    <VStack gap={2}>
+      <HStack gap={2} vAlign="center">
+        <TextInput
+          label={t('fields.nameFor', {name: status.name})}
+          isLabelHidden
+          value={name}
+          onChange={setName}
+        />
+        <Selector
+          label={t('fields.categoryFor', {name: status.name})}
+          isLabelHidden
+          options={categoryOptions}
+          value={category}
+          onChange={(v) => v && setCategory(v as TaskStatusCategory)}
+        />
+        <Button
+          label={t('moveUp', {name: status.name})}
+          variant="ghost"
+          size="sm"
+          isIconOnly
+          icon={<Icon icon={ArrowUpIcon} size="sm" />}
+          isDisabled={isFirst || isBusy}
+          onClick={onMoveUp}
+        />
+        <Button
+          label={t('moveDown', {name: status.name})}
+          variant="ghost"
+          size="sm"
+          isIconOnly
+          icon={<Icon icon={ArrowDownIcon} size="sm" />}
+          isDisabled={isLast || isBusy}
+          onClick={onMoveDown}
+        />
+        <Button
+          label={t('saveRow', {name: status.name})}
+          variant="secondary"
+          size="sm"
+          isDisabled={!dirty || !parsed.success || isBusy}
+          onClick={() => parsed.success && onSave(parsed.data)}>
+          {t('save')}
+        </Button>
+        <Button
+          label={t('deleteRow', {name: status.name})}
+          variant="ghost"
+          size="sm"
+          isIconOnly
+          icon={<Icon icon={TrashIcon} size="sm" />}
+          isDisabled={!canDelete || isBusy}
+          onClick={onDelete}
+        />
+      </HStack>
+      {isReassigning && (
+        <HStack gap={2} vAlign="end">
+          <Selector
+            label={t('reassign.prompt', {name: status.name})}
+            options={replacementOptions}
+            value={replacementId}
+            onChange={(v) => v && onReplacementChange(v)}
+          />
+          <Button
+            label={t('reassign.confirm')}
+            variant="destructive"
+            size="sm"
+            isDisabled={!replacementId || isBusy}
+            onClick={onConfirmReassign}
+          />
+          <Button
+            label={t('reassign.cancel')}
+            variant="ghost"
+            size="sm"
+            isDisabled={isBusy}
+            onClick={onCancelReassign}
+          />
+        </HStack>
+      )}
+    </VStack>
   );
 }
