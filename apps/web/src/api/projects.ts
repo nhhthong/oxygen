@@ -1,5 +1,6 @@
 import {ProjectDetail, ProjectList, ProjectSummary, type CreateProjectRequest, type UpdateProjectRequest} from '@oxygen-pm/shared';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {z} from 'zod';
 import {apiRequest} from './client';
 
 export function useProjects(slug: string) {
@@ -38,5 +39,25 @@ export function useUpdateProject(slug: string, key: string) {
         response: ProjectSummary,
       }),
     onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug]}),
+  });
+}
+
+/** Permanently deletes a project and refreshes workspace queries without refetching the deleted project detail. */
+export function useDeleteProject(slug: string, key: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiRequest(`/workspaces/${encodeURIComponent(slug)}/projects/${encodeURIComponent(key)}`, {
+        method: 'DELETE',
+        response: z.undefined(),
+      }),
+    onSuccess: () => {
+      void queryClient.cancelQueries({queryKey: ['workspaces', slug, 'projects', key]});
+      void queryClient.invalidateQueries({queryKey: ['workspaces', slug, 'projects', key], refetchType: 'none'});
+      void queryClient.invalidateQueries({
+        queryKey: ['workspaces', slug],
+        predicate: (q) => !(q.queryKey[2] === 'projects' && q.queryKey[3] === key),
+      });
+    },
   });
 }

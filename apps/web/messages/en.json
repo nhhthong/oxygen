@@ -304,6 +304,16 @@
       },
       "cancel": "Cancel",
       "save": "Save changes"
+    },
+    "delete": {
+      "button": "Delete project",
+      "dialogTitle": "Delete {name}?",
+      "description": "This permanently deletes project {key} and all of its tasks, comments, activity, and attachments. This cannot be undone.",
+      "cancel": "Cancel",
+      "confirm": "Delete project",
+      "errors": {
+        "failed": "Could not delete the project."
+      }
     }
   },
   "Tasks": {

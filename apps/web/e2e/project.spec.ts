@@ -104,13 +104,35 @@ test.describe('project page', () => {
     await expect(main.locator('[data-color="purple"]', {hasText: 'OXY'})).toBeVisible();
   });
 
+  test('Owner deletes a project via confirmation dialog and redirects to the projects list', async ({page}) => {
+    const t = en.Projects.delete;
+    await page.goto('/acme/projects/OXY');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', {level: 1, name: 'Oxygen Web'})).toBeVisible();
+
+    await main.getByRole('button', {name: t.button}).click();
+    const dialog = page.getByRole('alertdialog', {name: t.dialogTitle.replace('{name}', 'Oxygen Web')});
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', {name: t.cancel}).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL('/acme/projects/OXY');
+
+    await main.getByRole('button', {name: t.button}).click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', {name: t.confirm}).click();
+
+    await expect(page).toHaveURL('/acme/projects');
+    await expect(page.getByRole('main').getByRole('link', {name: 'Oxygen Web'})).toHaveCount(0);
+  });
+
   test.describe('member role', () => {
     test.beforeEach(({page}) => signIn(page, 'u_p2'));
-    test('does not show Edit project button to Members', async ({page}) => {
+    test('does not show Edit or Delete project buttons to Members', async ({page}) => {
       await page.goto('/acme/projects/OXY');
       const main = page.getByRole('main');
       await expect(main.getByRole('heading', {level: 1, name: 'Oxygen Web'})).toBeVisible();
       await expect(main.getByRole('button', {name: en.Projects.edit.button})).toHaveCount(0);
+      await expect(main.getByRole('button', {name: en.Projects.delete.button})).toHaveCount(0);
     });
   });
 
