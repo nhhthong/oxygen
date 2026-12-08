@@ -277,4 +277,77 @@ describe('projectHandlers access (T-56)', () => {
       db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_st');
     }
   });
+
+  it('deletes project statuses, reassigns tasks, and enforces last_status and status_in_use (T-60)', async () => {
+    const origStatuses = project.statuses.map((s) => ({...s}));
+    const origTaskStatuses = db.tasks.filter((t) => t.projectId === project.id).map((t) => [t.id, {...t.status}] as const);
+    db.memberships.push({userId: 'u_guest_dst', workspaceId: 'w_acme', role: 'guest'});
+    const base = 'http://localhost/api/workspaces/acme/projects/OXY/statuses';
+    try {
+      const session = vi.spyOn(db, 'sessionUserId', 'get');
+      for (const userId of ['u_p2', 'u_guest_dst']) {
+        session.mockReturnValue(userId);
+        const res = await fetch(`${base}/canceled`, {method: 'DELETE'});
+        expect(res.status).toBe(403);
+        expect(await res.json()).toEqual({code: 'forbidden'});
+      }
+      session.mockReturnValue('u_outsider_dst');
+      expect((await fetch(`${base}/canceled`, {method: 'DELETE'})).status).toBe(404);
+
+      session.mockReturnValue('u_ada');
+      expect((await fetch(`${base}/nope`, {method: 'DELETE'})).status).toBe(404);
+      expect((await fetch(`${base}/canceled%00`, {method: 'DELETE'})).status).toBe(404);
+
+      // Delete unused status directly
+      const created = await fetch(base, {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({name: 'Unused', category: 'backlog'}),
+      });
+      expect(created.status).toBe(201);
+      const unused = await fetch(`${base}/unused`, {method: 'DELETE'});
+      expect(unused.status).toBe(200);
+      expect(ProjectStatusListResponse.parse(await unused.json()).statuses.map((s) => s.id)).not.toContain('unused');
+
+      // Status with tasks -> 409 status_in_use without replacement, 400 on self/unknown replacement
+      const todoTasks = db.tasks.filter((t) => t.projectId === project.id && t.status.id === 'todo');
+      expect(todoTasks.length).toBeGreaterThan(0);
+      const inUse = await fetch(`${base}/todo`, {method: 'DELETE'});
+      expect(inUse.status).toBe(409);
+      expect(await inUse.json()).toEqual({code: 'status_in_use'});
+
+      const selfRep = await fetch(`${base}/todo?replacementStatusId=todo`, {method: 'DELETE'});
+      expect(selfRep.status).toBe(400);
+      expect(await selfRep.json()).toEqual({code: 'invalid_status'});
+
+      const badRep = await fetch(`${base}/todo?replacementStatusId=nope`, {method: 'DELETE'});
+      expect(badRep.status).toBe(400);
+      expect(await badRep.json()).toEqual({code: 'invalid_status'});
+
+      // Valid replacement moves tasks and deletes status
+      const reassigned = await fetch(`${base}/todo?replacementStatusId=in_progress`, {method: 'DELETE'});
+      expect(reassigned.status).toBe(200);
+      expect(ProjectStatusListResponse.parse(await reassigned.json()).statuses.map((s) => s.id)).not.toContain('todo');
+      expect(todoTasks.every((t) => t.status.id === 'in_progress')).toBe(true);
+
+      // Delete down to last status -> 409 last_status
+      while (project.statuses.length > 1) {
+        const drop = project.statuses[0]!;
+        const keep = project.statuses[1]!;
+        const res = await fetch(`${base}/${drop.id}?replacementStatusId=${keep.id}`, {method: 'DELETE'});
+        expect(res.status).toBe(200);
+      }
+      const last = await fetch(`${base}/${project.statuses[0]!.id}`, {method: 'DELETE'});
+      expect(last.status).toBe(409);
+      expect(await last.json()).toEqual({code: 'last_status'});
+    } finally {
+      project.statuses = origStatuses;
+      const byId = new Map(origTaskStatuses);
+      for (const t of db.tasks) {
+        const prev = byId.get(t.id);
+        if (prev) t.status = prev;
+      }
+      db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_dst');
+    }
+  });
 });

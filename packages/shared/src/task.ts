@@ -38,6 +38,11 @@ export const ReorderProjectStatusesRequest = z.object({
 });
 export type ReorderProjectStatusesRequest = z.infer<typeof ReorderProjectStatusesRequest>;
 
+export const DeleteProjectStatusQuery = z.object({
+  replacementStatusId: z.string().min(1).optional(),
+});
+export type DeleteProjectStatusQuery = z.infer<typeof DeleteProjectStatusQuery>;
+
 export const ProjectStatusListResponse = z.object({
   statuses: z.array(TaskStatus),
 });

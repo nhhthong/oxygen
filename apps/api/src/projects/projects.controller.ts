@@ -1,7 +1,8 @@
-import {Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Req, UseGuards} from '@nestjs/common';
+import {Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req, UseGuards} from '@nestjs/common';
 import {
   CreateProjectRequest,
   CreateProjectStatusRequest,
+  DeleteProjectStatusQuery,
   MEMBER_MANAGERS,
   ReorderProjectStatusesRequest,
   UpdateProjectRequest,
@@ -85,5 +86,16 @@ export class ProjectsController {
     @Body(new ZodValidationPipe(UpdateProjectStatusRequest)) body: UpdateProjectStatusRequest,
   ) {
     return this.projectsService.updateStatus(req.workspace.id, key, statusId, body);
+  }
+
+  @Delete(':key/statuses/:statusId')
+  @RequireWorkspaceRoles(...MEMBER_MANAGERS)
+  deleteStatus(
+    @Req() req: WorkspaceRequest,
+    @Param('key') key: string,
+    @Param('statusId') statusId: string,
+    @Query(new ZodValidationPipe(DeleteProjectStatusQuery)) query: DeleteProjectStatusQuery,
+  ) {
+    return this.projectsService.deleteStatus(req.workspace.id, key, statusId, query.replacementStatusId);
   }
 }

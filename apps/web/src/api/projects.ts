@@ -113,3 +113,18 @@ export function useReorderProjectStatuses(slug: string, key: string) {
     onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug]}),
   });
 }
+
+/** Deletes a project's workflow status, optionally reassigning its tasks, and refreshes workspace queries. */
+export function useDeleteProjectStatus(slug: string, key: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({statusId, replacementStatusId}: {statusId: string; replacementStatusId?: string}) => {
+      const qs = replacementStatusId ? `?replacementStatusId=${encodeURIComponent(replacementStatusId)}` : '';
+      return apiRequest(
+        `/workspaces/${encodeURIComponent(slug)}/projects/${encodeURIComponent(key)}/statuses/${encodeURIComponent(statusId)}${qs}`,
+        {method: 'DELETE', response: ProjectStatusListResponse},
+      );
+    },
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug]}),
+  });
+}

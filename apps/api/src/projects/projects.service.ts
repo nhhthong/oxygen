@@ -344,4 +344,66 @@ export class ProjectsService {
       };
     });
   }
+
+  async deleteStatus(
+    workspaceId: string,
+    key: string,
+    statusId: string,
+    replacementStatusId?: string,
+  ): Promise<ProjectStatusListResponse> {
+    if (statusId.includes('\0')) {
+      throw new NotFoundException({code: 'status_not_found'} satisfies ApiErrorBody);
+    }
+    return this.prisma.$transaction(async (tx) => {
+      // Align with Workspace -> Project -> Task lock hierarchy so concurrent removeMember (Workspace FOR UPDATE) cannot deadlock.
+      await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspaceId} FOR SHARE`;
+      const projectId = await this.lockProject(tx, workspaceId, key);
+      // Lock all project tasks in deterministic order so concurrent task mutations cannot assign to the deleted status.
+      await tx.$queryRaw`
+        SELECT id FROM "Task"
+        WHERE "projectId" = ${projectId}
+        ORDER BY id
+        FOR UPDATE
+      `;
+      const existing = await tx.taskStatus.findMany({where: {projectId}, orderBy: {position: 'asc'}});
+      const target = existing.find((s) => s.slug === statusId);
+      if (!target) {
+        throw new NotFoundException({code: 'status_not_found'} satisfies ApiErrorBody);
+      }
+      if (existing.length <= 1) {
+        throw new ConflictException({code: 'last_status'} satisfies ApiErrorBody);
+      }
+      const replacement =
+        replacementStatusId !== undefined
+          ? existing.find((s) => s.slug === replacementStatusId && s.id !== target.id)
+          : undefined;
+      if (replacementStatusId !== undefined && !replacement) {
+        throw new BadRequestException({code: 'invalid_status'} satisfies ApiErrorBody);
+      }
+      const taskCount = await tx.task.count({where: {projectId, statusId: target.id}});
+      if (taskCount > 0) {
+        if (!replacement) {
+          throw new ConflictException({code: 'status_in_use'} satisfies ApiErrorBody);
+        }
+        await tx.task.updateMany({
+          where: {projectId, statusId: target.id},
+          data: {statusId: replacement.id},
+        });
+      }
+      await tx.taskStatus.delete({where: {id: target.id}});
+      const remaining = existing.filter((s) => s.id !== target.id);
+      await Promise.all(
+        remaining.map((s, position) =>
+          s.position === position ? Promise.resolve() : tx.taskStatus.update({where: {id: s.id}, data: {position}}),
+        ),
+      );
+      return {
+        statuses: remaining.map((s) => ({
+          id: s.slug,
+          name: s.name,
+          category: s.category as TaskStatusCategory,
+        })),
+      };
+    });
+  }
 }
