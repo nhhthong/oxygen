@@ -17,11 +17,12 @@ import {
   PresignAttachmentRequest,
   type PresignAttachmentResponse,
   type TaskAttachment,
+  WORKSPACE_WRITERS,
 } from '@oxygen-pm/shared';
 import {Prisma} from '@prisma/client';
 import {randomUUID} from 'node:crypto';
 import {AuthGuard} from '../auth/auth.guard';
-import {WorkspaceMemberGuard, type WorkspaceRequest} from '../common/workspace-member.guard';
+import {RequireWorkspaceRoles, WorkspaceMemberGuard, type WorkspaceRequest} from '../common/workspace-member.guard';
 import {ZodValidationPipe} from '../common/zod-validation.pipe';
 import {PrismaService} from '../prisma/prisma.service';
 import {StorageService} from './storage';
@@ -50,6 +51,7 @@ export class FilesController {
 
   @Post('presign')
   @HttpCode(200)
+  @RequireWorkspaceRoles(...WORKSPACE_WRITERS)
   async presign(
     @Req() req: WorkspaceRequest,
     @Param('key') key: string,
@@ -64,6 +66,7 @@ export class FilesController {
 
   @Post()
   @HttpCode(201)
+  @RequireWorkspaceRoles(...WORKSPACE_WRITERS)
   async confirm(
     @Req() req: WorkspaceRequest,
     @Param('key') key: string,

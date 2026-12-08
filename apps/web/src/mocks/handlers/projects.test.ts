@@ -1,7 +1,8 @@
 import {DEFAULT_TASK_STATUSES, ProjectSummary, type Task} from '@oxygen-pm/shared';
-import {describe, expect, it} from 'vitest';
+import {setupServer} from 'msw/node';
+import {afterAll, afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {db} from '../db';
-import {createProject, summarize} from './projects';
+import {createProject, projectHandlers, summarize} from './projects';
 
 const status = (id: string) => DEFAULT_TASK_STATUSES.find((s) => s.id === id)!;
 const project = db.projects.find((p) => p.key === 'OXY')!;
@@ -50,5 +51,45 @@ describe('createProject', () => {
     expect(result).toMatchObject({key: 'DSN', name: 'Design', status: 'active', leadId: 'u_p1', memberIds: ['u_p1'], progress: 0});
     expect(used).not.toContain(result.color);
     expect(db.projects.find((p) => p.key === 'DSN')!.statuses).toEqual(DEFAULT_TASK_STATUSES);
+  });
+});
+
+describe('projectHandlers access (T-56)', () => {
+  const server = setupServer(...projectHandlers);
+  beforeAll(() => server.listen({onUnhandledFrame: 'error'}));
+  afterEach(() => vi.restoreAllMocks());
+  afterAll(() => server.close());
+
+  it('rejects non-members with 404 workspace_not_found and restricts Guests to reads', async () => {
+    db.memberships.push({userId: 'u_guest_p', workspaceId: 'w_acme', role: 'guest'});
+    try {
+      const session = vi.spyOn(db, 'sessionUserId', 'get');
+      session.mockReturnValue('u_outsider_p');
+      for (const res of [
+        await fetch('http://localhost/api/workspaces/acme/projects'),
+        await fetch('http://localhost/api/workspaces/acme/projects/OXY'),
+        await fetch('http://localhost/api/workspaces/acme/projects', {
+          method: 'POST',
+          headers: {'content-type': 'application/json'},
+          body: JSON.stringify({name: 'Nope', key: 'NOP', description: ''}),
+        }),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(await res.json()).toEqual({code: 'workspace_not_found'});
+      }
+
+      session.mockReturnValue('u_guest_p');
+      const createRes = await fetch('http://localhost/api/workspaces/acme/projects', {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({name: 'Guest', key: 'GST', description: ''}),
+      });
+      expect(createRes.status).toBe(403);
+      expect(await createRes.json()).toEqual({code: 'forbidden'});
+      expect((await fetch('http://localhost/api/workspaces/acme/projects')).status).toBe(200);
+      expect((await fetch('http://localhost/api/workspaces/acme/projects/OXY')).status).toBe(200);
+    } finally {
+      db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_p');
+    }
   });
 });

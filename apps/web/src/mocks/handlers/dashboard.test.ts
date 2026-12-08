@@ -1,7 +1,8 @@
 import {DEFAULT_TASK_STATUSES, type Task} from '@oxygen-pm/shared';
-import {describe, expect, it} from 'vitest';
+import {setupServer} from 'msw/node';
+import {afterAll, afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {db, type MockProject} from '../db';
-import {summarizeDashboard} from './dashboard';
+import {dashboardHandlers, summarizeDashboard} from './dashboard';
 import {summarize} from './projects';
 
 const now = new Date('2026-12-04T12:00:00.000Z');
@@ -79,5 +80,28 @@ describe('recent activity', () => {
     const source = db.activity.find((a) => a.id === first.id)!;
     expect(first.taskKey).toBe(db.tasks.find((t) => t.id === source.taskId)!.key);
     expect(first.actorName).toBe(db.users.find((u) => u.id === source.actorId)!.name);
+  });
+});
+
+describe('dashboardHandlers access (T-56)', () => {
+  const server = setupServer(...dashboardHandlers);
+  beforeAll(() => server.listen({onUnhandledFrame: 'error'}));
+  afterEach(() => vi.restoreAllMocks());
+  afterAll(() => server.close());
+
+  it('rejects non-members with 404 workspace_not_found and allows Guests to read', async () => {
+    db.memberships.push({userId: 'u_guest_d', workspaceId: 'w_acme', role: 'guest'});
+    try {
+      const session = vi.spyOn(db, 'sessionUserId', 'get');
+      session.mockReturnValue('u_outsider_d');
+      const outsiderRes = await fetch('http://localhost/api/workspaces/acme/dashboard?range=7');
+      expect(outsiderRes.status).toBe(404);
+      expect(await outsiderRes.json()).toEqual({code: 'workspace_not_found'});
+
+      session.mockReturnValue('u_guest_d');
+      expect((await fetch('http://localhost/api/workspaces/acme/dashboard?range=7')).status).toBe(200);
+    } finally {
+      db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_d');
+    }
   });
 });

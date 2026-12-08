@@ -90,6 +90,9 @@ export type MemberList = z.infer<typeof MemberList>;
 /** Roles that manage members: invite, change roles, remove. Only an Owner grants or changes the Owner role. */
 export const MEMBER_MANAGERS = ['owner', 'admin'] as const;
 
+/** Roles that can create or edit projects, tasks, comments, and attachments (Guests are read-only). */
+export const WORKSPACE_WRITERS = ['owner', 'admin', 'member'] as const;
+
 /** Body of `PATCH /api/workspaces/:slug/members/:userId`. */
 export const UpdateMemberRoleRequest = z.object({role: WorkspaceRole});
 export type UpdateMemberRoleRequest = z.infer<typeof UpdateMemberRoleRequest>;

@@ -5,9 +5,10 @@ import {
   CreateTaskRequest,
   TaskListQuery,
   UpdateTaskRequest,
+  WORKSPACE_WRITERS,
 } from '@oxygen-pm/shared';
 import {AuthGuard} from '../auth/auth.guard';
-import {WorkspaceMemberGuard, type WorkspaceRequest} from '../common/workspace-member.guard';
+import {RequireWorkspaceRoles, WorkspaceMemberGuard, type WorkspaceRequest} from '../common/workspace-member.guard';
 import {ZodValidationPipe} from '../common/zod-validation.pipe';
 import {TasksService} from './tasks.service';
 
@@ -18,6 +19,7 @@ export class TasksController {
 
   @Post()
   @HttpCode(201)
+  @RequireWorkspaceRoles(...WORKSPACE_WRITERS)
   createTask(
     @Req() req: WorkspaceRequest,
     @Body(new ZodValidationPipe(CreateTaskRequest)) body: CreateTaskRequest,
@@ -26,6 +28,7 @@ export class TasksController {
   }
 
   @Patch()
+  @RequireWorkspaceRoles(...WORKSPACE_WRITERS)
   bulkUpdate(
     @Req() req: WorkspaceRequest,
     @Body(new ZodValidationPipe(BulkUpdateTasksRequest)) body: BulkUpdateTasksRequest,
@@ -47,6 +50,7 @@ export class TasksController {
   }
 
   @Patch(':key')
+  @RequireWorkspaceRoles(...WORKSPACE_WRITERS)
   updateTask(
     @Req() req: WorkspaceRequest,
     @Param('key') key: string,
@@ -57,6 +61,7 @@ export class TasksController {
 
   @Post(':key/comments')
   @HttpCode(201)
+  @RequireWorkspaceRoles(...WORKSPACE_WRITERS)
   addComment(
     @Req() req: WorkspaceRequest,
     @Param('key') key: string,
