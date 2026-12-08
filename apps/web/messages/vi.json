@@ -74,6 +74,24 @@
     "successBody": "Mật khẩu của bạn đã được thay đổi. Bạn có thể đăng nhập bằng mật khẩu mới.",
     "failed": "Đã có lỗi xảy ra. Hãy thử lại."
   },
+  "Invite": {
+    "loading": "Đang tải lời mời...",
+    "title": "Bạn được mời tham gia {workspace}",
+    "subtitle": "Lời mời dành cho {email}",
+    "unauthenticatedBody": "Đăng nhập hoặc tạo tài khoản với {email} để tham gia workspace này.",
+    "signIn": "Đăng nhập",
+    "signUp": "Tạo tài khoản",
+    "accept": "Chấp nhận lời mời",
+    "mismatchTitle": "Tài khoản không khớp",
+    "mismatchBody": "Bạn đang đăng nhập bằng {signedInEmail}, nhưng lời mời này được gửi tới {invitedEmail}.",
+    "switchAccount": "Đổi tài khoản",
+    "notFoundTitle": "Không tìm thấy lời mời",
+    "notFoundBody": "Liên kết lời mời này không hợp lệ hoặc đã được sử dụng.",
+    "expiredTitle": "Lời mời đã hết hạn",
+    "expiredBody": "Lời mời này đã hết hạn. Hãy nhờ quản trị viên workspace gửi lời mời mới.",
+    "backToLogin": "Quay lại đăng nhập",
+    "failed": "Đã có lỗi xảy ra. Hãy thử lại."
+  },
   "WorkspaceHome": {
     "notFoundTitle": "Không tìm thấy workspace",
     "notFoundBody": "Không có workspace nào tại “{slug}”.",

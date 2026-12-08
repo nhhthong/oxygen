@@ -74,6 +74,24 @@
     "successBody": "Your password has been changed. You can now log in with your new password.",
     "failed": "Something went wrong. Try again."
   },
+  "Invite": {
+    "loading": "Loading invitation...",
+    "title": "You're invited to {workspace}",
+    "subtitle": "Invitation for {email}",
+    "unauthenticatedBody": "Sign in or create an account with {email} to join this workspace.",
+    "signIn": "Sign in",
+    "signUp": "Create account",
+    "accept": "Accept invitation",
+    "mismatchTitle": "Wrong account",
+    "mismatchBody": "You are signed in as {signedInEmail}, but this invite was sent to {invitedEmail}.",
+    "switchAccount": "Switch account",
+    "notFoundTitle": "Invitation not found",
+    "notFoundBody": "This invitation link is invalid or has already been used.",
+    "expiredTitle": "Invitation expired",
+    "expiredBody": "This invitation has expired. Ask a workspace admin to send a new invite.",
+    "backToLogin": "Back to log in",
+    "failed": "Something went wrong. Try again."
+  },
   "WorkspaceHome": {
     "notFoundTitle": "Workspace not found",
     "notFoundBody": "There is no workspace at “{slug}”.",

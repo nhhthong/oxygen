@@ -1,5 +1,7 @@
 import {
+  AcceptInviteResponse,
   InviteMembersResponse,
+  InvitePreviewResponse,
   Workspace,
   WorkspaceHome,
   type CreateWorkspaceRequest,
@@ -37,5 +39,37 @@ export function useInviteMembers(slug: string) {
   return useMutation({
     mutationFn: (body: InviteMembersRequest) => inviteMembers(slug, body),
     onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug, 'invites']}),
+  });
+}
+
+export function getInvitePreview(token: string) {
+  return apiRequest(`/invites/${encodeURIComponent(token)}`, {response: InvitePreviewResponse});
+}
+
+export function useInvitePreview(token: string) {
+  return useQuery({
+    queryKey: ['invites', token],
+    queryFn: () => getInvitePreview(token),
+    enabled: token.length > 0,
+    retry: false,
+  });
+}
+
+export function acceptInvite(token: string) {
+  return apiRequest(`/invites/${encodeURIComponent(token)}/accept`, {
+    method: 'POST',
+    response: AcceptInviteResponse,
+  });
+}
+
+export function useAcceptInvite(token: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => acceptInvite(token),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({queryKey: ['session']}),
+        queryClient.invalidateQueries({queryKey: ['workspaces']}),
+      ]),
   });
 }

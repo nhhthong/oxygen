@@ -1,7 +1,7 @@
 'use client';
 
 import {Suspense, useState} from 'react';
-import {useRouter} from 'next/navigation';
+import {useRouter, useSearchParams} from 'next/navigation';
 import {useTranslations} from 'next-intl';
 import {LoginRequest} from '@oxygen-pm/shared';
 import {VStack} from '@astryxdesign/core/Layout';
@@ -12,13 +12,17 @@ import {Link} from '@astryxdesign/core/Link';
 import {Banner} from '@astryxdesign/core/Banner';
 import {ApiError} from '@/api/client';
 import {useLogin} from '@/api/auth';
+import {safeNextPath} from '@/lib/safeNext';
 import {AuthSplit} from '@/components/auth/AuthSplit';
 import {OAuthButtons} from '@/components/auth/OAuthButtons';
 import {OAuthReturn, startPath} from '@/components/auth/OAuthReturn';
 
-export default function LoginPage() {
+function LoginForm() {
   const t = useTranslations('Login');
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = safeNextPath(searchParams.get('next'));
+  const signupHref = nextPath ? `/signup?next=${encodeURIComponent(nextPath)}` : '/signup';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<{email?: boolean; password?: boolean}>({});
@@ -33,7 +37,7 @@ export default function LoginPage() {
     }
     setErrors({});
     login.mutate(parsed.data, {
-      onSuccess: (session) => router.push(startPath(session)),
+      onSuccess: (session) => router.push(nextPath ?? startPath(session)),
     });
   };
 
@@ -49,7 +53,7 @@ export default function LoginPage() {
       footer={
         <Text type="supporting" color="secondary">
           {t('noAccount')}{' '}
-          <Link href="/signup" type="supporting">
+          <Link href={signupHref} type="supporting">
             {t('signUp')}
           </Link>
         </Text>
@@ -112,5 +116,13 @@ export default function LoginPage() {
         </VStack>
       </form>
     </AuthSplit>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
   );
 }

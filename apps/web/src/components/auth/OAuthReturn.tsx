@@ -6,6 +6,7 @@ import {useTranslations} from 'next-intl';
 import type {Session} from '@oxygen-pm/shared';
 import {Banner} from '@astryxdesign/core/Banner';
 import {useSession} from '@/api/auth';
+import {safeNextPath} from '@/lib/safeNext';
 
 /** Where a signed-in person starts: their first workspace, or onboarding. */
 export function startPath(session: Session) {
@@ -19,11 +20,12 @@ export function OAuthReturn() {
   const router = useRouter();
   const params = useSearchParams();
   const error = params.get('error');
+  const nextPath = safeNextPath(params.get('next'));
   const session = useSession({enabled: params.has('oauth') && !error});
 
   useEffect(() => {
-    if (session.data) router.replace(startPath(session.data));
-  }, [session.data, router]);
+    if (session.data) router.replace(nextPath ?? startPath(session.data));
+  }, [session.data, nextPath, router]);
 
   if (!error && !session.isError) return null;
   return <Banner status="error" title={t(error === 'account_not_linked' ? 'oauthNotLinked' : 'oauthFailed')} />;
