@@ -29,7 +29,7 @@ import {
 } from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
 import {db, type MockProject} from '../db';
-import {workspaceAccess} from './access';
+import {accessibleMockProjects, canAccessMockProject, workspaceAccess} from './access';
 
 const error = (code: string, status: number) => HttpResponse.json({code} satisfies ApiErrorBody, {status});
 
@@ -46,6 +46,12 @@ function watcherIdsFor(taskId: string): string[] {
   return db.watchers.filter((w) => w.taskId === taskId).map((w) => w.userId);
 }
 
+function actorAccessibleProjects(workspaceId: string, actorId: string, role?: WorkspaceRole): MockProject[] {
+  const resolvedRole = role ?? db.memberships.find((m) => m.workspaceId === workspaceId && m.userId === actorId)?.role;
+  if (!resolvedRole) return db.projects.filter((p) => p.workspaceId === workspaceId && p.visibility !== 'private');
+  return accessibleMockProjects(workspaceId, actorId, resolvedRole);
+}
+
 /**
  * Applies a bulk change in the mock db: all or nothing. A task whose value already matches is left alone and logs nothing.
  * Returns the updated tasks, or the error the endpoint answers.
@@ -55,8 +61,9 @@ export function bulkUpdate(
   {taskIds, statusId, assigneeId}: BulkUpdateTasksRequest,
   actorId: string,
   now: Date,
+  actorRole?: WorkspaceRole,
 ): {tasks: Task[]} | {code: string; status: number} {
-  const projects = db.projects.filter((p) => p.workspaceId === workspaceId);
+  const projects = actorAccessibleProjects(workspaceId, actorId, actorRole);
   const tasks = taskIds.map((id) => db.tasks.find((t) => t.id === id && projects.some((p) => p.id === t.projectId)));
   if (tasks.some((t) => !t)) return {code: 'task_not_found', status: 404};
   const statusOf = (task: Task) => projects.find((p) => p.id === task.projectId)!.statuses.find((s) => s.id === statusId);
@@ -101,20 +108,24 @@ function purgeByTaskId<T extends {taskId: string}>(list: T[], taskId: string) {
   }
 }
 
-function blockedByCountFor(taskId: string): number {
+function blockedByCountFor(taskId: string, accessibleProjectIds?: Set<string>): number {
   let count = 0;
   for (const dep of db.dependencies) {
     if (dep.type !== 'blocks' || dep.targetTaskId !== taskId) continue;
     const src = db.tasks.find((t) => t.id === dep.sourceTaskId);
-    if (src && src.status.category !== 'done') count += 1;
+    if (src && src.status.category !== 'done' && (!accessibleProjectIds || accessibleProjectIds.has(src.projectId))) {
+      count += 1;
+    }
   }
   return count;
 }
 
-function dependenciesFor(taskId: string): TaskDependencies {
+function dependenciesFor(taskId: string, accessibleProjectIds?: Set<string>): TaskDependencies {
   const blocks: TaskDependencyItem[] = [];
   const blockedBy: TaskDependencyItem[] = [];
   const relatesTo: TaskDependencyItem[] = [];
+  const canSee = (t: Task | undefined): t is Task =>
+    Boolean(t && (!accessibleProjectIds || accessibleProjectIds.has(t.projectId)));
   const toItem = (depId: string, linked: Task): TaskDependencyItem => ({
     id: depId,
     taskId: linked.id,
@@ -127,21 +138,21 @@ function dependenciesFor(taskId: string): TaskDependencies {
     if (dep.type === 'blocks') {
       if (dep.sourceTaskId === taskId) {
         const target = db.tasks.find((t) => t.id === dep.targetTaskId);
-        if (target) blocks.push(toItem(dep.id, target));
+        if (canSee(target)) blocks.push(toItem(dep.id, target));
       } else {
         const source = db.tasks.find((t) => t.id === dep.sourceTaskId);
-        if (source) blockedBy.push(toItem(dep.id, source));
+        if (canSee(source)) blockedBy.push(toItem(dep.id, source));
       }
     } else if (dep.type === 'relates_to') {
       const otherId = dep.sourceTaskId === taskId ? dep.targetTaskId : dep.sourceTaskId;
       const other = db.tasks.find((t) => t.id === otherId);
-      if (other) relatesTo.push(toItem(dep.id, other));
+      if (canSee(other)) relatesTo.push(toItem(dep.id, other));
     }
   }
   return {blocks, blockedBy, relatesTo};
 }
 
-function withSubtaskRollup(task: Task): Task {
+function withSubtaskRollup(task: Task, accessibleProjectIds?: Set<string>): Task {
   let subtaskCount = 0;
   let subtaskDoneCount = 0;
   for (const candidate of db.tasks) {
@@ -155,7 +166,7 @@ function withSubtaskRollup(task: Task): Task {
     parentId: task.parentId ?? null,
     subtaskCount,
     subtaskDoneCount,
-    blockedByCount: blockedByCountFor(task.id),
+    blockedByCount: blockedByCountFor(task.id, accessibleProjectIds),
   };
 }
 
@@ -165,9 +176,10 @@ export function createTask(
   request: CreateTaskRequest,
   actorId: string,
   now: Date,
+  actorRole?: WorkspaceRole,
 ): Task | {code: string; status: number} {
   const {projectId, parentId, title, priority, assigneeId, estimate} = CreateTaskRequest.parse(request);
-  const project = db.projects.find((p) => p.id === projectId && p.workspaceId === workspaceId);
+  const project = actorAccessibleProjects(workspaceId, actorId, actorRole).find((p) => p.id === projectId);
   if (!project) return {code: 'project_not_found', status: 404};
   if (assigneeId && !db.memberships.some((m) => m.workspaceId === workspaceId && m.userId === assigneeId)) {
     return {code: 'invalid_assignee', status: 400};
@@ -217,7 +229,7 @@ export function deleteTask(
 ): {ok: true} | {code: string; status: number} {
   const membership = db.memberships.find((m) => m.workspaceId === workspaceId && m.userId === actorId);
   if (!membership) return {code: 'workspace_not_found', status: 404};
-  const projects = db.projects.filter((p) => p.workspaceId === workspaceId);
+  const projects = accessibleMockProjects(workspaceId, actorId, membership.role);
   const index = db.tasks.findIndex((t) => t.key === key && projects.some((p) => p.id === t.projectId));
   if (index === -1) return {code: 'task_not_found', status: 404};
   const task = db.tasks[index]!;
@@ -246,9 +258,14 @@ let nextEntry = 1;
 function findTask(slug: unknown, key: unknown, roles?: readonly WorkspaceRole[]) {
   const access = workspaceAccess(db.sessionUserId, slug, roles);
   if ('code' in access) return {response: error(access.code, access.status)};
-  const task = db.tasks.find((t) => t.key === key && db.projects.some((p) => p.id === t.projectId && p.workspaceId === access.workspace.id));
+  const userId = db.sessionUserId!;
+  const task = db.tasks.find((t) => {
+    if (t.key !== key) return false;
+    const project = db.projects.find((p) => p.id === t.projectId && p.workspaceId === access.workspace.id);
+    return Boolean(project && canAccessMockProject(project, userId, access.role));
+  });
   if (!task) return {response: error('task_not_found', 404)};
-  return {userId: db.sessionUserId!, workspace: access.workspace, role: access.role, task};
+  return {userId, workspace: access.workspace, role: access.role, task};
 }
 
 export const taskHandlers = [
@@ -256,16 +273,17 @@ export const taskHandlers = [
     const raw = await request.json().catch(() => null);
     const found = findTask(params.slug, params.key, WORKSPACE_WRITERS);
     if (found.response) return found.response;
-    const {userId, workspace, task} = found;
+    const {userId, workspace, role, task} = found;
     const body = UpdateTaskRequest.safeParse(raw);
     if (!body.success) return error('invalid_request', 400);
     const {statusId, assigneeId, ...fields} = body.data;
     if (statusId !== undefined || assigneeId !== undefined) {
-      const result = bulkUpdate(workspace.id, {taskIds: [task.id], statusId, assigneeId}, userId, new Date());
+      const result = bulkUpdate(workspace.id, {taskIds: [task.id], statusId, assigneeId}, userId, new Date(), role);
       if ('code' in result) return error(result.code, result.status);
     }
     Object.assign(task, fields, {updatedAt: new Date().toISOString()});
-    return HttpResponse.json(withSubtaskRollup(task) satisfies Task);
+    const projectIds = new Set(accessibleMockProjects(workspace.id, userId, role).map((p) => p.id));
+    return HttpResponse.json(withSubtaskRollup(task, projectIds) satisfies Task);
   }),
   http.post('*/api/workspaces/:slug/tasks/:key/comments', async ({params, request}) => {
     const raw = await request.json().catch(() => null);
@@ -352,7 +370,7 @@ export const taskHandlers = [
     if ('code' in access) return error(access.code, access.status);
     const body = CreateTaskRequest.safeParse(raw);
     if (!body.success) return error('invalid_request', 400);
-    const result = createTask(access.workspace.id, body.data, db.sessionUserId!, new Date());
+    const result = createTask(access.workspace.id, body.data, db.sessionUserId!, new Date(), access.role);
     if ('code' in result) return error(result.code, result.status);
     return HttpResponse.json(result satisfies Task, {status: 201});
   }),
@@ -362,9 +380,10 @@ export const taskHandlers = [
     if ('code' in access) return error(access.code, access.status);
     const body = BulkUpdateTasksRequest.safeParse(raw);
     if (!body.success) return error('invalid_request', 400);
-    const result = bulkUpdate(access.workspace.id, body.data, db.sessionUserId!, new Date());
+    const result = bulkUpdate(access.workspace.id, body.data, db.sessionUserId!, new Date(), access.role);
     if ('code' in result) return error(result.code, result.status);
-    return HttpResponse.json({tasks: result.tasks.map(withSubtaskRollup)} satisfies TaskList);
+    const projectIds = new Set(accessibleMockProjects(access.workspace.id, db.sessionUserId!, access.role).map((p) => p.id));
+    return HttpResponse.json({tasks: result.tasks.map((t) => withSubtaskRollup(t, projectIds))} satisfies TaskList);
   }),
   http.get('*/api/workspaces/:slug/tasks', ({params, request}) => {
     const access = workspaceAccess(db.sessionUserId, params.slug);
@@ -376,7 +395,7 @@ export const taskHandlers = [
     const decoded = cursor !== undefined ? decodeTaskCursor(cursor, sortMode) : null;
     if (cursor !== undefined && !decoded) return error('invalid_request', 400);
 
-    const projectIds = new Set(db.projects.filter((p) => p.workspaceId === access.workspace.id).map((p) => p.id));
+    const projectIds = new Set(accessibleMockProjects(access.workspace.id, db.sessionUserId!, access.role).map((p) => p.id));
     let tasks = db.tasks.filter((t) => projectIds.has(t.projectId));
     if (project) tasks = tasks.filter((t) => t.key.startsWith(`${project}-`));
     if (assignee) tasks = tasks.filter((t) => t.assigneeId === (assignee === 'me' ? db.sessionUserId : assignee));
@@ -418,7 +437,7 @@ export const taskHandlers = [
     }
 
     if (limit === undefined) {
-      return HttpResponse.json({tasks: tasks.map(withSubtaskRollup)} satisfies TaskList);
+      return HttpResponse.json({tasks: tasks.map((t) => withSubtaskRollup(t, projectIds))} satisfies TaskList);
     }
     const hasMore = tasks.length > limit;
     const page = hasMore ? tasks.slice(0, limit) : tasks;
@@ -427,7 +446,7 @@ export const taskHandlers = [
       hasMore && last
         ? encodeTaskCursor(sortMode === 'due' ? {sort: 'due', v: last.dueDate, id: last.id} : {sort: 'default', v: last.createdAt, id: last.id})
         : null;
-    return HttpResponse.json({tasks: page.map(withSubtaskRollup), nextCursor} satisfies TaskList);
+    return HttpResponse.json({tasks: page.map((t) => withSubtaskRollup(t, projectIds)), nextCursor} satisfies TaskList);
   }),
   http.post('*/api/workspaces/:slug/tasks/:key/watch', ({params}) => {
     const found = findTask(params.slug, params.key);
@@ -448,8 +467,10 @@ export const taskHandlers = [
     if (found.response) return found.response;
     const body = CreateTaskDependencyRequest.safeParse(raw);
     if (!body.success) return error('invalid_request', 400);
-    const projectIds = new Set(db.projects.filter((p) => p.workspaceId === found.workspace.id).map((p) => p.id));
-    const target = db.tasks.find((t) => t.key === body.data.targetKey && projectIds.has(t.projectId));
+    const accessibleProjectIds = new Set(
+      accessibleMockProjects(found.workspace.id, found.userId, found.role).map((p) => p.id),
+    );
+    const target = db.tasks.find((t) => t.key === body.data.targetKey && accessibleProjectIds.has(t.projectId));
     if (!target) return error('task_not_found', 404);
     if (target.id === found.task.id) return error('invalid_request', 400);
 
@@ -472,7 +493,8 @@ export const taskHandlers = [
     }
 
     if (storedType === 'blocks') {
-      const workspaceTaskIds = new Set(db.tasks.filter((t) => projectIds.has(t.projectId)).map((t) => t.id));
+      const allWorkspaceProjectIds = new Set(db.projects.filter((p) => p.workspaceId === found.workspace.id).map((p) => p.id));
+      const workspaceTaskIds = new Set(db.tasks.filter((t) => allWorkspaceProjectIds.has(t.projectId)).map((t) => t.id));
       const adj = new Map<string, string[]>();
       for (const dep of db.dependencies) {
         if (dep.type !== 'blocks' || !workspaceTaskIds.has(dep.sourceTaskId)) continue;
@@ -508,14 +530,20 @@ export const taskHandlers = [
         createdAt: new Date().toISOString(),
       });
     }
-    return HttpResponse.json(dependenciesFor(found.task.id) satisfies TaskDependencies, {status: 201});
+    return HttpResponse.json(dependenciesFor(found.task.id, accessibleProjectIds) satisfies TaskDependencies, {status: 201});
   }),
   http.delete('*/api/workspaces/:slug/tasks/:key/dependencies/:depId', ({params}) => {
     const found = findTask(params.slug, params.key, WORKSPACE_WRITERS);
     if (found.response) return found.response;
-    const index = db.dependencies.findIndex(
-      (d) => d.id === params.depId && (d.sourceTaskId === found.task.id || d.targetTaskId === found.task.id),
+    const accessibleProjectIds = new Set(
+      accessibleMockProjects(found.workspace.id, found.userId, found.role).map((p) => p.id),
     );
+    const index = db.dependencies.findIndex((d) => {
+      if (d.id !== params.depId || (d.sourceTaskId !== found.task.id && d.targetTaskId !== found.task.id)) return false;
+      const src = db.tasks.find((t) => t.id === d.sourceTaskId);
+      const tgt = db.tasks.find((t) => t.id === d.targetTaskId);
+      return Boolean(src && tgt && accessibleProjectIds.has(src.projectId) && accessibleProjectIds.has(tgt.projectId));
+    });
     if (index === -1) return error('dependency_not_found', 404);
     db.dependencies.splice(index, 1);
     return new HttpResponse(null, {status: 204});
@@ -523,7 +551,7 @@ export const taskHandlers = [
   http.get('*/api/workspaces/:slug/tasks/:key', ({params}) => {
     const access = workspaceAccess(db.sessionUserId, params.slug);
     if ('code' in access) return error(access.code, access.status);
-    const projectIds = new Set(db.projects.filter((p) => p.workspaceId === access.workspace.id).map((p) => p.id));
+    const projectIds = new Set(accessibleMockProjects(access.workspace.id, db.sessionUserId!, access.role).map((p) => p.id));
     const task = db.tasks.find((t) => t.key === params.key && projectIds.has(t.projectId));
     if (!task) return error('task_not_found', 404);
     const byDate = <T extends {createdAt: string}>(a: T, b: T) => a.createdAt.localeCompare(b.createdAt);
@@ -531,15 +559,15 @@ export const taskHandlers = [
     const subtasks = db.tasks
       .filter((t) => t.parentId === task.id)
       .toSorted((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || cmpStr(a.id, b.id))
-      .map(withSubtaskRollup);
+      .map((s) => withSubtaskRollup(s, projectIds));
     return HttpResponse.json({
-      task: withSubtaskRollup(task),
+      task: withSubtaskRollup(task, projectIds),
       comments: db.comments.filter((c) => c.taskId === task.id).toSorted(byDate),
       activity: db.activity.filter((a) => a.taskId === task.id).toSorted(byDate),
       attachments: db.attachments.filter((a) => a.taskId === task.id),
       watcherIds: watcherIdsFor(task.id),
       subtasks,
-      dependencies: dependenciesFor(task.id),
+      dependencies: dependenciesFor(task.id, projectIds),
     } satisfies TaskDetail);
   }),
   http.delete('*/api/workspaces/:slug/tasks/:key', ({params}) => {

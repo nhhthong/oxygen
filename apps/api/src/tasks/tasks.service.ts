@@ -26,6 +26,7 @@ import {
 import {Prisma} from '@prisma/client';
 import {StorageService} from '../files/storage';
 import {PrismaService} from '../prisma/prisma.service';
+import {accessibleProjectSql, accessibleProjectWhere, hasProjectAccess} from '../projects/project-access';
 import {RealtimeGateway} from '../realtime/realtime.gateway';
 
 type TaskWithStatus = {
@@ -151,6 +152,8 @@ export class TasksService {
   private async getBlockedByCounts(
     client: PrismaService | Prisma.TransactionClient,
     taskIds: string[],
+    userId: string,
+    role: WorkspaceRole,
   ): Promise<Map<string, number>> {
     const map = new Map<string, number>();
     if (taskIds.length === 0) return map;
@@ -160,10 +163,12 @@ export class TasksService {
         COUNT(*)::int AS count
       FROM "TaskDependency" d
       JOIN "Task" src ON src.id = d."sourceTaskId"
+      JOIN "Project" p ON p.id = src."projectId"
       JOIN "TaskStatus" s ON s.id = src."statusId"
       WHERE d.type = 'blocks'
         AND d."targetTaskId" IN (${Prisma.join(taskIds)})
         AND s.category <> 'done'
+        AND ${accessibleProjectSql(userId, role, 'p')}
       GROUP BY d."targetTaskId"
     `;
     for (const row of rows) {
@@ -175,29 +180,26 @@ export class TasksService {
   private async getTaskDependencies(
     client: PrismaService | Prisma.TransactionClient,
     taskId: string,
+    userId: string,
+    role: WorkspaceRole,
   ): Promise<TaskDependencies> {
+    const linkedSelect = {
+      id: true,
+      key: true,
+      title: true,
+      status: {select: {slug: true, name: true, category: true}},
+      project: {select: {visibility: true, members: {where: {userId}, select: {userId: true}}}},
+    };
     const rows = await client.taskDependency.findMany({
       where: {OR: [{sourceTaskId: taskId}, {targetTaskId: taskId}]},
       orderBy: [{createdAt: 'asc'}, {id: 'asc'}],
       include: {
-        sourceTask: {
-          select: {
-            id: true,
-            key: true,
-            title: true,
-            status: {select: {slug: true, name: true, category: true}},
-          },
-        },
-        targetTask: {
-          select: {
-            id: true,
-            key: true,
-            title: true,
-            status: {select: {slug: true, name: true, category: true}},
-          },
-        },
+        sourceTask: {select: linkedSelect},
+        targetTask: {select: linkedSelect},
       },
     });
+    const canSee = (linked: {project: {visibility: string; members: {userId: string}[]}}) =>
+      hasProjectAccess(linked.project.visibility, role, linked.project.members.length > 0);
     const toItem = (
       depId: string,
       linked: {id: string; key: string; title: string; status: {slug: string; name: string; category: string}},
@@ -217,26 +219,36 @@ export class TasksService {
     const relatesTo: TaskDependencyItem[] = [];
     for (const row of rows) {
       if (row.type === 'blocks') {
-        if (row.sourceTaskId === taskId) blocks.push(toItem(row.id, row.targetTask));
-        else blockedBy.push(toItem(row.id, row.sourceTask));
+        if (row.sourceTaskId === taskId) {
+          if (canSee(row.targetTask)) blocks.push(toItem(row.id, row.targetTask));
+        } else if (canSee(row.sourceTask)) {
+          blockedBy.push(toItem(row.id, row.sourceTask));
+        }
       } else if (row.type === 'relates_to') {
         const linked = row.sourceTaskId === taskId ? row.targetTask : row.sourceTask;
-        relatesTo.push(toItem(row.id, linked));
+        if (canSee(linked)) relatesTo.push(toItem(row.id, linked));
       }
     }
     return {blocks, blockedBy, relatesTo};
   }
 
-  async createTask(workspaceId: string, actorId: string, body: CreateTaskRequest, viaAgent = false): Promise<Task> {
+  async createTask(
+    workspaceId: string,
+    actorId: string,
+    role: WorkspaceRole,
+    body: CreateTaskRequest,
+    viaAgent = false,
+  ): Promise<Task> {
     const {created, parentKey} = await this.prisma.$transaction(async (tx) => {
       const assigneeId = body.assigneeId ?? null;
       await this.assertAssignee(tx, workspaceId, assigneeId);
 
       const updated = await tx.$queryRaw<{id: string; key: string; seq: number}[]>`
-        UPDATE "Project"
-        SET "nextTaskSeq" = "nextTaskSeq" + 1
-        WHERE id = ${body.projectId} AND "workspaceId" = ${workspaceId}
-        RETURNING id, key, ("nextTaskSeq" - 1) AS seq
+        UPDATE "Project" AS p
+        SET "nextTaskSeq" = p."nextTaskSeq" + 1
+        WHERE p.id = ${body.projectId} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
+        RETURNING p.id, p.key, (p."nextTaskSeq" - 1) AS seq
       `;
       const proj = updated[0];
       if (!proj) {
@@ -300,7 +312,7 @@ export class TasksService {
     return created;
   }
 
-  async listTasks(workspaceId: string, userId: string, query: TaskListQuery): Promise<TaskList> {
+  async listTasks(workspaceId: string, userId: string, role: WorkspaceRole, query: TaskListQuery): Promise<TaskList> {
     const sortMode = query.sort === 'due' ? 'due' : 'default';
     const andFilters: Prisma.TaskWhereInput[] = [];
 
@@ -334,7 +346,7 @@ export class TasksService {
 
     const where: Prisma.TaskWhereInput = {
       project: {
-        workspaceId,
+        ...accessibleProjectWhere(workspaceId, userId, role),
         ...(query.project ? {key: query.project} : {}),
       },
       ...(query.assignee ? {assigneeId: query.assignee === 'me' ? userId : query.assignee} : {}),
@@ -358,7 +370,7 @@ export class TasksService {
       const ids = rows.map((r) => r.id);
       const [rollups, blockedByCounts] = await Promise.all([
         this.getSubtaskRollups(this.prisma, ids),
-        this.getBlockedByCounts(this.prisma, ids),
+        this.getBlockedByCounts(this.prisma, ids, userId, role),
       ]);
       return {tasks: rows.map((r) => toTaskDto(r, rollups.get(r.id), blockedByCounts.get(r.id)))};
     }
@@ -368,7 +380,7 @@ export class TasksService {
     const pageIds = pageRows.map((r) => r.id);
     const [rollups, blockedByCounts] = await Promise.all([
       this.getSubtaskRollups(this.prisma, pageIds),
-      this.getBlockedByCounts(this.prisma, pageIds),
+      this.getBlockedByCounts(this.prisma, pageIds, userId, role),
     ]);
     const tasks = pageRows.map((r) => toTaskDto(r, rollups.get(r.id), blockedByCounts.get(r.id)));
     const last = pageRows[pageRows.length - 1];
@@ -386,6 +398,7 @@ export class TasksService {
   async bulkUpdate(
     workspaceId: string,
     actorId: string,
+    role: WorkspaceRole,
     body: BulkUpdateTasksRequest,
     viaAgent = false,
   ): Promise<TaskList> {
@@ -403,7 +416,7 @@ export class TasksService {
       `;
 
       const existing = await tx.task.findMany({
-        where: {id: {in: uniqueIds}, project: {workspaceId}},
+        where: {id: {in: uniqueIds}, project: accessibleProjectWhere(workspaceId, actorId, role)},
         include: {
           status: {select: {id: true, slug: true, name: true, category: true}},
           project: {include: {statuses: {select: {id: true, slug: true, name: true, category: true}}}},
@@ -461,7 +474,7 @@ export class TasksService {
 
       const [rollups, blockedByCounts] = await Promise.all([
         this.getSubtaskRollups(tx, uniqueIds),
-        this.getBlockedByCounts(tx, uniqueIds),
+        this.getBlockedByCounts(tx, uniqueIds, actorId, role),
       ]);
       const affectedParents =
         changedParentIds.size > 0
@@ -499,12 +512,12 @@ export class TasksService {
     return result;
   }
 
-  async getTaskDetail(workspaceId: string, key: string): Promise<TaskDetail> {
+  async getTaskDetail(workspaceId: string, key: string, userId: string, role: WorkspaceRole): Promise<TaskDetail> {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
     const task = await this.prisma.task.findFirst({
-      where: {key, project: {workspaceId}},
+      where: {key, project: accessibleProjectWhere(workspaceId, userId, role)},
       include: {
         status: {select: {slug: true, name: true, category: true}},
         comments: {orderBy: {createdAt: 'asc'}},
@@ -536,10 +549,12 @@ export class TasksService {
 
     const subtaskDoneCount = task.subtasks.filter((s) => s.status.category === 'done').length;
     const [dependencies, subtaskBlockedCounts] = await Promise.all([
-      this.getTaskDependencies(this.prisma, task.id),
+      this.getTaskDependencies(this.prisma, task.id, userId, role),
       this.getBlockedByCounts(
         this.prisma,
         task.subtasks.map((s) => s.id),
+        userId,
+        role,
       ),
     ]);
     const blockedByCount = dependencies.blockedBy.filter((d) => d.status.category !== 'done').length;
@@ -577,6 +592,7 @@ export class TasksService {
     workspaceId: string,
     key: string,
     actorId: string,
+    role: WorkspaceRole,
     body: UpdateTaskRequest,
     viaAgent = false,
   ): Promise<Task> {
@@ -591,6 +607,7 @@ export class TasksService {
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         FOR UPDATE OF t
       `;
       const found = locked[0];
@@ -636,7 +653,7 @@ export class TasksService {
       }
       const [rollups, blockedByCounts] = await Promise.all([
         this.getSubtaskRollups(tx, [updated.id]),
-        this.getBlockedByCounts(tx, [updated.id]),
+        this.getBlockedByCounts(tx, [updated.id], actorId, role),
       ]);
       const extraKeys = new Set<string>();
       if (statusChanged && updated.parentId) {
@@ -668,6 +685,7 @@ export class TasksService {
     workspaceId: string,
     key: string,
     actorId: string,
+    role: WorkspaceRole,
     bodyText: string,
     viaAgent = false,
   ): Promise<TaskComment> {
@@ -680,6 +698,7 @@ export class TasksService {
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         FOR UPDATE OF t
       `;
       const task = locked[0];
@@ -726,6 +745,7 @@ export class TasksService {
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         FOR UPDATE OF t
       `;
       const task = locked[0];
@@ -777,6 +797,7 @@ export class TasksService {
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         FOR UPDATE OF t
       `;
       const task = locked[0];
@@ -807,6 +828,7 @@ export class TasksService {
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         FOR UPDATE OF t
       `;
       const task = locked[0];
@@ -861,6 +883,8 @@ export class TasksService {
   async addDependency(
     workspaceId: string,
     key: string,
+    actorId: string,
+    role: WorkspaceRole,
     body: CreateTaskDependencyRequest,
   ): Promise<TaskDependencies> {
     if (key.includes('\0') || body.targetKey.includes('\0')) {
@@ -877,6 +901,7 @@ export class TasksService {
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE p."workspaceId" = ${workspaceId} AND t.key IN (${Prisma.join(lookupKeys)})
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         ORDER BY t.id
         FOR KEY SHARE OF t
       `;
@@ -948,7 +973,7 @@ export class TasksService {
         update: {},
       });
 
-      const deps = await this.getTaskDependencies(tx, source.id);
+      const deps = await this.getTaskDependencies(tx, source.id, actorId, role);
       return {dependencies: deps, sourceKey: source.key, targetKey: target.key};
     });
 
@@ -957,7 +982,13 @@ export class TasksService {
     return dependencies;
   }
 
-  async deleteDependency(workspaceId: string, key: string, depId: string): Promise<void> {
+  async deleteDependency(
+    workspaceId: string,
+    key: string,
+    depId: string,
+    actorId: string,
+    role: WorkspaceRole,
+  ): Promise<void> {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
@@ -970,17 +1001,20 @@ export class TasksService {
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         FOR UPDATE OF t
       `;
       const task = locked[0];
       if (!task) {
         throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
       }
+      const accessWhere = accessibleProjectWhere(workspaceId, actorId, role);
       const dep = await tx.taskDependency.findFirst({
         where: {
           id: depId,
           OR: [{sourceTaskId: task.id}, {targetTaskId: task.id}],
-          sourceTask: {project: {workspaceId}},
+          sourceTask: {project: accessWhere},
+          targetTask: {project: accessWhere},
         },
         select: {
           id: true,
@@ -1001,7 +1035,12 @@ export class TasksService {
     this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: targetKey});
   }
 
-  async watchTask(workspaceId: string, key: string, actorId: string): Promise<TaskWatchersResponse> {
+  async watchTask(
+    workspaceId: string,
+    key: string,
+    actorId: string,
+    role: WorkspaceRole,
+  ): Promise<TaskWatchersResponse> {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
@@ -1021,6 +1060,7 @@ export class TasksService {
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         FOR UPDATE OF t
       `;
       const task = locked[0];
@@ -1039,7 +1079,12 @@ export class TasksService {
     return result;
   }
 
-  async unwatchTask(workspaceId: string, key: string, actorId: string): Promise<TaskWatchersResponse> {
+  async unwatchTask(
+    workspaceId: string,
+    key: string,
+    actorId: string,
+    role: WorkspaceRole,
+  ): Promise<TaskWatchersResponse> {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
@@ -1049,6 +1094,7 @@ export class TasksService {
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+          AND ${accessibleProjectSql(actorId, role, 'p')}
         FOR UPDATE OF t
       `;
       const task = locked[0];

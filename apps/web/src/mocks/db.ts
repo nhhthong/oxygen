@@ -120,5 +120,9 @@ export function sessionFor(userId: string): Session {
 /** The shared `Project` shape of a mock row, with members from the project-member table. */
 export function toProject(row: MockProject): Project {
   // Parsing strips the mock-only `workspaceId`.
-  return Project.parse({...row, memberIds: db.projectMembers.filter((m) => m.projectId === row.id).map((m) => m.userId)});
+  return Project.parse({
+    ...row,
+    visibility: row.visibility ?? 'workspace',
+    memberIds: db.projectMembers.filter((m) => m.projectId === row.id).map((m) => m.userId),
+  });
 }

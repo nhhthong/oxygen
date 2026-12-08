@@ -998,4 +998,112 @@ describe('T-37 tasks CRUD, atomic keys, bulk update, comments, and activity', ()
     expect(detailCAfterDel.dependencies.blockedBy).toHaveLength(0);
     expect(detailCAfterDel.dependencies.relatesTo).toHaveLength(1);
   });
+
+  it('T-72: isolates private-project tasks, comments, watches, and cross-project dependencies with 404 (D-13)', async () => {
+    const server = app.getHttpServer();
+    const owner = await signup('Owner', 'privt-owner@example.com');
+    const admin = await signup('Admin', 'privt-admin@example.com');
+    const member = await signup('Member', 'privt-member@example.com');
+
+    await request(server).post('/api/workspaces').set('Cookie', owner.cookie).send({name: 'PrivT WS', slug: 'privtws'}).expect(201);
+    const ws = await prisma.workspace.findUniqueOrThrow({where: {slug: 'privtws'}});
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId: ws.id, userId: admin.id, role: 'admin'},
+        {workspaceId: ws.id, userId: member.id, role: 'member'},
+      ],
+    });
+
+    const pubProj = (
+      await request(server)
+        .post('/api/workspaces/privtws/projects')
+        .set('Cookie', owner.cookie)
+        .send({name: 'Public', key: 'PUB'})
+        .expect(201)
+    ).body;
+    const privProj = (
+      await request(server)
+        .post('/api/workspaces/privtws/projects')
+        .set('Cookie', owner.cookie)
+        .send({name: 'Secret', key: 'SEC', visibility: 'private'})
+        .expect(201)
+    ).body;
+
+    const pubTask = Task.parse(
+      (await request(server).post('/api/workspaces/privtws/tasks').set('Cookie', owner.cookie).send({projectId: pubProj.id, title: 'Public Task'}).expect(201)).body,
+    );
+    const privTask = Task.parse(
+      (await request(server).post('/api/workspaces/privtws/tasks').set('Cookie', owner.cookie).send({projectId: privProj.id, title: 'Secret Task'}).expect(201)).body,
+    );
+    const comment = (
+      await request(server)
+        .post(`/api/workspaces/privtws/tasks/${privTask.key}/comments`)
+        .set('Cookie', owner.cookie)
+        .send({body: 'Top secret comment'})
+        .expect(201)
+    ).body;
+
+    // Owner creates cross-project dependency: SEC-1 blocks PUB-1
+    const depRes = (
+      await request(server)
+        .post(`/api/workspaces/privtws/tasks/${privTask.key}/dependencies`)
+        .set('Cookie', owner.cookie)
+        .send({targetKey: pubTask.key, type: 'blocks'})
+        .expect(201)
+    ).body;
+    const depId = depRes.blocks[0].id as string;
+
+    // Owner sees SEC-1 in list, detail, and as blocker on PUB-1
+    const ownerList = TaskList.parse(
+      (await request(server).get('/api/workspaces/privtws/tasks').set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(ownerList.tasks.map((t) => t.key)).toContain(privTask.key);
+    expect(ownerList.tasks.find((t) => t.id === pubTask.id)!.blockedByCount).toBe(1);
+
+    // Non-member Admin & Member (D-13): cannot see SEC-1 anywhere and get 404 on every read/write/dep/comment/watch
+    for (const user of [admin, member]) {
+      const list = TaskList.parse(
+        (await request(server).get('/api/workspaces/privtws/tasks').set('Cookie', user.cookie).expect(200)).body,
+      );
+      expect(list.tasks.map((t) => t.key)).not.toContain(privTask.key);
+      // Cross-project blockedByCount & dependencies on PUB-1 must NOT leak SEC-1
+      expect(list.tasks.find((t) => t.id === pubTask.id)!.blockedByCount).toBe(0);
+
+      const pubDetail = TaskDetail.parse(
+        (await request(server).get(`/api/workspaces/privtws/tasks/${pubTask.key}`).set('Cookie', user.cookie).expect(200)).body,
+      );
+      expect(pubDetail.task.blockedByCount).toBe(0);
+      expect(pubDetail.dependencies.blockedBy).toHaveLength(0);
+
+      await request(server).get(`/api/workspaces/privtws/tasks/${privTask.key}`).set('Cookie', user.cookie).expect(404).expect({code: 'task_not_found'});
+      await request(server).post('/api/workspaces/privtws/tasks').set('Cookie', user.cookie).send({projectId: privProj.id, title: 'Blocked'}).expect(404).expect({code: 'project_not_found'});
+      await request(server).patch(`/api/workspaces/privtws/tasks/${privTask.key}`).set('Cookie', user.cookie).send({title: 'Hacked'}).expect(404).expect({code: 'task_not_found'});
+      await request(server).patch('/api/workspaces/privtws/tasks').set('Cookie', user.cookie).send({taskIds: [privTask.id], statusId: 'done'}).expect(404).expect({code: 'task_not_found'});
+      await request(server).post(`/api/workspaces/privtws/tasks/${privTask.key}/comments`).set('Cookie', user.cookie).send({body: 'Nope'}).expect(404).expect({code: 'task_not_found'});
+      await request(server).patch(`/api/workspaces/privtws/tasks/${privTask.key}/comments/${comment.id}`).set('Cookie', user.cookie).send({body: 'Nope'}).expect(404).expect({code: 'task_not_found'});
+      await request(server).delete(`/api/workspaces/privtws/tasks/${privTask.key}/comments/${comment.id}`).set('Cookie', user.cookie).expect(404).expect({code: 'task_not_found'});
+      await request(server).post(`/api/workspaces/privtws/tasks/${privTask.key}/watch`).set('Cookie', user.cookie).expect(404).expect({code: 'task_not_found'});
+      await request(server).delete(`/api/workspaces/privtws/tasks/${privTask.key}/watch`).set('Cookie', user.cookie).expect(404).expect({code: 'task_not_found'});
+      await request(server).post(`/api/workspaces/privtws/tasks/${pubTask.key}/dependencies`).set('Cookie', user.cookie).send({targetKey: privTask.key, type: 'relates_to'}).expect(404).expect({code: 'task_not_found'});
+      await request(server).delete(`/api/workspaces/privtws/tasks/${pubTask.key}/dependencies/${depId}`).set('Cookie', user.cookie).expect(404).expect({code: 'dependency_not_found'});
+      await request(server).delete(`/api/workspaces/privtws/tasks/${privTask.key}`).set('Cookie', user.cookie).expect(404).expect({code: 'task_not_found'});
+    }
+
+    // Add Member to SEC -> Member now sees SEC-1 and cross-project blocker on PUB-1
+    await request(server)
+      .post('/api/workspaces/privtws/projects/SEC/members')
+      .set('Cookie', owner.cookie)
+      .send({userId: member.id})
+      .expect(201);
+
+    const memberDetail = TaskDetail.parse(
+      (await request(server).get(`/api/workspaces/privtws/tasks/${privTask.key}`).set('Cookie', member.cookie).expect(200)).body,
+    );
+    expect(memberDetail.task.key).toBe(privTask.key);
+    const memberPubDetail = TaskDetail.parse(
+      (await request(server).get(`/api/workspaces/privtws/tasks/${pubTask.key}`).set('Cookie', member.cookie).expect(200)).body,
+    );
+    expect(memberPubDetail.task.blockedByCount).toBe(1);
+    expect(memberPubDetail.dependencies.blockedBy).toHaveLength(1);
+  });
 });

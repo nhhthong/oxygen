@@ -350,4 +350,150 @@ describe('projectHandlers access (T-56)', () => {
       db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_dst');
     }
   });
+
+  it('T-72 mirrors private projects, ProjectMember CRUD, and D-13 404 isolation across projects and tasks', async () => {
+    const {taskHandlers} = await import('./tasks');
+    const {workspaceHandlers} = await import('./workspaces');
+    const {ProjectMemberList, TaskDetail, TaskList} = await import('@oxygen-pm/shared');
+    server.use(...taskHandlers, ...workspaceHandlers);
+
+    const adminId = 'u_priv_admin';
+    const memberId = 'u_priv_member';
+    const guestId = 'u_priv_guest';
+    db.users.push(
+      {id: adminId, name: 'Priv Admin', email: 'priv-admin@oxygen.dev', password: 'password123'},
+      {id: memberId, name: 'Priv Member', email: 'priv-member@oxygen.dev', password: 'password123'},
+      {id: guestId, name: 'Priv Guest', email: 'priv-guest@oxygen.dev', password: 'password123'},
+    );
+    db.memberships.push(
+      {userId: adminId, workspaceId: 'w_acme', role: 'admin'},
+      {userId: memberId, workspaceId: 'w_acme', role: 'member'},
+      {userId: guestId, workspaceId: 'w_acme', role: 'guest'},
+    );
+
+    const session = vi.spyOn(db, 'sessionUserId', 'get');
+    try {
+      // Owner (u_ada) creates a private project -> auto-added to ProjectMember
+      session.mockReturnValue('u_ada');
+      const createRes = await fetch('http://localhost/api/workspaces/acme/projects', {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({name: 'Secret Ops', key: 'SEC', visibility: 'private'}),
+      });
+      expect(createRes.status).toBe(201);
+      const priv = ProjectSummary.parse(await createRes.json());
+      expect(priv.visibility).toBe('private');
+      expect(priv.memberIds).toEqual(['u_ada']);
+
+      // Owner creates a task in SEC and links SEC-1 blocks OXY-1
+      const privTaskRes = await fetch('http://localhost/api/workspaces/acme/tasks', {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({projectId: priv.id, title: 'Secret Task'}),
+      });
+      expect(privTaskRes.status).toBe(201);
+      const privTask = await privTaskRes.json();
+
+      const pubTask = db.tasks.find((t) => t.key.startsWith('OXY-'))!;
+      await fetch(`http://localhost/api/workspaces/acme/tasks/${privTask.key}/dependencies`, {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({targetKey: pubTask.key, type: 'blocks'}),
+      });
+
+      // Non-member Admin, Member, Guest -> 404 on SEC project, members, tasks, and no leak in lists/home/deps
+      for (const uid of [adminId, memberId, guestId]) {
+        session.mockReturnValue(uid);
+        const listRes = await fetch('http://localhost/api/workspaces/acme/projects');
+        expect((await listRes.json()).projects.map((p: {key: string}) => p.key)).not.toContain('SEC');
+
+        const homeRes = await fetch('http://localhost/api/workspaces/acme');
+        expect((await homeRes.json()).projects.map((p: {key: string}) => p.key)).not.toContain('SEC');
+
+        expect((await fetch('http://localhost/api/workspaces/acme/projects/SEC')).status).toBe(404);
+        expect((await fetch('http://localhost/api/workspaces/acme/projects/SEC/members')).status).toBe(404);
+        expect((await fetch(`http://localhost/api/workspaces/acme/tasks/${privTask.key}`)).status).toBe(404);
+
+        const tList = TaskList.parse(await (await fetch('http://localhost/api/workspaces/acme/tasks')).json());
+        expect(tList.tasks.map((t) => t.key)).not.toContain(privTask.key);
+        expect(tList.tasks.find((t) => t.id === pubTask.id)!.blockedByCount).toBe(0);
+
+        const pubDetail = TaskDetail.parse(
+          await (await fetch(`http://localhost/api/workspaces/acme/tasks/${pubTask.key}`)).json(),
+        );
+        expect(pubDetail.dependencies.blockedBy).toHaveLength(0);
+      }
+
+      // Non-member Admin cannot add members or patch SEC -> 404 project_not_found (D-13)
+      session.mockReturnValue(adminId);
+      const nonMemberAdminAdd = await fetch('http://localhost/api/workspaces/acme/projects/SEC/members', {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({userId: adminId}),
+      });
+      expect(nonMemberAdminAdd.status).toBe(404);
+      expect(await nonMemberAdminAdd.json()).toEqual({code: 'project_not_found'});
+
+      // Owner adds Admin; rejects non-workspace user with 400 invalid_member
+      session.mockReturnValue('u_ada');
+      const badAdd = await fetch('http://localhost/api/workspaces/acme/projects/SEC/members', {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({userId: 'u_not_in_ws'}),
+      });
+      expect(badAdd.status).toBe(400);
+      expect(await badAdd.json()).toEqual({code: 'invalid_member'});
+
+      const addAdmin = await fetch('http://localhost/api/workspaces/acme/projects/SEC/members', {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({userId: adminId}),
+      });
+      expect(addAdmin.status).toBe(201);
+      expect(ProjectMemberList.parse(await addAdmin.json()).members.map((m) => m.userId)).toContain(adminId);
+
+      // Project-member Admin can now list/add/remove members and read SEC task
+      session.mockReturnValue(adminId);
+      expect((await fetch('http://localhost/api/workspaces/acme/projects/SEC')).status).toBe(200);
+      expect((await fetch(`http://localhost/api/workspaces/acme/tasks/${privTask.key}`)).status).toBe(200);
+      const addMember = await fetch('http://localhost/api/workspaces/acme/projects/SEC/members', {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({userId: memberId}),
+      });
+      expect(addMember.status).toBe(201);
+
+      // Member can GET members, gets 403 on POST/DELETE members
+      session.mockReturnValue(memberId);
+      expect((await fetch('http://localhost/api/workspaces/acme/projects/SEC/members')).status).toBe(200);
+      expect(
+        (
+          await fetch('http://localhost/api/workspaces/acme/projects/SEC/members', {
+            method: 'POST',
+            headers: {'content-type': 'application/json'},
+            body: JSON.stringify({userId: guestId}),
+          })
+        ).status,
+      ).toBe(403);
+
+      // Admin removes Member -> 204, Member loses access immediately (404)
+      session.mockReturnValue(adminId);
+      expect(
+        (await fetch(`http://localhost/api/workspaces/acme/projects/SEC/members/${memberId}`, {method: 'DELETE'})).status,
+      ).toBe(204);
+      session.mockReturnValue(memberId);
+      expect((await fetch('http://localhost/api/workspaces/acme/projects/SEC')).status).toBe(404);
+    } finally {
+      const sec = db.projects.find((p) => p.key === 'SEC');
+      if (sec) {
+        const secTaskIds = new Set(db.tasks.filter((t) => t.projectId === sec.id).map((t) => t.id));
+        db.dependencies = db.dependencies.filter((d) => !secTaskIds.has(d.sourceTaskId) && !secTaskIds.has(d.targetTaskId));
+        db.tasks = db.tasks.filter((t) => t.projectId !== sec.id);
+        db.projectMembers = db.projectMembers.filter((m) => m.projectId !== sec.id);
+        db.projects = db.projects.filter((p) => p.id !== sec.id);
+      }
+      db.memberships = db.memberships.filter((m) => ![adminId, memberId, guestId].includes(m.userId));
+      db.users = db.users.filter((u) => ![adminId, memberId, guestId].includes(u.id));
+    }
+  });
 });

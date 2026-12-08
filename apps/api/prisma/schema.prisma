@@ -109,6 +109,7 @@ model Project {
   key         String
   name        String
   status      String          @default("active")
+  visibility  String          @default("workspace")
   color       String          @default("green")
   description String          @default("")
   leadId      String?

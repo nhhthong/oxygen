@@ -5,6 +5,7 @@ import {
   DEFAULT_TASK_STATUSES,
   ProjectDetail,
   ProjectList,
+  ProjectMemberList,
   ProjectStatusListResponse,
   ProjectSummary,
   TaskStatus,
@@ -528,5 +529,100 @@ describe('T-36 projects, project members, and default task statuses', () => {
 
     const finalRows = await prisma.taskStatus.findMany({where: {projectId: proj.id}, orderBy: {position: 'asc'}});
     expect(finalRows.map((r) => [r.slug, r.position])).toEqual([['in_progress', 0]]);
+  });
+
+  it('T-72 enforces D-13 private-project visibility, auto-membership, ProjectMember CRUD, and 404 isolation', async () => {
+    const server = app.getHttpServer();
+    const owner = await signup('Owner', 'privp-owner@oxygen.dev');
+    const admin = await signup('Admin', 'privp-admin@oxygen.dev');
+    const member = await signup('Member', 'privp-member@oxygen.dev');
+    const guest = await signup('Guest', 'privp-guest@oxygen.dev');
+    const outsider = await signup('Outsider', 'privp-outsider@oxygen.dev');
+
+    await request(server).post('/api/workspaces').set('Cookie', owner.cookie).send({name: 'Priv WS', slug: 'privws'}).expect(201);
+    const ws = await prisma.workspace.findUniqueOrThrow({where: {slug: 'privws'}});
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId: ws.id, userId: admin.id, role: 'admin'},
+        {workspaceId: ws.id, userId: member.id, role: 'member'},
+        {workspaceId: ws.id, userId: guest.id, role: 'guest'},
+      ],
+    });
+
+    // Member creates a private project -> auto-added as ProjectMember; Owner has implicit override (D-13)
+    const created = ProjectSummary.parse(
+      (
+        await request(server)
+          .post('/api/workspaces/privws/projects')
+          .set('Cookie', member.cookie)
+          .send({name: 'Skunkworks', key: 'SKW', visibility: 'private'})
+          .expect(201)
+      ).body,
+    );
+    expect(created.visibility).toBe('private');
+    expect(created.memberIds).toEqual([member.id]);
+
+    // Owner (not in ProjectMember) can list, view, get home, list/add/remove members, and patch SKW (D-13)
+    const ownerList = ProjectList.parse(
+      (await request(server).get('/api/workspaces/privws/projects').set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(ownerList.projects.map((p) => p.key)).toContain('SKW');
+    const ownerHome = (await request(server).get('/api/workspaces/privws').set('Cookie', owner.cookie).expect(200)).body;
+    expect(ownerHome.projects.map((p: {key: string}) => p.key)).toContain('SKW');
+    await request(server).get('/api/workspaces/privws/projects/SKW').set('Cookie', owner.cookie).expect(200);
+    const ownerMembers = ProjectMemberList.parse(
+      (await request(server).get('/api/workspaces/privws/projects/SKW/members').set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(ownerMembers.members.map((m) => m.userId)).toEqual([member.id]);
+
+    // Non-member Admin & Guest get 404 everywhere on SKW (D-13: Admin has NO implicit override)
+    for (const user of [admin, guest]) {
+      const list = ProjectList.parse(
+        (await request(server).get('/api/workspaces/privws/projects').set('Cookie', user.cookie).expect(200)).body,
+      );
+      expect(list.projects.map((p) => p.key)).not.toContain('SKW');
+      const home = (await request(server).get('/api/workspaces/privws').set('Cookie', user.cookie).expect(200)).body;
+      expect(home.projects.map((p: {key: string}) => p.key)).not.toContain('SKW');
+      await request(server).get('/api/workspaces/privws/projects/SKW').set('Cookie', user.cookie).expect(404).expect({code: 'project_not_found'});
+      await request(server).get('/api/workspaces/privws/projects/SKW/members').set('Cookie', user.cookie).expect(404).expect({code: 'project_not_found'});
+    }
+    // Non-member Admin gets 404 (not 403/400) on mutating SKW, its statuses, and its members
+    await request(server).patch('/api/workspaces/privws/projects/SKW').set('Cookie', admin.cookie).send({name: 'No', leadId: outsider.id}).expect(404).expect({code: 'project_not_found'});
+    await request(server).delete('/api/workspaces/privws/projects/SKW').set('Cookie', admin.cookie).expect(404).expect({code: 'project_not_found'});
+    await request(server).post('/api/workspaces/privws/projects/SKW/statuses').set('Cookie', admin.cookie).send({name: 'QA', category: 'started'}).expect(404).expect({code: 'project_not_found'});
+    await request(server).post('/api/workspaces/privws/projects/SKW/members').set('Cookie', admin.cookie).send({userId: admin.id}).expect(404).expect({code: 'project_not_found'});
+    await request(server).delete(`/api/workspaces/privws/projects/SKW/members/${member.id}`).set('Cookie', admin.cookie).expect(404).expect({code: 'project_not_found'});
+
+    // Member (project member) can GET members, gets 403 on POST/DELETE members
+    await request(server).get('/api/workspaces/privws/projects/SKW/members').set('Cookie', member.cookie).expect(200);
+    await request(server).post('/api/workspaces/privws/projects/SKW/members').set('Cookie', member.cookie).send({userId: guest.id}).expect(403).expect({code: 'forbidden'});
+    await request(server).delete(`/api/workspaces/privws/projects/SKW/members/${member.id}`).set('Cookie', member.cookie).expect(403).expect({code: 'forbidden'});
+
+    // Owner cannot add non-workspace user -> 400 invalid_member; NUL-byte userId on delete -> 404 member_not_found
+    await request(server).post('/api/workspaces/privws/projects/SKW/members').set('Cookie', owner.cookie).send({userId: outsider.id}).expect(400).expect({code: 'invalid_member'});
+    await request(server).delete('/api/workspaces/privws/projects/SKW/members/bad%00id').set('Cookie', owner.cookie).expect(404).expect({code: 'member_not_found'});
+
+    // Owner adds Admin to SKW -> Admin can now view, add Guest, and remove Member
+    const afterAddAdmin = ProjectMemberList.parse(
+      (await request(server).post('/api/workspaces/privws/projects/SKW/members').set('Cookie', owner.cookie).send({userId: admin.id}).expect(201)).body,
+    );
+    expect(afterAddAdmin.members.map((m) => m.userId).sort()).toEqual([admin.id, member.id].sort());
+
+    await request(server).get('/api/workspaces/privws/projects/SKW').set('Cookie', admin.cookie).expect(200);
+    await request(server).post('/api/workspaces/privws/projects/SKW/members').set('Cookie', admin.cookie).send({userId: guest.id}).expect(201);
+    await request(server).get('/api/workspaces/privws/projects/SKW').set('Cookie', guest.cookie).expect(200);
+
+    await request(server).delete(`/api/workspaces/privws/projects/SKW/members/${guest.id}`).set('Cookie', admin.cookie).expect(204);
+    await request(server).get('/api/workspaces/privws/projects/SKW').set('Cookie', guest.cookie).expect(404).expect({code: 'project_not_found'});
+
+    // Switching a workspace project (GS, created by Owner) to private as Admin auto-adds Admin & lead so Admin isn't locked out
+    const switched = ProjectSummary.parse(
+      (await request(server).patch('/api/workspaces/privws/projects/GS').set('Cookie', admin.cookie).send({visibility: 'private'}).expect(200)).body,
+    );
+    expect(switched.visibility).toBe('private');
+    expect(switched.memberIds).toContain(admin.id);
+    expect(switched.memberIds).toContain(owner.id);
+    await request(server).get('/api/workspaces/privws/projects/GS').set('Cookie', admin.cookie).expect(200);
+    await request(server).get('/api/workspaces/privws/projects/GS').set('Cookie', member.cookie).expect(404).expect({code: 'project_not_found'});
   });
 });

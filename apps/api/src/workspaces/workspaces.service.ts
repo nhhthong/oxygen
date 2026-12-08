@@ -24,6 +24,7 @@ import {
   type MemberList,
   type ProjectColor,
   type ProjectStatus,
+  type ProjectVisibility,
   type SavedView,
   SavedViewFilters,
   type SavedViewList,
@@ -38,6 +39,7 @@ import {Prisma} from '@prisma/client';
 import {createHash, randomBytes} from 'node:crypto';
 import {MailService} from '../mail/mail.service';
 import {PrismaService} from '../prisma/prisma.service';
+import {accessibleProjectWhere} from '../projects/project-access';
 import {RealtimeGateway} from '../realtime/realtime.gateway';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -104,9 +106,9 @@ export class WorkspacesService {
     }
   }
 
-  async getWorkspaceHome(workspace: Workspace): Promise<WorkspaceHome> {
+  async getWorkspaceHome(workspace: Workspace, userId: string, role: WorkspaceRole): Promise<WorkspaceHome> {
     const projects = await this.prisma.project.findMany({
-      where: {workspaceId: workspace.id},
+      where: accessibleProjectWhere(workspace.id, userId, role),
       include: {members: {select: {userId: true}}},
       orderBy: {createdAt: 'asc'},
     });
@@ -118,6 +120,7 @@ export class WorkspacesService {
         key: p.key,
         name: p.name,
         status: p.status as ProjectStatus,
+        visibility: (p.visibility as ProjectVisibility) ?? 'workspace',
         color: p.color as ProjectColor,
         description: p.description,
         leadId: p.leadId,

@@ -250,4 +250,88 @@ describe('T-39 S3 presigned uploads and task attachments', () => {
     // Clean up orphaned object from mocked failure
     await storage.delete(attC.objectKey).catch(() => {});
   });
+
+  it('T-72 isolates private-project task attachments with 404 for non-member Admin and Member (D-13)', async () => {
+    const server = app.getHttpServer();
+    const owner = await signup('Owner', 'fpriv-owner@oxygen.dev');
+    const admin = await signup('Admin', 'fpriv-admin@oxygen.dev');
+    const member = await signup('Member', 'fpriv-member@oxygen.dev');
+
+    await request(server).post('/api/workspaces').set('Cookie', owner.cookie).send({name: 'FPriv', slug: 'fprivws'}).expect(201);
+    const ws = await prisma.workspace.findUniqueOrThrow({where: {slug: 'fprivws'}});
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId: ws.id, userId: admin.id, role: 'admin'},
+        {workspaceId: ws.id, userId: member.id, role: 'member'},
+      ],
+    });
+
+    const privProj = (
+      await request(server)
+        .post('/api/workspaces/fprivws/projects')
+        .set('Cookie', owner.cookie)
+        .send({name: 'Private Files', key: 'PFL', visibility: 'private'})
+        .expect(201)
+    ).body;
+    const privTaskKey = (
+      await request(server)
+        .post('/api/workspaces/fprivws/tasks')
+        .set('Cookie', owner.cookie)
+        .send({projectId: privProj.id, title: 'Secret File Task'})
+        .expect(201)
+    ).body.key as string;
+
+    // Owner uploads an attachment
+    const presign = PresignAttachmentResponse.parse(
+      (
+        await request(server)
+          .post(`/api/workspaces/fprivws/tasks/${privTaskKey}/attachments/presign`)
+          .set('Cookie', owner.cookie)
+          .send({filename: 'secret.txt', contentType: 'text/plain', sizeBytes: 6})
+          .expect(200)
+      ).body,
+    );
+    await fetch(presign.uploadUrl, {method: 'PUT', headers: {'content-type': 'text/plain'}, body: 'secret'});
+    const att = TaskAttachment.parse(
+      (
+        await request(server)
+          .post(`/api/workspaces/fprivws/tasks/${privTaskKey}/attachments`)
+          .set('Cookie', owner.cookie)
+          .send({objectKey: presign.objectKey, filename: 'secret.txt', contentType: 'text/plain', sizeBytes: 6})
+          .expect(201)
+      ).body,
+    );
+
+    // Non-member Admin & Member -> 404 task_not_found on presign, confirm, and delete
+    for (const user of [admin, member]) {
+      await request(server)
+        .post(`/api/workspaces/fprivws/tasks/${privTaskKey}/attachments/presign`)
+        .set('Cookie', user.cookie)
+        .send({filename: 'nope.txt', contentType: 'text/plain', sizeBytes: 4})
+        .expect(404)
+        .expect({code: 'task_not_found'});
+      await request(server)
+        .post(`/api/workspaces/fprivws/tasks/${privTaskKey}/attachments`)
+        .set('Cookie', user.cookie)
+        .send({objectKey: presign.objectKey, filename: 'nope.txt', contentType: 'text/plain', sizeBytes: 4})
+        .expect(404)
+        .expect({code: 'task_not_found'});
+      await request(server)
+        .delete(`/api/workspaces/fprivws/tasks/${privTaskKey}/attachments/${att.id}`)
+        .set('Cookie', user.cookie)
+        .expect(404)
+        .expect({code: 'task_not_found'});
+    }
+
+    // Adding Admin to PFL grants access to delete the attachment
+    await request(server)
+      .post('/api/workspaces/fprivws/projects/PFL/members')
+      .set('Cookie', owner.cookie)
+      .send({userId: admin.id})
+      .expect(201);
+    await request(server)
+      .delete(`/api/workspaces/fprivws/tasks/${privTaskKey}/attachments/${att.id}`)
+      .set('Cookie', admin.cookie)
+      .expect(204);
+  });
 });
