@@ -101,3 +101,18 @@ export type UpdateMemberRoleRequest = z.infer<typeof UpdateMemberRoleRequest>;
 /** `GET /api/workspaces/:slug/invites`: invitations sent and not yet accepted. */
 export const InviteList = z.object({invites: z.array(z.object({email: Email}))});
 export type InviteList = z.infer<typeof InviteList>;
+
+/** `GET /api/invites/:token`: public preview of a pending workspace invite. */
+export const InvitePreviewResponse = z.object({
+  workspaceName: z.string(),
+  workspaceSlug: WorkspaceSlug,
+  email: Email,
+  expiresAt: z.iso.datetime(),
+});
+export type InvitePreviewResponse = z.infer<typeof InvitePreviewResponse>;
+
+/** `POST /api/invites/:token/accept`: workspace joined after accepting an invite. */
+export const AcceptInviteResponse = z.object({
+  workspace: Workspace,
+});
+export type AcceptInviteResponse = z.infer<typeof AcceptInviteResponse>;

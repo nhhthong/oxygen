@@ -1,19 +1,22 @@
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {db} from '../db';
 import {workspaceAccess} from './access';
-import {changeMemberRole, removeMember} from './workspaces';
+import {acceptInvite, changeMemberRole, previewInvite, removeMember} from './workspaces';
 
 const W = 'w_acme';
 // Seed: u_ada owner, u_p1 admin, u_p2.. members.
 let memberships: typeof db.memberships;
 let projectMembers: typeof db.projectMembers;
+let invites: typeof db.invites;
 beforeEach(() => {
   memberships = db.memberships.map((m) => ({...m}));
   projectMembers = [...db.projectMembers];
+  invites = db.invites.map((i) => ({...i}));
 });
 afterEach(() => {
   db.memberships = memberships;
   db.projectMembers = projectMembers;
+  db.invites = invites;
 });
 const role = (userId: string) => db.memberships.find((m) => m.workspaceId === W && m.userId === userId)?.role;
 
@@ -77,5 +80,46 @@ describe('workspaceAccess', () => {
     }
     expect(workspaceAccess('u_p2', 'acme', ['owner', 'admin'])).toEqual({code: 'forbidden', status: 403});
     expect(workspaceAccess('u_p2', 'acme')).toMatchObject({role: 'member'});
+  });
+});
+
+describe('invites', () => {
+  it('previews valid invites and rejects unknown or expired tokens', () => {
+    expect(previewInvite('demo-invite-token')).toMatchObject({
+      workspaceName: 'Acme',
+      workspaceSlug: 'acme',
+      email: 'invited@oxygen.dev',
+    });
+    expect(previewInvite('no-such-token')).toEqual({code: 'invite_not_found', status: 404});
+    expect(previewInvite('expired-invite-token')).toEqual({code: 'invite_expired', status: 410});
+  });
+
+  it('enforces auth, email match, idempotent join, and invite removal on accept', () => {
+    expect(acceptInvite('demo-invite-token', null)).toEqual({code: 'unauthenticated', status: 401});
+    expect(acceptInvite('no-such-token', 'u_ada')).toEqual({code: 'invite_not_found', status: 404});
+    expect(acceptInvite('expired-invite-token', 'u_ada')).toEqual({code: 'invite_expired', status: 410});
+    expect(acceptInvite('demo-invite-token', 'u_ada')).toEqual({code: 'email_mismatch', status: 403});
+
+    db.users.push({id: 'u_invited', name: 'Invited User', email: 'invited@oxygen.dev', password: 'x'});
+    try {
+      const joined = acceptInvite('demo-invite-token', 'u_invited');
+      expect(joined).toMatchObject({workspace: {id: W, slug: 'acme'}});
+      expect(role('u_invited')).toBe('member');
+      expect(acceptInvite('demo-invite-token', 'u_invited')).toEqual({code: 'invite_not_found', status: 404});
+    } finally {
+      db.users.pop();
+    }
+
+    // Existing owner accepting an invite keeps their owner role and clears the invite
+    db.invites.push({
+      workspaceId: W,
+      email: 'ada@oxygen.dev',
+      token: 'owner-invite-token',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      invitedById: 'u_p1',
+    });
+    expect(acceptInvite('owner-invite-token', 'u_ada')).toMatchObject({workspace: {id: W, slug: 'acme'}});
+    expect(role('u_ada')).toBe('owner');
+    expect(db.invites.some((i) => i.token === 'owner-invite-token')).toBe(false);
   });
 });

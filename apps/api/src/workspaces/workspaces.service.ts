@@ -1,33 +1,53 @@
 import {
   ConflictException,
   ForbiddenException,
+  GoneException,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
 import {
+  type AcceptInviteResponse,
   type ApiErrorBody,
   type CreateWorkspaceRequest,
   DEFAULT_TASK_STATUSES,
   type InviteList,
   type InviteMembersRequest,
   type InviteMembersResponse,
+  type InvitePreviewResponse,
   type MemberList,
   type ProjectColor,
   type ProjectStatus,
+  type SessionUser,
   type Workspace,
   type WorkspaceHome,
   type WorkspaceRole,
 } from '@oxygen-pm/shared';
 import {Prisma} from '@prisma/client';
+import {createHash, randomBytes} from 'node:crypto';
+import {MailService} from '../mail/mail.service';
 import {PrismaService} from '../prisma/prisma.service';
 import {RealtimeGateway} from '../realtime/realtime.gateway';
 
+const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function hashInviteToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function getWebBaseUrl(): string {
+  return (process.env.WEB_URL || process.env.BETTER_AUTH_URL || 'http://localhost:3000').replace(/\/+$/, '');
+}
+
 @Injectable()
 export class WorkspacesService {
+  private readonly logger = new Logger(WorkspacesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly realtime?: RealtimeGateway,
+    @Optional() private readonly mail?: MailService,
   ) {}
 
   async createWorkspace(userId: string, body: CreateWorkspaceRequest): Promise<Workspace> {
@@ -190,17 +210,48 @@ export class WorkspacesService {
     await this.realtime?.evictUserFromWorkspace(workspaceId, targetUserId);
   }
 
-  async inviteMembers(workspaceId: string, body: InviteMembersRequest): Promise<InviteMembersResponse> {
+  async inviteMembers(
+    workspace: Workspace,
+    actorUserId: string,
+    body: InviteMembersRequest,
+  ): Promise<InviteMembersResponse> {
     const emails = [...new Set(body.emails.map((e) => e.toLowerCase()))];
-    await this.prisma.$transaction(
-      emails.map((email) =>
-        this.prisma.workspaceInvite.upsert({
-          where: {workspaceId_email: {workspaceId, email}},
-          create: {workspaceId, email},
-          update: {},
-        }),
-      ),
-    );
+    const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
+    const entries = emails.map((email) => {
+      const token = randomBytes(32).toString('base64url');
+      return {email, token, tokenHash: hashInviteToken(token)};
+    });
+
+    await this.prisma.$transaction(async (tx) => {
+      // Serialize invite rotation against acceptInvite (both lock Workspace FOR UPDATE) to prevent stale-token races and deadlocks.
+      await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspace.id} FOR UPDATE`;
+      for (const {email, tokenHash} of entries) {
+        await tx.workspaceInvite.upsert({
+          where: {workspaceId_email: {workspaceId: workspace.id, email}},
+          create: {workspaceId: workspace.id, email, tokenHash, expiresAt, invitedById: actorUserId},
+          update: {tokenHash, expiresAt, invitedById: actorUserId},
+        });
+      }
+    });
+
+    if (this.mail) {
+      const baseUrl = getWebBaseUrl();
+      for (const {email, token} of entries) {
+        const inviteUrl = `${baseUrl}/invite/${token}`;
+        try {
+          await this.mail.send({
+            to: email,
+            subject: `You're invited to join ${workspace.name} on Oxygen`,
+            text: `You have been invited to join ${workspace.name} on Oxygen. Open this link to accept: ${inviteUrl}`,
+          });
+        } catch (err) {
+          this.logger.warn(
+            `Failed to send workspace invite email to ${email}: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      }
+    }
+
     return {invited: emails.length};
   }
 
@@ -211,5 +262,65 @@ export class WorkspacesService {
       orderBy: {createdAt: 'asc'},
     });
     return {invites: rows};
+  }
+
+  async previewInvite(token: string): Promise<InvitePreviewResponse> {
+    if (!token || token.includes('\0')) {
+      throw new NotFoundException({code: 'invite_not_found'} satisfies ApiErrorBody);
+    }
+    const invite = await this.prisma.workspaceInvite.findUnique({
+      where: {tokenHash: hashInviteToken(token)},
+      include: {workspace: {select: {name: true, slug: true}}},
+    });
+    if (!invite) {
+      throw new NotFoundException({code: 'invite_not_found'} satisfies ApiErrorBody);
+    }
+    if (!invite.expiresAt || invite.expiresAt.getTime() <= Date.now()) {
+      throw new GoneException({code: 'invite_expired'} satisfies ApiErrorBody);
+    }
+    return {
+      workspaceName: invite.workspace.name,
+      workspaceSlug: invite.workspace.slug,
+      email: invite.email,
+      expiresAt: invite.expiresAt.toISOString(),
+    };
+  }
+
+  async acceptInvite(token: string, user: SessionUser): Promise<AcceptInviteResponse> {
+    if (!token || token.includes('\0')) {
+      throw new NotFoundException({code: 'invite_not_found'} satisfies ApiErrorBody);
+    }
+    const tokenHash = hashInviteToken(token);
+    return this.prisma.$transaction(async (tx) => {
+      const initial = await tx.workspaceInvite.findUnique({
+        where: {tokenHash},
+        select: {workspaceId: true},
+      });
+      if (!initial) {
+        throw new NotFoundException({code: 'invite_not_found'} satisfies ApiErrorBody);
+      }
+      // Lock the Workspace row first (global lock hierarchy) before re-reading and mutating membership/invite.
+      await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${initial.workspaceId} FOR UPDATE`;
+      const invite = await tx.workspaceInvite.findUnique({
+        where: {tokenHash},
+        include: {workspace: {select: {id: true, slug: true, name: true}}},
+      });
+      if (!invite) {
+        throw new NotFoundException({code: 'invite_not_found'} satisfies ApiErrorBody);
+      }
+      if (!invite.expiresAt || invite.expiresAt.getTime() <= Date.now()) {
+        throw new GoneException({code: 'invite_expired'} satisfies ApiErrorBody);
+      }
+      if (user.email.toLowerCase() !== invite.email.toLowerCase()) {
+        throw new ForbiddenException({code: 'email_mismatch'} satisfies ApiErrorBody);
+      }
+      await tx.workspaceMember.upsert({
+        where: {workspaceId_userId: {workspaceId: invite.workspaceId, userId: user.id}},
+        create: {workspaceId: invite.workspaceId, userId: user.id, role: 'member'},
+        update: {},
+      });
+      await tx.workspaceInvite.delete({where: {id: invite.id}});
+      return {workspace: invite.workspace};
+    });
   }
 }

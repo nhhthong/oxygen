@@ -4,9 +4,11 @@ import {
   InviteMembersRequest,
   MEMBER_MANAGERS,
   UpdateMemberRoleRequest,
+  type AcceptInviteResponse,
   type ApiErrorBody,
   type InviteList,
   type InviteMembersResponse,
+  type InvitePreviewResponse,
   type MemberList,
   type Workspace,
   type WorkspaceHome,
@@ -52,17 +54,67 @@ export function removeMember(workspaceId: string, actor: WorkspaceRole, userId: 
   return null;
 }
 
+const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+let inviteSeq = 1;
+
+export function previewInvite(token: string): InvitePreviewResponse | Failure {
+  const invite = db.invites.find((i) => i.token === token);
+  if (!invite) return {code: 'invite_not_found', status: 404};
+  if (Date.parse(invite.expiresAt) <= Date.now()) return {code: 'invite_expired', status: 410};
+  const workspace = db.workspaces.find((w) => w.id === invite.workspaceId);
+  if (!workspace) return {code: 'invite_not_found', status: 404};
+  return {workspaceName: workspace.name, workspaceSlug: workspace.slug, email: invite.email, expiresAt: invite.expiresAt};
+}
+
+export function acceptInvite(token: string, userId: string | null): AcceptInviteResponse | Failure {
+  if (!userId) return {code: 'unauthenticated', status: 401};
+  const user = db.users.find((u) => u.id === userId);
+  if (!user) return {code: 'unauthenticated', status: 401};
+  const index = db.invites.findIndex((i) => i.token === token);
+  const invite = db.invites[index];
+  if (!invite) return {code: 'invite_not_found', status: 404};
+  if (Date.parse(invite.expiresAt) <= Date.now()) return {code: 'invite_expired', status: 410};
+  const workspace = db.workspaces.find((w) => w.id === invite.workspaceId);
+  if (!workspace) return {code: 'invite_not_found', status: 404};
+  if (user.email.toLowerCase() !== invite.email.toLowerCase()) return {code: 'email_mismatch', status: 403};
+  if (!db.memberships.some((m) => m.workspaceId === workspace.id && m.userId === user.id)) {
+    db.memberships.push({userId: user.id, workspaceId: workspace.id, role: 'member'});
+  }
+  db.invites.splice(index, 1);
+  return {workspace};
+}
+
 const ownerCount = (workspaceId: string) => db.memberships.filter((m) => m.workspaceId === workspaceId && m.role === 'owner').length;
 
 export const workspaceHandlers = [
+  http.get('*/api/invites/:token', ({params}) => {
+    const result = previewInvite(String(params.token));
+    return 'code' in result ? error(result.code, result.status) : HttpResponse.json(result satisfies InvitePreviewResponse);
+  }),
+  http.post('*/api/invites/:token/accept', ({params}) => {
+    const result = acceptInvite(String(params.token), db.sessionUserId);
+    return 'code' in result ? error(result.code, result.status) : HttpResponse.json(result satisfies AcceptInviteResponse);
+  }),
   http.post('*/api/workspaces/:slug/invites', async ({params, request}) => {
     const access = workspaceAccess(db.sessionUserId, params.slug, MEMBER_MANAGERS);
     if ('code' in access) return error(access.code, access.status);
     const {workspace} = access;
     const parsed = InviteMembersRequest.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return error('invalid_request', 400);
-    // Accepted and stored; nothing is delivered in phase 1.
-    for (const email of parsed.data.emails) db.invites.push({workspaceId: workspace.id, email: email.toLowerCase()});
+    const expiresAt = new Date(Date.now() + INVITE_TTL_MS).toISOString();
+    const invitedById = db.sessionUserId ?? 'u_ada';
+    for (const raw of parsed.data.emails) {
+      const email = raw.toLowerCase();
+      const token = `mock-invite-${inviteSeq++}`;
+      const existing = db.invites.find((i) => i.workspaceId === workspace.id && i.email === email);
+      if (existing) {
+        existing.token = token;
+        existing.expiresAt = expiresAt;
+        existing.invitedById = invitedById;
+      } else {
+        db.invites.push({workspaceId: workspace.id, email, token, expiresAt, invitedById});
+      }
+    }
     return HttpResponse.json({invited: parsed.data.emails.length} satisfies InviteMembersResponse, {status: 201});
   }),
   http.post('*/api/workspaces', async ({request}) => {
