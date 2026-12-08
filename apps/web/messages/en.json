@@ -314,6 +314,34 @@
       "errors": {
         "failed": "Could not delete the project."
       }
+    },
+    "statuses": {
+      "button": "Manage statuses",
+      "dialogTitle": "Manage statuses",
+      "addHeading": "Add status",
+      "fields": {
+        "nameFor": "Status name for {name}",
+        "categoryFor": "Category for {name}",
+        "newName": "New status name",
+        "newNamePlaceholder": "e.g. QA Review",
+        "category": "Category"
+      },
+      "categories": {
+        "backlog": "Backlog",
+        "unstarted": "Unstarted",
+        "started": "Started",
+        "done": "Done",
+        "canceled": "Canceled"
+      },
+      "moveUp": "Move {name} up",
+      "moveDown": "Move {name} down",
+      "save": "Save",
+      "saveRow": "Save {name}",
+      "add": "Add status",
+      "done": "Done",
+      "errors": {
+        "failed": "Could not update statuses."
+      }
     }
   },
   "Tasks": {

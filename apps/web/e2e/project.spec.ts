@@ -125,12 +125,60 @@ test.describe('project page', () => {
     await expect(page.getByRole('main').getByRole('link', {name: 'Oxygen Web'})).toHaveCount(0);
   });
 
+  test('Owner adds, renames, recategorizes, and reorders statuses; Kanban columns and task status picker update', async ({
+    page,
+  }) => {
+    const t = en.Projects.statuses;
+    await page.goto('/acme/projects/OXY?view=board');
+    const main = page.getByRole('main');
+    const board = page.getByRole('list', {name: en.Board.label});
+    await expect(board.getByRole('listitem')).toHaveCount(6);
+
+    await main.getByRole('button', {name: t.button}).click();
+    const dialog = page.getByRole('dialog', {name: t.dialogTitle});
+    await expect(dialog).toBeVisible();
+
+    // Add a custom status
+    await dialog.getByRole('textbox', {name: t.fields.newName}).fill('QA Review');
+    await dialog.getByRole('button', {name: t.add}).click();
+    await expect(dialog.getByRole('textbox', {name: t.fields.nameFor.replace('{name}', 'QA Review')})).toBeVisible();
+
+    // Rename & recategorize Todo -> Ready (Started)
+    await dialog.getByRole('textbox', {name: t.fields.nameFor.replace('{name}', 'Todo')}).fill('Ready');
+    await dialog.getByRole('combobox', {name: t.fields.categoryFor.replace('{name}', 'Todo')}).click();
+    await page.getByRole('option', {name: t.categories.started, exact: true}).click();
+    await dialog.getByRole('button', {name: t.saveRow.replace('{name}', 'Todo')}).click();
+    await expect(dialog.getByRole('textbox', {name: t.fields.nameFor.replace('{name}', 'Ready')})).toBeVisible();
+
+    // Move Ready up above Backlog
+    await dialog.getByRole('button', {name: t.moveUp.replace('{name}', 'Ready')}).click();
+    await expect(dialog.getByRole('button', {name: t.moveUp.replace('{name}', 'Ready')})).toBeDisabled();
+
+    await dialog.getByRole('button', {name: t.done, exact: true}).click();
+    await expect(dialog).toBeHidden();
+
+    // Kanban columns reflect new order, renamed status, and added status
+    const expectedOrder = ['Ready', 'Backlog', 'In Progress', 'In Review', 'Done', 'Canceled', 'QA Review'];
+    await expect(board.getByRole('listitem')).toHaveCount(expectedOrder.length);
+    const headings = await board.locator('> li h2, > li h3, [role="listitem"] h2, [role="listitem"] h3').allTextContents();
+    expect(headings.map((h) => h.trim())).toEqual(expectedOrder);
+
+    // Task status picker in drawer reflects updated statuses
+    await board.getByRole('listitem', {name: 'Ready', exact: true}).getByRole('link').first().click();
+    const drawer = page.getByRole('dialog');
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole('combobox', {name: en.TaskDetail.fields.status}).click();
+    await expect(page.getByRole('option', {name: 'Ready'})).toBeVisible();
+    await expect(page.getByRole('option', {name: 'QA Review'})).toBeVisible();
+  });
+
   test.describe('member role', () => {
     test.beforeEach(({page}) => signIn(page, 'u_p2'));
-    test('does not show Edit or Delete project buttons to Members', async ({page}) => {
+    test('does not show Manage statuses, Edit, or Delete project buttons to Members', async ({page}) => {
       await page.goto('/acme/projects/OXY');
       const main = page.getByRole('main');
       await expect(main.getByRole('heading', {level: 1, name: 'Oxygen Web'})).toBeVisible();
+      await expect(main.getByRole('button', {name: en.Projects.statuses.button})).toHaveCount(0);
       await expect(main.getByRole('button', {name: en.Projects.edit.button})).toHaveCount(0);
       await expect(main.getByRole('button', {name: en.Projects.delete.button})).toHaveCount(0);
     });

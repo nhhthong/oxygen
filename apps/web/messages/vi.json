@@ -314,6 +314,34 @@
       "errors": {
         "failed": "Không xóa được dự án."
       }
+    },
+    "statuses": {
+      "button": "Quản lý trạng thái",
+      "dialogTitle": "Quản lý trạng thái",
+      "addHeading": "Thêm trạng thái",
+      "fields": {
+        "nameFor": "Tên trạng thái cho {name}",
+        "categoryFor": "Nhóm cho {name}",
+        "newName": "Tên trạng thái mới",
+        "newNamePlaceholder": "VD: Kiểm thử QA",
+        "category": "Nhóm"
+      },
+      "categories": {
+        "backlog": "Chờ xử lý",
+        "unstarted": "Chưa bắt đầu",
+        "started": "Đang làm",
+        "done": "Hoàn thành",
+        "canceled": "Đã hủy"
+      },
+      "moveUp": "Di chuyển {name} lên",
+      "moveDown": "Di chuyển {name} xuống",
+      "save": "Lưu",
+      "saveRow": "Lưu {name}",
+      "add": "Thêm trạng thái",
+      "done": "Xong",
+      "errors": {
+        "failed": "Không cập nhật được trạng thái."
+      }
     }
   },
   "Tasks": {

@@ -19,6 +19,47 @@ export const TaskStatus = z.object({
 });
 export type TaskStatus = z.infer<typeof TaskStatus>;
 
+export const CreateProjectStatusRequest = z.object({
+  name: z.string().trim().min(1).max(40),
+  category: TaskStatusCategory,
+});
+export type CreateProjectStatusRequest = z.infer<typeof CreateProjectStatusRequest>;
+
+export const UpdateProjectStatusRequest = z
+  .object({
+    name: z.string().trim().min(1).max(40).optional(),
+    category: TaskStatusCategory.optional(),
+  })
+  .refine((r) => r.name !== undefined || r.category !== undefined, {message: 'Nothing to change'});
+export type UpdateProjectStatusRequest = z.infer<typeof UpdateProjectStatusRequest>;
+
+export const ReorderProjectStatusesRequest = z.object({
+  statusIds: z.array(z.string().min(1)).min(1),
+});
+export type ReorderProjectStatusesRequest = z.infer<typeof ReorderProjectStatusesRequest>;
+
+export const ProjectStatusListResponse = z.object({
+  statuses: z.array(TaskStatus),
+});
+export type ProjectStatusListResponse = z.infer<typeof ProjectStatusListResponse>;
+
+/** Derives a lowercase URL-safe status slug, deduplicating with `-2`, `-3`, ... against existing slugs. */
+export function slugifyStatusName(name: string, existing: Iterable<string>): string {
+  const base =
+    name
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'status';
+  const used = new Set(existing);
+  if (!used.has(base)) return base;
+  let n = 2;
+  while (used.has(`${base}-${n}`)) n += 1;
+  return `${base}-${n}`;
+}
+
 export const DEFAULT_TASK_STATUSES: readonly TaskStatus[] = [
   {id: 'backlog', name: 'Backlog', category: 'backlog'},
   {id: 'todo', name: 'Todo', category: 'unstarted'},
