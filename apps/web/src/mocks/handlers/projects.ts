@@ -1,7 +1,9 @@
 import {
   CreateProjectRequest,
   DEFAULT_TASK_STATUSES,
+  MEMBER_MANAGERS,
   ProjectColor,
+  UpdateProjectRequest,
   WORKSPACE_WRITERS,
   isOpenStatus,
   type ApiErrorBody,
@@ -55,6 +57,38 @@ export function createProject(
   return summarize(project, []);
 }
 
+/** Updates a project in the mock db, or answers the error the endpoint returns. */
+export function updateProject(
+  workspaceId: string,
+  key: string,
+  patch: UpdateProjectRequest,
+): ProjectSummary | {code: string; status: number} {
+  if (key.includes('\0')) return {code: 'project_not_found', status: 404};
+  if (patch.name?.includes('\0') || patch.description?.includes('\0')) {
+    return {code: 'invalid_request', status: 400};
+  }
+  if (patch.leadId !== undefined && patch.leadId !== null) {
+    if (!patch.leadId || !db.memberships.some((m) => m.workspaceId === workspaceId && m.userId === patch.leadId)) {
+      return {code: 'invalid_lead', status: 400};
+    }
+  }
+  const project = db.projects.find((p) => p.workspaceId === workspaceId && p.key === key);
+  if (!project) return {code: 'project_not_found', status: 404};
+  const nextStart = patch.startDate !== undefined ? patch.startDate : project.startDate;
+  const nextEnd = patch.endDate !== undefined ? patch.endDate : project.endDate;
+  if (nextStart && nextEnd && nextStart > nextEnd) {
+    return {code: 'invalid_request', status: 400};
+  }
+  if (patch.name !== undefined) project.name = patch.name;
+  if (patch.description !== undefined) project.description = patch.description;
+  if (patch.status !== undefined) project.status = patch.status;
+  if (patch.color !== undefined) project.color = patch.color;
+  if (patch.leadId !== undefined) project.leadId = patch.leadId;
+  if (patch.startDate !== undefined) project.startDate = patch.startDate;
+  if (patch.endDate !== undefined) project.endDate = patch.endDate;
+  return summarize(project, db.tasks);
+}
+
 export const projectHandlers = [
   http.post('*/api/workspaces/:slug/projects', async ({params, request}) => {
     const raw = await request.json().catch(() => null);
@@ -78,5 +112,15 @@ export const projectHandlers = [
     const project = db.projects.find((p) => p.workspaceId === access.workspace.id && p.key === params.key);
     if (!project) return error('project_not_found', 404);
     return HttpResponse.json({project: summarize(project, db.tasks), statuses: project.statuses} satisfies ProjectDetail);
+  }),
+  http.patch('*/api/workspaces/:slug/projects/:key', async ({params, request}) => {
+    const raw = await request.json().catch(() => null);
+    const access = workspaceAccess(db.sessionUserId, params.slug, MEMBER_MANAGERS);
+    if ('code' in access) return error(access.code, access.status);
+    const body = UpdateProjectRequest.safeParse(raw);
+    if (!body.success) return error('invalid_request', 400);
+    const result = updateProject(access.workspace.id, String(params.key), body.data);
+    if ('code' in result) return error(result.code, result.status);
+    return HttpResponse.json(result satisfies ProjectSummary);
   }),
 ];

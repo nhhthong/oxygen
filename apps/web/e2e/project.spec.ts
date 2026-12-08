@@ -81,6 +81,39 @@ test.describe('project page', () => {
     await expect(page).toHaveURL(`/acme/tasks/${a.key}`);
   });
 
+  test('Owner edits and archives the project from the header dialog', async ({page}) => {
+    const t = en.Projects;
+    await page.goto('/acme/projects/OXY');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', {level: 1, name: 'Oxygen Web'})).toBeVisible();
+
+    await main.getByRole('button', {name: t.edit.button}).click();
+    const dialog = page.getByRole('dialog', {name: t.edit.dialogTitle});
+    await dialog.getByRole('textbox', {name: t.edit.fields.name}).fill('Oxygen Platform');
+    await dialog.getByRole('textbox', {name: t.edit.fields.description}).fill('Archived flagship web app');
+    await dialog.getByRole('combobox', {name: t.edit.fields.status}).click();
+    await page.getByRole('option', {name: t.status.archived}).click();
+    await dialog.getByRole('combobox', {name: t.edit.fields.color}).click();
+    await page.getByRole('option', {name: t.edit.colors.purple}).click();
+    await dialog.getByRole('button', {name: t.edit.save}).click();
+
+    await expect(dialog).toBeHidden();
+    await expect(main.getByRole('heading', {level: 1, name: 'Oxygen Platform'})).toBeVisible();
+    await expect(main.getByText('Archived flagship web app')).toBeVisible();
+    await expect(main.getByText(t.status.archived, {exact: true})).toBeVisible();
+    await expect(main.locator('[data-color="purple"]', {hasText: 'OXY'})).toBeVisible();
+  });
+
+  test.describe('member role', () => {
+    test.beforeEach(({page}) => signIn(page, 'u_p2'));
+    test('does not show Edit project button to Members', async ({page}) => {
+      await page.goto('/acme/projects/OXY');
+      const main = page.getByRole('main');
+      await expect(main.getByRole('heading', {level: 1, name: 'Oxygen Web'})).toBeVisible();
+      await expect(main.getByRole('button', {name: en.Projects.edit.button})).toHaveCount(0);
+    });
+  });
+
   test.describe('unknown project', () => {
     // The browser logs the 404 response.
     test.use({allowedConsoleError: /404.*\/api\/workspaces\/acme\/projects\/NOPE\)$/});

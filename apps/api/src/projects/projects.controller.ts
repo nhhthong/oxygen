@@ -1,5 +1,5 @@
-import {Body, Controller, Get, HttpCode, Param, Post, Req, UseGuards} from '@nestjs/common';
-import {CreateProjectRequest, WORKSPACE_WRITERS} from '@oxygen-pm/shared';
+import {Body, Controller, Get, HttpCode, Param, Patch, Post, Req, UseGuards} from '@nestjs/common';
+import {CreateProjectRequest, MEMBER_MANAGERS, UpdateProjectRequest, WORKSPACE_WRITERS} from '@oxygen-pm/shared';
 import {AuthGuard} from '../auth/auth.guard';
 import {RequireWorkspaceRoles, WorkspaceMemberGuard, type WorkspaceRequest} from '../common/workspace-member.guard';
 import {ZodValidationPipe} from '../common/zod-validation.pipe';
@@ -28,5 +28,15 @@ export class ProjectsController {
   @Get(':key')
   getProjectDetail(@Req() req: WorkspaceRequest, @Param('key') key: string) {
     return this.projectsService.getProjectDetail(req.workspace.id, key);
+  }
+
+  @Patch(':key')
+  @RequireWorkspaceRoles(...MEMBER_MANAGERS)
+  updateProject(
+    @Req() req: WorkspaceRequest,
+    @Param('key') key: string,
+    @Body(new ZodValidationPipe(UpdateProjectRequest)) body: UpdateProjectRequest,
+  ) {
+    return this.projectsService.updateProject(req.workspace.id, key, body);
   }
 }

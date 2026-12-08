@@ -92,4 +92,68 @@ describe('projectHandlers access (T-56)', () => {
       db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_p');
     }
   });
+
+  it('updates and archives projects for Owners/Admins, validates leadId, and blocks Members/Guests (T-57)', async () => {
+    const snapshot = {...project};
+    db.memberships.push({userId: 'u_guest_edit', workspaceId: 'w_acme', role: 'guest'});
+    const patch = (key: string, body: Record<string, unknown>) =>
+      fetch(`http://localhost/api/workspaces/acme/projects/${key}`, {
+        method: 'PATCH',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify(body),
+      });
+    try {
+      const session = vi.spyOn(db, 'sessionUserId', 'get');
+
+      // Member & Guest -> 403 forbidden
+      for (const userId of ['u_p2', 'u_guest_edit']) {
+        session.mockReturnValue(userId);
+        const res = await patch('OXY', {name: 'Blocked'});
+        expect(res.status).toBe(403);
+        expect(await res.json()).toEqual({code: 'forbidden'});
+      }
+
+      // Outsider -> 404 workspace_not_found
+      session.mockReturnValue('u_outsider_edit');
+      const outsiderRes = await patch('OXY', {name: 'Nope'});
+      expect(outsiderRes.status).toBe(404);
+      expect(await outsiderRes.json()).toEqual({code: 'workspace_not_found'});
+
+      // Owner updates fields and ignores immutable key
+      session.mockReturnValue('u_ada');
+      const okRes = await patch('OXY', {
+        key: 'NEWKEY',
+        name: 'Oxygen Platform',
+        description: 'Core web app',
+        status: 'archived',
+        color: 'teal',
+        leadId: 'u_p1',
+        startDate: '2026-02-01',
+        endDate: '2026-08-01',
+      });
+      expect(okRes.status).toBe(200);
+      expect(ProjectSummary.parse(await okRes.json())).toMatchObject({
+        key: 'OXY',
+        name: 'Oxygen Platform',
+        description: 'Core web app',
+        status: 'archived',
+        color: 'teal',
+        leadId: 'u_p1',
+        startDate: '2026-02-01',
+        endDate: '2026-08-01',
+      });
+
+      // Invalid leadId -> 400 invalid_lead; unknown project -> 404 project_not_found
+      const badLead = await patch('OXY', {leadId: 'u_outsider_edit'});
+      expect(badLead.status).toBe(400);
+      expect(await badLead.json()).toEqual({code: 'invalid_lead'});
+
+      const missing = await patch('NOPE', {name: 'Missing'});
+      expect(missing.status).toBe(404);
+      expect(await missing.json()).toEqual({code: 'project_not_found'});
+    } finally {
+      Object.assign(project, snapshot);
+      db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_edit');
+    }
+  });
 });
