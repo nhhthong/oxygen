@@ -504,7 +504,17 @@
     "commentUpdateFailed": "Không cập nhật được bình luận. Hãy thử lại.",
     "commentDeleteFailed": "Không xoá được bình luận. Hãy thử lại.",
     "removeAttachment": "Gỡ",
-    "attachmentDeleteFailed": "Không xoá được tệp đính kèm. Hãy thử lại."
+    "attachmentDeleteFailed": "Không xoá được tệp đính kèm. Hãy thử lại.",
+    "subtasks": "Công việc con",
+    "subtaskProgress": "{done}/{total}",
+    "subtaskEmpty": "Chưa có công việc con.",
+    "subtaskTitleLabel": "Công việc con mới",
+    "subtaskTitlePlaceholder": "Thêm công việc con",
+    "addSubtask": "Thêm việc con",
+    "subtaskCreateFailed": "Không thêm được công việc con. Hãy thử lại.",
+    "subtaskToggleFailed": "Không cập nhật được công việc con. Hãy thử lại.",
+    "toggleSubtask": "Đánh dấu {key} hoàn thành",
+    "subtaskIndicator": "Công việc con"
   },
   "Project": {
     "loading": "Đang tải dự án",
@@ -523,7 +533,8 @@
     "cardActions": "Thao tác cho {key}",
     "moveTo": "Chuyển sang {status}",
     "empty": "Không có công việc",
-    "moveFailed": "Chưa chuyển được thẻ. Hãy thử lại."
+    "moveFailed": "Chưa chuyển được thẻ. Hãy thử lại.",
+    "subtaskProgress": "{done}/{total}"
   },
   "Dashboard": {
     "title": "Bảng điều khiển",

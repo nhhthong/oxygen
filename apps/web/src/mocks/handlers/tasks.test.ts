@@ -440,4 +440,105 @@ describe('taskHandlers access (T-56)', () => {
       db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_t68');
     }
   });
+
+  it('T-69: mirrors 1-level subtasks, invalid_parent, progress rollup, and SetNull on parent delete', async () => {
+    const jsonReq = (url: string, method: string, body?: unknown) =>
+      fetch(url, {
+        method,
+        ...(body !== undefined ? {headers: {'content-type': 'application/json'}, body: JSON.stringify(body)} : {}),
+      });
+    const session = vi.spyOn(db, 'sessionUserId', 'get').mockReturnValue('u_ada');
+    const oxy = db.projects.find((p) => p.key === 'OXY')!;
+    const otherProj = db.projects.find((p) => p.workspaceId === workspace.id && p.id !== oxy.id)!;
+    const keysToClean: string[] = [];
+
+    try {
+      const parentRes = await jsonReq('http://localhost/api/workspaces/acme/tasks', 'POST', {
+        projectId: oxy.id,
+        title: 'MSW Parent',
+      });
+      expect(parentRes.status).toBe(201);
+      const parent = (await parentRes.json()) as {id: string; key: string; parentId: string | null; subtaskCount: number; subtaskDoneCount: number};
+      keysToClean.push(parent.key);
+      expect(parent.parentId).toBeNull();
+      expect(parent.subtaskCount).toBe(0);
+      expect(parent.subtaskDoneCount).toBe(0);
+
+      const sub1Res = await jsonReq('http://localhost/api/workspaces/acme/tasks', 'POST', {
+        projectId: oxy.id,
+        parentId: parent.id,
+        title: 'MSW Sub 1',
+      });
+      expect(sub1Res.status).toBe(201);
+      const sub1 = (await sub1Res.json()) as {id: string; key: string; parentId: string | null};
+      keysToClean.push(sub1.key);
+      expect(sub1.parentId).toBe(parent.id);
+
+      const sub2Res = await jsonReq('http://localhost/api/workspaces/acme/tasks', 'POST', {
+        projectId: oxy.id,
+        parentId: parent.id,
+        title: 'MSW Sub 2',
+      });
+      expect(sub2Res.status).toBe(201);
+      const sub2 = (await sub2Res.json()) as {id: string; key: string; parentId: string | null};
+      keysToClean.push(sub2.key);
+
+      // Depth > 1 rejected
+      const depthRes = await jsonReq('http://localhost/api/workspaces/acme/tasks', 'POST', {
+        projectId: oxy.id,
+        parentId: sub1.id,
+        title: 'Grandchild',
+      });
+      expect(depthRes.status).toBe(400);
+      expect(await depthRes.json()).toEqual({code: 'invalid_parent'});
+
+      // Cross-project parent rejected
+      const crossRes = await jsonReq('http://localhost/api/workspaces/acme/tasks', 'POST', {
+        projectId: otherProj.id,
+        parentId: parent.id,
+        title: 'Cross-project',
+      });
+      expect(crossRes.status).toBe(400);
+      expect(await crossRes.json()).toEqual({code: 'invalid_parent'});
+
+      // Unknown parent rejected
+      const unknownRes = await jsonReq('http://localhost/api/workspaces/acme/tasks', 'POST', {
+        projectId: oxy.id,
+        parentId: 'missing_parent',
+        title: 'Orphan',
+      });
+      expect(unknownRes.status).toBe(400);
+      expect(await unknownRes.json()).toEqual({code: 'invalid_parent'});
+
+      // Mark sub1 done -> parent rollup becomes 1/2 in detail and list
+      expect((await jsonReq(`http://localhost/api/workspaces/acme/tasks/${sub1.key}`, 'PATCH', {statusId: 'done'})).status).toBe(200);
+
+      const detail = (await (await fetch(`http://localhost/api/workspaces/acme/tasks/${parent.key}`)).json()) as {
+        task: {subtaskCount: number; subtaskDoneCount: number};
+        subtasks: Array<{id: string}>;
+      };
+      expect(detail.task.subtaskCount).toBe(2);
+      expect(detail.task.subtaskDoneCount).toBe(1);
+      expect(detail.subtasks.map((s) => s.id)).toEqual([sub1.id, sub2.id]);
+
+      const list = (await (await fetch('http://localhost/api/workspaces/acme/tasks?project=OXY')).json()) as {
+        tasks: Array<{id: string; subtaskCount?: number; subtaskDoneCount?: number}>;
+      };
+      const listedParent = list.tasks.find((t) => t.id === parent.id)!;
+      expect(listedParent.subtaskCount).toBe(2);
+      expect(listedParent.subtaskDoneCount).toBe(1);
+
+      // Deleting parent sets child parentId to null
+      expect((await jsonReq(`http://localhost/api/workspaces/acme/tasks/${parent.key}`, 'DELETE')).status).toBe(204);
+      const sub2Detail = (await (await fetch(`http://localhost/api/workspaces/acme/tasks/${sub2.key}`)).json()) as {
+        task: {parentId: string | null};
+      };
+      expect(sub2Detail.task.parentId).toBeNull();
+      session.mockRestore();
+    } finally {
+      for (const key of keysToClean) {
+        deleteTask(workspace.id, key, 'u_ada');
+      }
+    }
+  });
 });

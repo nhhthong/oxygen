@@ -639,4 +639,144 @@ describe('T-37 tasks CRUD, atomic keys, bulk update, comments, and activity', ()
     );
     expect(detail2AfterRemove.watcherIds).not.toContain(memberB.id);
   });
+
+  it('T-69: supports 1-level subtasks (D-14), progress rollup, invalid_parent rejection, and SetNull on parent delete', async () => {
+    const server = app.getHttpServer();
+    const owner = await signup('Subtask Owner', 'subtask-owner@oxygen.dev');
+
+    await request(server)
+      .post('/api/workspaces')
+      .set('Cookie', owner.cookie)
+      .send({name: 'SubWs', slug: 'subws'})
+      .expect(201);
+
+    const projA = (
+      await request(server)
+        .post('/api/workspaces/subws/projects')
+        .set('Cookie', owner.cookie)
+        .send({name: 'Alpha', key: 'ALP'})
+        .expect(201)
+    ).body as {id: string};
+
+    const projB = (
+      await request(server)
+        .post('/api/workspaces/subws/projects')
+        .set('Cookie', owner.cookie)
+        .send({name: 'Beta', key: 'BET'})
+        .expect(201)
+    ).body as {id: string};
+
+    const parent = Task.parse(
+      (
+        await request(server)
+          .post('/api/workspaces/subws/tasks')
+          .set('Cookie', owner.cookie)
+          .send({projectId: projA.id, title: 'Parent task'})
+          .expect(201)
+      ).body,
+    );
+    expect(parent.parentId).toBeNull();
+    expect(parent.subtaskCount).toBe(0);
+    expect(parent.subtaskDoneCount).toBe(0);
+
+    // Create two subtasks under parent
+    const sub1 = Task.parse(
+      (
+        await request(server)
+          .post('/api/workspaces/subws/tasks')
+          .set('Cookie', owner.cookie)
+          .send({projectId: projA.id, parentId: parent.id, title: 'Subtask 1'})
+          .expect(201)
+      ).body,
+    );
+    expect(sub1.parentId).toBe(parent.id);
+    expect(sub1.subtaskCount).toBe(0);
+    expect(sub1.subtaskDoneCount).toBe(0);
+
+    const sub2 = Task.parse(
+      (
+        await request(server)
+          .post('/api/workspaces/subws/tasks')
+          .set('Cookie', owner.cookie)
+          .send({projectId: projA.id, parentId: parent.id, title: 'Subtask 2'})
+          .expect(201)
+      ).body,
+    );
+    expect(sub2.parentId).toBe(parent.id);
+
+    // Reject depth > 1 (subtask under a subtask)
+    await request(server)
+      .post('/api/workspaces/subws/tasks')
+      .set('Cookie', owner.cookie)
+      .send({projectId: projA.id, parentId: sub1.id, title: 'Grandchild'})
+      .expect(400)
+      .expect({code: 'invalid_parent'});
+
+    // Reject cross-project parent
+    await request(server)
+      .post('/api/workspaces/subws/tasks')
+      .set('Cookie', owner.cookie)
+      .send({projectId: projB.id, parentId: parent.id, title: 'Cross-project child'})
+      .expect(400)
+      .expect({code: 'invalid_parent'});
+
+    // Reject unknown parent
+    await request(server)
+      .post('/api/workspaces/subws/tasks')
+      .set('Cookie', owner.cookie)
+      .send({projectId: projA.id, parentId: 'nonexistent_parent_id', title: 'Orphan'})
+      .expect(400)
+      .expect({code: 'invalid_parent'});
+
+    // Detail & list show 0/2 rollup and subtasks in creation order
+    const detail0 = TaskDetail.parse(
+      (await request(server).get(`/api/workspaces/subws/tasks/${parent.key}`).set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(detail0.task.subtaskCount).toBe(2);
+    expect(detail0.task.subtaskDoneCount).toBe(0);
+    expect(detail0.subtasks.map((s) => s.id)).toEqual([sub1.id, sub2.id]);
+
+    const list0 = TaskList.parse(
+      (await request(server).get('/api/workspaces/subws/tasks?project=ALP').set('Cookie', owner.cookie).expect(200)).body,
+    );
+    const listedParent0 = list0.tasks.find((t) => t.id === parent.id)!;
+    expect(listedParent0.subtaskCount).toBe(2);
+    expect(listedParent0.subtaskDoneCount).toBe(0);
+
+    // Complete sub1 -> parent rollup becomes 1/2
+    await request(server)
+      .patch(`/api/workspaces/subws/tasks/${sub1.key}`)
+      .set('Cookie', owner.cookie)
+      .send({statusId: 'done'})
+      .expect(200);
+
+    const detail1 = TaskDetail.parse(
+      (await request(server).get(`/api/workspaces/subws/tasks/${parent.key}`).set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(detail1.task.subtaskCount).toBe(2);
+    expect(detail1.task.subtaskDoneCount).toBe(1);
+
+    const list1 = TaskList.parse(
+      (await request(server).get('/api/workspaces/subws/tasks?project=ALP&limit=10').set('Cookie', owner.cookie).expect(200)).body,
+    );
+    const listedParent1 = list1.tasks.find((t) => t.id === parent.id)!;
+    expect(listedParent1.subtaskCount).toBe(2);
+    expect(listedParent1.subtaskDoneCount).toBe(1);
+
+    // Delete sub1 -> parent rollup becomes 0/1
+    await request(server).delete(`/api/workspaces/subws/tasks/${sub1.key}`).set('Cookie', owner.cookie).expect(204);
+    const detailAfterSubDelete = TaskDetail.parse(
+      (await request(server).get(`/api/workspaces/subws/tasks/${parent.key}`).set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(detailAfterSubDelete.task.subtaskCount).toBe(1);
+    expect(detailAfterSubDelete.task.subtaskDoneCount).toBe(0);
+    expect(detailAfterSubDelete.subtasks.map((s) => s.id)).toEqual([sub2.id]);
+
+    // Delete parent -> sub2 survives with parentId === null (onDelete: SetNull)
+    await request(server).delete(`/api/workspaces/subws/tasks/${parent.key}`).set('Cookie', owner.cookie).expect(204);
+    const sub2AfterParentDelete = TaskDetail.parse(
+      (await request(server).get(`/api/workspaces/subws/tasks/${sub2.key}`).set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(sub2AfterParentDelete.task.parentId).toBeNull();
+  });
 });

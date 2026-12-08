@@ -117,6 +117,12 @@ export function KanbanBoard({ws, tasks, statuses}: {ws: string; tasks: Task[]; s
         <HStack gap={1} wrap="wrap">
           <Badge label={task.key} />
           {task.priority !== 'none' && <Badge label={tTasks(`priority.${task.priority}`)} variant={task.priority === 'urgent' ? 'error' : 'neutral'} />}
+          {(task.subtaskCount ?? 0) > 0 && (
+            <Badge
+              label={t('subtaskProgress', {done: task.subtaskDoneCount ?? 0, total: task.subtaskCount ?? 0})}
+              variant={task.subtaskDoneCount === task.subtaskCount ? 'success' : 'neutral'}
+            />
+          )}
         </HStack>
         <MoreMenu
           label={t('cardActions', {key: task.key})}

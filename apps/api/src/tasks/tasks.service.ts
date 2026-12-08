@@ -29,6 +29,7 @@ type TaskWithStatus = {
   id: string;
   key: string;
   projectId: string;
+  parentId: string | null;
   title: string;
   description: string;
   priority: string;
@@ -42,11 +43,14 @@ type TaskWithStatus = {
   status: {slug: string; name: string; category: string};
 };
 
-export function toTaskDto(row: TaskWithStatus): Task {
+type SubtaskRollup = {total: number; done: number};
+
+export function toTaskDto(row: TaskWithStatus, rollup?: SubtaskRollup): Task {
   return {
     id: row.id,
     key: row.key,
     projectId: row.projectId,
+    parentId: row.parentId,
     title: row.title,
     description: row.description,
     status: {
@@ -59,6 +63,8 @@ export function toTaskDto(row: TaskWithStatus): Task {
     dueDate: row.dueDate,
     estimate: row.estimate ?? null,
     labels: row.labels,
+    subtaskCount: rollup?.total ?? 0,
+    subtaskDoneCount: rollup?.done ?? 0,
     creatorId: row.creatorId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -116,8 +122,30 @@ export class TasksService {
     }
   }
 
+  private async getSubtaskRollups(
+    client: PrismaService | Prisma.TransactionClient,
+    taskIds: string[],
+  ): Promise<Map<string, SubtaskRollup>> {
+    const map = new Map<string, SubtaskRollup>();
+    if (taskIds.length === 0) return map;
+    const rows = await client.$queryRaw<{parentId: string; total: number; done: number}[]>`
+      SELECT
+        t."parentId" AS "parentId",
+        COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE s.category = 'done')::int AS done
+      FROM "Task" t
+      JOIN "TaskStatus" s ON s.id = t."statusId"
+      WHERE t."parentId" IN (${Prisma.join(taskIds)})
+      GROUP BY t."parentId"
+    `;
+    for (const row of rows) {
+      map.set(row.parentId, {total: row.total, done: row.done});
+    }
+    return map;
+  }
+
   async createTask(workspaceId: string, actorId: string, body: CreateTaskRequest, viaAgent = false): Promise<Task> {
-    const created = await this.prisma.$transaction(async (tx) => {
+    const {created, parentKey} = await this.prisma.$transaction(async (tx) => {
       const assigneeId = body.assigneeId ?? null;
       await this.assertAssignee(tx, workspaceId, assigneeId);
 
@@ -132,6 +160,23 @@ export class TasksService {
         throw new NotFoundException({code: 'project_not_found'} satisfies ApiErrorBody);
       }
 
+      const parentId = body.parentId ?? null;
+      let parentTaskKey: string | null = null;
+      if (parentId !== null) {
+        // Lock parent Task FOR UPDATE (global order: Workspace -> Project -> Task) to enforce D-14 1-level depth atomically.
+        const lockedParent = await tx.$queryRaw<{id: string; key: string; projectId: string; parentId: string | null}[]>`
+          SELECT id, key, "projectId", "parentId"
+          FROM "Task"
+          WHERE id = ${parentId}
+          FOR UPDATE
+        `;
+        const parent = lockedParent[0];
+        if (!parent || parent.projectId !== proj.id || parent.parentId !== null) {
+          throw new BadRequestException({code: 'invalid_parent'} satisfies ApiErrorBody);
+        }
+        parentTaskKey = parent.key;
+      }
+
       const statuses = await tx.taskStatus.findMany({
         where: {projectId: proj.id},
         orderBy: {position: 'asc'},
@@ -144,6 +189,7 @@ export class TasksService {
       const task = await tx.task.create({
         data: {
           projectId: proj.id,
+          parentId,
           key: `${proj.key}-${proj.seq}`,
           title: body.title,
           description: '',
@@ -162,9 +208,12 @@ export class TasksService {
 
       await this.addWatchers(tx, task.id, [actorId, assigneeId]);
 
-      return toTaskDto(task);
+      return {created: toTaskDto(task), parentKey: parentTaskKey};
     });
     this.realtime?.emitWorkspaceEvent(workspaceId, 'task:created', created);
+    if (parentKey) {
+      this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: parentKey});
+    }
     return created;
   }
 
@@ -223,12 +272,20 @@ export class TasksService {
     });
 
     if (query.limit === undefined) {
-      return {tasks: rows.map(toTaskDto)};
+      const rollups = await this.getSubtaskRollups(
+        this.prisma,
+        rows.map((r) => r.id),
+      );
+      return {tasks: rows.map((r) => toTaskDto(r, rollups.get(r.id)))};
     }
 
     const hasMore = rows.length > query.limit;
     const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
-    const tasks = pageRows.map(toTaskDto);
+    const rollups = await this.getSubtaskRollups(
+      this.prisma,
+      pageRows.map((r) => r.id),
+    );
+    const tasks = pageRows.map((r) => toTaskDto(r, rollups.get(r.id)));
     const last = pageRows[pageRows.length - 1];
     const nextCursor =
       hasMore && last
@@ -249,7 +306,7 @@ export class TasksService {
   ): Promise<TaskList> {
     const uniqueIds = [...new Set(body.taskIds)];
     const sortedIds = [...uniqueIds].sort();
-    const result = await this.prisma.$transaction(async (tx) => {
+    const {result, parentKeys} = await this.prisma.$transaction(async (tx) => {
       await this.assertAssignee(tx, workspaceId, body.assigneeId);
 
       // Lock rows in deterministic order to avoid deadlocks and duplicate activity on concurrent writes.
@@ -282,14 +339,15 @@ export class TasksService {
         }
       }
 
-      const updatedById = new Map<string, Task>();
+      const changedParentIds = new Set<string>();
+      const finalRowsById = new Map<string, TaskWithStatus>();
       for (const t of existing) {
         const nextStatus = targetStatusByTask.get(t.id);
         const statusChanged = nextStatus !== undefined && nextStatus.id !== t.statusId;
         const assigneeChanged = body.assigneeId !== undefined && body.assigneeId !== t.assigneeId;
 
         if (!statusChanged && !assigneeChanged) {
-          updatedById.set(t.id, toTaskDto(t));
+          finalRowsById.set(t.id, t);
           continue;
         }
 
@@ -306,13 +364,28 @@ export class TasksService {
         if (assigneeChanged && body.assigneeId) {
           await this.addWatchers(tx, t.id, [body.assigneeId]);
         }
-        updatedById.set(t.id, toTaskDto(saved));
+        if (statusChanged && saved.parentId) {
+          changedParentIds.add(saved.parentId);
+        }
+        finalRowsById.set(t.id, saved);
       }
 
-      return {tasks: uniqueIds.map((id) => updatedById.get(id)!)};
+      const rollups = await this.getSubtaskRollups(tx, uniqueIds);
+      const affectedParents =
+        changedParentIds.size > 0
+          ? await tx.task.findMany({where: {id: {in: [...changedParentIds]}}, select: {key: true}})
+          : [];
+
+      return {
+        result: {tasks: uniqueIds.map((id) => toTaskDto(finalRowsById.get(id)!, rollups.get(id)))},
+        parentKeys: affectedParents.map((p) => p.key),
+      };
     });
     for (const task of result.tasks) {
       this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', task);
+    }
+    for (const parentKey of parentKeys) {
+      this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: parentKey});
     }
     return result;
   }
@@ -329,6 +402,10 @@ export class TasksService {
         activity: {orderBy: {createdAt: 'asc'}},
         attachments: {orderBy: {createdAt: 'asc'}},
         watchers: {orderBy: {createdAt: 'asc'}, select: {userId: true}},
+        subtasks: {
+          orderBy: [{createdAt: 'asc'}, {id: 'asc'}],
+          include: {status: {select: {slug: true, name: true, category: true}}},
+        },
       },
     });
     if (!task) {
@@ -348,8 +425,10 @@ export class TasksService {
       })),
     );
 
+    const subtaskDoneCount = task.subtasks.filter((s) => s.status.category === 'done').length;
+
     return {
-      task: toTaskDto(task),
+      task: toTaskDto(task, {total: task.subtasks.length, done: subtaskDoneCount}),
       comments: task.comments.map(
         (c): TaskComment => ({
           id: c.id,
@@ -372,6 +451,7 @@ export class TasksService {
       ),
       ...(attachments.length > 0 ? {attachments} : {}),
       watcherIds: task.watchers.map((w) => w.userId),
+      subtasks: task.subtasks.map((s) => toTaskDto(s)),
     };
   }
 
@@ -385,7 +465,7 @@ export class TasksService {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
-    const result = await this.prisma.$transaction(async (tx) => {
+    const {result, parentKey} = await this.prisma.$transaction(async (tx) => {
       await this.assertAssignee(tx, workspaceId, body.assigneeId);
 
       const locked = await tx.$queryRaw<{id: string}[]>`
@@ -436,9 +516,18 @@ export class TasksService {
       if (assigneeChanged && body.assigneeId) {
         await this.addWatchers(tx, task.id, [body.assigneeId]);
       }
-      return toTaskDto(updated);
+      const rollups = await this.getSubtaskRollups(tx, [updated.id]);
+      let parentTaskKey: string | null = null;
+      if (statusChanged && updated.parentId) {
+        const parent = await tx.task.findUnique({where: {id: updated.parentId}, select: {key: true}});
+        parentTaskKey = parent?.key ?? null;
+      }
+      return {result: toTaskDto(updated, rollups.get(updated.id)), parentKey: parentTaskKey};
     });
     this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', result);
+    if (parentKey) {
+      this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: parentKey});
+    }
     return result;
   }
 
@@ -579,9 +668,9 @@ export class TasksService {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
-    const objectKeys = await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{id: string; creatorId: string}[]>`
-        SELECT t.id, t."creatorId"
+    const {objectKeys, parentKey} = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{id: string; creatorId: string; parentId: string | null}[]>`
+        SELECT t.id, t."creatorId", t."parentId"
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
@@ -594,15 +683,23 @@ export class TasksService {
       if (!canDeleteTask(role, actorId, task.creatorId)) {
         throw new ForbiddenException({code: 'forbidden'} satisfies ApiErrorBody);
       }
+      let parentTaskKey: string | null = null;
+      if (task.parentId) {
+        const parent = await tx.task.findUnique({where: {id: task.parentId}, select: {key: true}});
+        parentTaskKey = parent?.key ?? null;
+      }
       const attachments = await tx.taskAttachment.findMany({
         where: {taskId: task.id},
         select: {objectKey: true},
       });
       await tx.task.delete({where: {id: task.id}});
-      return attachments.map((a) => a.objectKey);
+      return {objectKeys: attachments.map((a) => a.objectKey), parentKey: parentTaskKey};
     });
 
     this.realtime?.emitWorkspaceEvent(workspaceId, 'task:deleted', {key});
+    if (parentKey) {
+      this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key: parentKey});
+    }
 
     if (this.storage && objectKeys.length > 0) {
       const storage = this.storage;

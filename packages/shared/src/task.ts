@@ -102,6 +102,7 @@ export const Task = z.object({
   id: z.string(),
   key: TaskKey,
   projectId: z.string(),
+  parentId: z.string().nullable().optional(),
   title: z.string().min(1).max(200),
   /** Rich text as Markdown. */
   description: z.string(),
@@ -111,6 +112,8 @@ export const Task = z.object({
   dueDate: DateOnly.nullable(),
   estimate: TaskEstimate.nullable().optional(),
   labels: z.array(z.string()),
+  subtaskCount: z.number().int().min(0).optional(),
+  subtaskDoneCount: z.number().int().min(0).optional(),
   creatorId: z.string(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
@@ -242,6 +245,7 @@ export const TaskDetail = z.object({
   activity: z.array(TaskActivity),
   attachments: z.array(TaskAttachment).optional(),
   watcherIds: z.array(z.string()).default([]),
+  subtasks: z.array(Task).default([]),
 });
 export type TaskDetail = z.infer<typeof TaskDetail>;
 
@@ -274,6 +278,7 @@ export type BulkUpdateTasksRequest = z.infer<typeof BulkUpdateTasksRequest>;
  */
 export const CreateTaskRequest = z.object({
   projectId: z.string(),
+  parentId: z.string().min(1).refine((s) => !s.includes('\0')).nullable().optional(),
   title: z.string().trim().min(1).max(200),
   priority: TaskPriority.default('none'),
   assigneeId: z.string().nullable().default(null),
