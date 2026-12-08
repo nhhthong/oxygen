@@ -103,3 +103,9 @@
 
 - Owners and Admins delete any task; a Member only a task they created; a Guest none.
 - Deletion is permanent: no restore, no bulk delete.
+
+## v2 Settled Decisions (`#140`, D-12..D-14)
+
+- **Email (`D-12`, `R14.3`, `R14.4`):** `MailService` uses `SMTP_URL` with console fallback; **Mailpit** is used for local/CI email testing; HTTP API providers (e.g., Resend) will be added later.
+- **Private projects (`D-13`, `R17.2`):** Only Workspace Owners have implicit access to all `private` projects; Workspace Admins require explicit `ProjectMember` membership.
+- **Subtasks (`D-14`, `R15.1`):** Strictly 1 level deep (`Task → Subtask`).

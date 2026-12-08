@@ -90,11 +90,11 @@ Evolve Oxygen into an advanced, production-grade project management platform (v2
   - **Frontend Web (Vitest + MSW + Playwright):** MSW handler contract tests (including workspace membership & Guest RBAC parity) and Playwright E2E specs in both `en`/`vi` and light/dark modes for project settings, status editor, subtasks/dependencies, cycles, timeline, inbox, and AI triage (prior art: `apps/web/e2e/*.spec.ts`).
   - **Real-API E2E smoke (`R14.7`):** A dedicated Playwright smoke suite running the built web app against the live NestJS + PostgreSQL API (no MSW) covering auth, project creation, task CRUD, realtime sync across two browser contexts, and MCP token round-trip.
 
-## Open Points
+## Open Points (Resolved)
 
-- **O-1 (Email transport default):** Should self-hosted deployments ship with an SMTP driver (`SMTP_URL`) + console fallback only, or also include a first-class HTTP API adapter (e.g., Resend) in v2? — **Owed by:** repository owner, **since:** 2026-12-07. **Needed before:** `R14.3`, `R14.4`.
-- **O-2 (Private project admin override):** Should Workspace Admins automatically have access to all `private` projects, or should only Workspace Owners have implicit override while Admins require explicit `ProjectMember` membership? — **Owed by:** repository owner, **since:** 2026-12-07. **Needed before:** `R17.2`.
-- **O-3 (Subtask nesting depth):** Should subtasks be strictly 1 level deep (Task → Subtask, simpler board/progress rollup) or support arbitrary recursive nesting? — **Owed by:** repository owner, **since:** 2026-12-07. **Needed before:** `R15.1`.
+- **O-1 (Email transport default — Resolved `D-12`):** Self-hosted deployments ship `MailService` with `SMTP_URL` + console fallback, using **Mailpit** for local/CI email testing; HTTP API providers (e.g., Resend) will be added as additional drivers later.
+- **O-2 (Private project admin override — Resolved `D-13`):** Only **Workspace Owners** have implicit access to all `private` projects; **Workspace Admins** require explicit `ProjectMember` membership (least-privilege, consistent with `D-7`).
+- **O-3 (Subtask nesting depth — Resolved `D-14`):** Subtasks are strictly **1 level deep** (`Task → Subtask`; subtasks cannot have child subtasks), keeping progress rollup and board/list rendering clean.
 
 ## Out of Scope
 

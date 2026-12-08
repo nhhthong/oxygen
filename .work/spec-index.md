@@ -59,12 +59,12 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 | R13.4 | Task CRUD, delete a task from the web app | ✅ D-11 |
 | R14.1 | v2 (`#140`), Project edit, archive, and delete (Owner/Admin) | ✅ |
 | R14.2 | v2 (`#140`), Custom per-project workflow statuses CRUD & reorder | ✅ |
-| R14.3 | v2 (`#140`), Real workspace email invites & token acceptance flow | ⚠️ O-1 |
-| R14.4 | v2 (`#140`), Real password reset via expiring email token | ⚠️ O-1 |
+| R14.3 | v2 (`#140`), Real workspace email invites & token acceptance flow | ✅ D-12 |
+| R14.4 | v2 (`#140`), Real password reset via expiring email token | ✅ D-12 |
 | R14.5 | v2 (`#140`), Realtime live sync in web + `/socket.io` & `/mcp` proxy | ✅ |
 | R14.6 | v2 (`#140`), Member removal unassigns tasks; Guest & MSW membership parity | ✅ |
 | R14.7 | v2 (`#140`), Cursor pagination, FK indexes, real-API Playwright E2E smoke | ✅ |
-| R15.1 | v2 (`#140`), Subtasks (parent-child hierarchy & progress rollup) | ⚠️ O-3 |
+| R15.1 | v2 (`#140`), Subtasks (parent-child hierarchy & progress rollup) | ✅ D-14 |
 | R15.2 | v2 (`#140`), Task dependencies (`blocks`/`blocked_by`/`relates_to`, acyclic) | ✅ |
 | R15.3 | v2 (`#140`), Effort estimates & task watchers | ✅ |
 | R15.4 | v2 (`#140`), Comment edit/delete & individual attachment delete | ✅ |
@@ -73,7 +73,7 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 | R16.2 | v2 (`#140`), Cycle burndown/scope & velocity analytics | ✅ |
 | R16.3 | v2 (`#140`), Timeline / Roadmap view (`?view=timeline`) | ✅ |
 | R17.1 | v2 (`#140`), In-app Notification Inbox (`/[ws]/inbox`) & `@mentions` | ✅ |
-| R17.2 | v2 (`#140`), Private projects & `ProjectMember` access control | ⚠️ O-2 |
+| R17.2 | v2 (`#140`), Private projects & `ProjectMember` access control | ✅ D-13 |
 | R18.1 | v2 (`#140`), AI Assistant immediate persistence, SSE streaming & tool-loop handling | ✅ |
 | R18.2 | v2 (`#140`), Expanded MCP & Assistant tools for v2 entities | ✅ |
 | R18.3 | v2 (`#140`), AI Triage & Cycle/Project Digest UI actions | ✅ |
@@ -87,19 +87,17 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 - backend: R0.7–R0.10, R2.1, R2.2. Cut: epic #82, tickets #83–#94 (two-way: ran). T-33 (#83)..T-44 (#94). Done.
 - ui-polish: R12.1–R12.6 (from `#114` / `.work/spec-ui-polish.md`). Cut: epic #115, tickets #116–#121 (two-way: ran). T-45 (#116)..T-50 (#121). Done.
 - task-crud: R13.1–R13.4. Cut: epic #130, T-51 (#131)..T-55 (#135) (two-way: ran). T-51..T-55 done. Done.
-- v2-core-readiness: R14.1, R14.2, R14.5, R14.6, R14.7 (R14.3, R14.4 wait on O-1). Cut: epic #142, T-56 (#143)..T-63 (#150) (two-way: ran). T-56 (#143): member removal unassigns tasks, Guest & MSW RBAC parity. T-57 (#144): project edit & archive across API, MSW, UI. T-58 (#145): project delete with storage cleanup & confirmation UI. T-59 (#146): custom per-project workflow statuses CRUD & reorder. T-60 (#147): delete custom status with atomic task reassignment.
-- v2-advanced-tasks: R15.2–R15.5 (R15.1 waits on O-3). not cut.
-- v2-collaboration: R17.1 (R17.2 waits on O-2). not cut.
+- v2-core-readiness: R14.1, R14.2, R14.5, R14.6, R14.7. Cut: epic #142, T-56 (#143)..T-63 (#150) (two-way: ran). T-56 (#143): member removal unassigns tasks, Guest & MSW RBAC parity. T-57 (#144): project edit & archive across API, MSW, UI. T-58 (#145): project delete with storage cleanup & confirmation UI. T-59 (#146): custom per-project workflow statuses CRUD & reorder. T-60 (#147): delete custom status with atomic task reassignment. (R14.3, R14.4 decided via D-12, ready to cut next.)
+- v2-advanced-tasks: R15.1–R15.5. not cut.
+- v2-collaboration: R17.1–R17.2. not cut.
 - v2-planning: R16.1–R16.3. not cut.
 - v2-ai-agents: R18.1–R18.3. not cut.
 
-## Open points
-- ⚠️ O-1: Email transport default — ship SMTP (`SMTP_URL`) + console fallback only, or also bundle an HTTP API adapter (e.g., Resend) in v2? Owed by repository owner since 2026-12-07. Needed before R14.3, R14.4.
-- ⚠️ O-2: Private project admin override — do Workspace Admins automatically see all `private` projects, or only Workspace Owners while Admins need explicit `ProjectMember` membership? Owed by repository owner since 2026-12-07. Needed before R17.2.
-- ⚠️ O-3: Subtask nesting depth — strictly 1 level deep (Task → Subtask) or arbitrary recursive nesting? Owed by repository owner since 2026-12-07. Needed before R15.1.
-
 ## Decisions
 - D-1: Settings phase 1 includes profile and members as UI only (routes vs Phase 1 UI list differed).
+- D-12: Email transport uses `SMTP_URL` + console fallback in `MailService` and Mailpit for testing (HTTP providers like Resend later).
+- D-13: Private projects (`R17.2`) allow implicit override only for Workspace Owners; Admins require explicit `ProjectMember` membership.
+- D-14: Subtasks (`R15.1`) are strictly 1 level deep (`Task -> Subtask`).
 
 ## Infrastructure
 | Component | First needed by | Status |
@@ -115,7 +113,7 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 | socket.io gateway | R0.9, R14.5 | built by T-40; web subscription planned in R14.5 |
 | docker-compose | R0.10 | built by T-44 |
 | MCP server | R2.1, R18.2 | built by T-41; v2 tools planned in R18.2 |
-| `MailService` (pluggable email transport) | R14.3, R14.4 | waits on O-1 |
+| `MailService` (`SMTP_URL` + console fallback; Mailpit for test) | R14.3, R14.4 | decided (D-12), not built yet |
 
 ## Out of scope
 - Cloud multi-tenant SaaS billing, pricing page, and hosted cloud tiers.
