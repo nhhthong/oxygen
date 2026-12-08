@@ -40,13 +40,23 @@ describe('changeMemberRole', () => {
 });
 
 describe('removeMember', () => {
-  it('drops the member from the workspace and its projects', () => {
-    const before = db.projectMembers.filter((m) => m.userId === 'u_p2').length;
-    expect(before).toBeGreaterThan(0);
-    expect(removeMember(W, 'admin', 'u_p2')).toBeNull();
-    expect(role('u_p2')).toBeUndefined();
-    expect(db.projectMembers.some((m) => m.userId === 'u_p2')).toBe(false);
-    expect(removeMember(W, 'admin', 'u_p2')).toEqual({code: 'member_not_found', status: 404});
+  it('drops the member from the workspace, its projects, and unassigns their workspace tasks', () => {
+    const savedAssignees = new Map(db.tasks.map((t) => [t.id, t.assigneeId]));
+    try {
+      const wsProjectIds = new Set(db.projects.filter((p) => p.workspaceId === W).map((p) => p.id));
+      const assignedBefore = db.tasks.filter((t) => wsProjectIds.has(t.projectId) && t.assigneeId === 'u_p2');
+      expect(assignedBefore.length).toBeGreaterThan(0);
+
+      const before = db.projectMembers.filter((m) => m.userId === 'u_p2').length;
+      expect(before).toBeGreaterThan(0);
+      expect(removeMember(W, 'admin', 'u_p2')).toBeNull();
+      expect(role('u_p2')).toBeUndefined();
+      expect(db.projectMembers.some((m) => m.userId === 'u_p2')).toBe(false);
+      expect(db.tasks.some((t) => wsProjectIds.has(t.projectId) && t.assigneeId === 'u_p2')).toBe(false);
+      expect(removeMember(W, 'admin', 'u_p2')).toEqual({code: 'member_not_found', status: 404});
+    } finally {
+      for (const task of db.tasks) task.assigneeId = savedAssignees.get(task.id) ?? null;
+    }
   });
 
   it('keeps the last Owner, and only an Owner removes an Owner', () => {

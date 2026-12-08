@@ -132,5 +132,18 @@ describe('T-36 projects, project members, and default task statuses', () => {
       .get('/api/workspaces/oxygen/projects/OXY')
       .set('Cookie', outsider.cookie)
       .expect(404);
+
+    // T-56: Guest gets 403 forbidden on create, retains 200 read access
+    const guest = await signup('Guest', 'proj-guest@oxygen.dev');
+    const ws = await prisma.workspace.findUniqueOrThrow({where: {slug: 'oxygen'}});
+    await prisma.workspaceMember.create({data: {workspaceId: ws.id, userId: guest.id, role: 'guest'}});
+    await request(app.getHttpServer())
+      .post('/api/workspaces/oxygen/projects')
+      .set('Cookie', guest.cookie)
+      .send({name: 'Guest Proj', key: 'GST'})
+      .expect(403)
+      .expect({code: 'forbidden'});
+    await request(app.getHttpServer()).get('/api/workspaces/oxygen/projects').set('Cookie', guest.cookie).expect(200);
+    await request(app.getHttpServer()).get('/api/workspaces/oxygen/projects/OXY').set('Cookie', guest.cookie).expect(200);
   });
 });

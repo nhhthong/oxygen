@@ -229,9 +229,15 @@ describe('T-37 tasks CRUD, atomic keys, bulk update, comments, and activity', ()
       .expect(201);
     expect(await storage.size(presign.body.objectKey)).toBe(5);
 
-    // Non-member -> 404; Guest -> 403; another Member -> 403
+    // Non-member -> 404; Guest -> 403 on all writes (and 200 on reads); another Member -> 403 on delete
     await request(server).delete(`/api/workspaces/delws/tasks/${ownerTask.key}`).set('Cookie', outsider.cookie).expect(404);
     await request(server).delete(`/api/workspaces/delws/tasks/${ownerTask.key}`).set('Cookie', guest.cookie).expect(403);
+    await request(server).post('/api/workspaces/delws/tasks').set('Cookie', guest.cookie).send({projectId, title: 'No'}).expect(403).expect({code: 'forbidden'});
+    await request(server).patch(`/api/workspaces/delws/tasks/${ownerTask.key}`).set('Cookie', guest.cookie).send({title: 'No'}).expect(403).expect({code: 'forbidden'});
+    await request(server).patch('/api/workspaces/delws/tasks').set('Cookie', guest.cookie).send({taskIds: [ownerTask.id], statusId: 'done'}).expect(403).expect({code: 'forbidden'});
+    await request(server).post(`/api/workspaces/delws/tasks/${ownerTask.key}/comments`).set('Cookie', guest.cookie).send({body: 'No'}).expect(403).expect({code: 'forbidden'});
+    await request(server).get('/api/workspaces/delws/tasks').set('Cookie', guest.cookie).expect(200);
+    await request(server).get(`/api/workspaces/delws/tasks/${ownerTask.key}`).set('Cookie', guest.cookie).expect(200);
     await request(server).delete(`/api/workspaces/delws/tasks/${memberATask.key}`).set('Cookie', memberB.cookie).expect(403);
     await request(server).delete(`/api/workspaces/delws/tasks/${ownerTask.key}`).set('Cookie', memberA.cookie).expect(403);
 

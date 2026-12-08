@@ -43,6 +43,9 @@ export function removeMember(workspaceId: string, actor: WorkspaceRole, userId: 
   db.memberships.splice(index, 1);
   const projectIds = new Set(db.projects.filter((p) => p.workspaceId === workspaceId).map((p) => p.id));
   db.projectMembers = db.projectMembers.filter((m) => !(m.userId === userId && projectIds.has(m.projectId)));
+  for (const task of db.tasks) {
+    if (projectIds.has(task.projectId) && task.assigneeId === userId) task.assigneeId = null;
+  }
   return null;
 }
 
@@ -123,10 +126,11 @@ export const workspaceHandlers = [
     return HttpResponse.json({members} satisfies MemberList);
   }),
   http.get('*/api/workspaces/:slug', ({params}) => {
-    const workspace = db.workspaces.find((w) => w.slug === params.slug);
-    if (!workspace) {
-      return HttpResponse.json({code: 'workspace_not_found'} satisfies ApiErrorBody, {status: 404});
+    const access = workspaceAccess(db.sessionUserId, params.slug);
+    if ('code' in access) {
+      return HttpResponse.json({code: access.code} satisfies ApiErrorBody, {status: access.status});
     }
+    const {workspace} = access;
     const projects = db.projects.filter((p) => p.workspaceId === workspace.id).map(toProject);
     return HttpResponse.json({workspace, projects} satisfies WorkspaceHome);
   }),

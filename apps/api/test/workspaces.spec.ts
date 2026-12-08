@@ -30,8 +30,12 @@ describe('T-35 workspaces, members, invites, and membership guard', () => {
     await app.init();
   });
 
-  beforeEach(async () => {
+  async function cleanup() {
     await prisma.workspaceInvite.deleteMany();
+    await prisma.taskActivity.deleteMany();
+    await prisma.taskComment.deleteMany();
+    await prisma.task.deleteMany();
+    await prisma.taskStatus.deleteMany();
     await prisma.projectMember.deleteMany();
     await prisma.project.deleteMany();
     await prisma.workspaceMember.deleteMany();
@@ -39,17 +43,12 @@ describe('T-35 workspaces, members, invites, and membership guard', () => {
     await prisma.session.deleteMany();
     await prisma.account.deleteMany();
     await prisma.user.deleteMany();
-  });
+  }
+
+  beforeEach(cleanup);
 
   afterAll(async () => {
-    await prisma.workspaceInvite.deleteMany();
-    await prisma.projectMember.deleteMany();
-    await prisma.project.deleteMany();
-    await prisma.workspaceMember.deleteMany();
-    await prisma.workspace.deleteMany();
-    await prisma.session.deleteMany();
-    await prisma.account.deleteMany();
-    await prisma.user.deleteMany();
+    await cleanup();
     await app.close();
   });
 
@@ -213,5 +212,71 @@ describe('T-35 workspaces, members, invites, and membership guard', () => {
         .send({role: 'admin'}),
     ]);
     expect([r1.status, r2.status].sort()).toEqual([204, 409]);
+  });
+
+  it('T-56 unassigns tasks in the workspace when a member is removed or leaves, without touching other workspaces', async () => {
+    const owner = await signup('Owner', 'unassign-owner@oxygen.dev');
+    const removed = await signup('Removed', 'unassign-removed@oxygen.dev');
+    const leaver = await signup('Leaver', 'unassign-leaver@oxygen.dev');
+
+    const ws1 = await request(app.getHttpServer())
+      .post('/api/workspaces')
+      .set('Cookie', owner.cookie)
+      .send({name: 'Ws One', slug: 'ws-one'})
+      .expect(201);
+    const ws2 = await request(app.getHttpServer())
+      .post('/api/workspaces')
+      .set('Cookie', owner.cookie)
+      .send({name: 'Ws Two', slug: 'ws-two'})
+      .expect(201);
+
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId: ws1.body.id, userId: removed.id, role: 'member'},
+        {workspaceId: ws1.body.id, userId: leaver.id, role: 'member'},
+        {workspaceId: ws2.body.id, userId: removed.id, role: 'member'},
+      ],
+    });
+
+    const home1 = await request(app.getHttpServer()).get('/api/workspaces/ws-one').set('Cookie', owner.cookie).expect(200);
+    const home2 = await request(app.getHttpServer()).get('/api/workspaces/ws-two').set('Cookie', owner.cookie).expect(200);
+    const proj1 = home1.body.projects[0].id as string;
+    const proj2 = home2.body.projects[0].id as string;
+
+    const t1 = await request(app.getHttpServer())
+      .post('/api/workspaces/ws-one/tasks')
+      .set('Cookie', owner.cookie)
+      .send({projectId: proj1, title: 'Assigned to removed', assigneeId: removed.id})
+      .expect(201);
+    const t2 = await request(app.getHttpServer())
+      .post('/api/workspaces/ws-one/tasks')
+      .set('Cookie', owner.cookie)
+      .send({projectId: proj1, title: 'Assigned to leaver', assigneeId: leaver.id})
+      .expect(201);
+    const tOther = await request(app.getHttpServer())
+      .post('/api/workspaces/ws-two/tasks')
+      .set('Cookie', owner.cookie)
+      .send({projectId: proj2, title: 'Other workspace task', assigneeId: removed.id})
+      .expect(201);
+
+    // Owner removes `removed` from ws-one
+    await request(app.getHttpServer())
+      .delete(`/api/workspaces/ws-one/members/${removed.id}`)
+      .set('Cookie', owner.cookie)
+      .expect(204);
+
+    // `leaver` leaves ws-one
+    await request(app.getHttpServer())
+      .delete(`/api/workspaces/ws-one/members/${leaver.id}`)
+      .set('Cookie', leaver.cookie)
+      .expect(204);
+
+    const d1 = await request(app.getHttpServer()).get(`/api/workspaces/ws-one/tasks/${t1.body.key}`).set('Cookie', owner.cookie).expect(200);
+    const d2 = await request(app.getHttpServer()).get(`/api/workspaces/ws-one/tasks/${t2.body.key}`).set('Cookie', owner.cookie).expect(200);
+    const dOther = await request(app.getHttpServer()).get(`/api/workspaces/ws-two/tasks/${tOther.body.key}`).set('Cookie', owner.cookie).expect(200);
+
+    expect(d1.body.task.assigneeId).toBeNull();
+    expect(d2.body.task.assigneeId).toBeNull();
+    expect(dOther.body.task.assigneeId).toBe(removed.id);
   });
 });

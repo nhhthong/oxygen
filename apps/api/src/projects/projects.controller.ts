@@ -1,7 +1,7 @@
 import {Body, Controller, Get, HttpCode, Param, Post, Req, UseGuards} from '@nestjs/common';
-import {CreateProjectRequest} from '@oxygen-pm/shared';
+import {CreateProjectRequest, WORKSPACE_WRITERS} from '@oxygen-pm/shared';
 import {AuthGuard} from '../auth/auth.guard';
-import {WorkspaceMemberGuard, type WorkspaceRequest} from '../common/workspace-member.guard';
+import {RequireWorkspaceRoles, WorkspaceMemberGuard, type WorkspaceRequest} from '../common/workspace-member.guard';
 import {ZodValidationPipe} from '../common/zod-validation.pipe';
 import {ProjectsService} from './projects.service';
 
@@ -12,6 +12,7 @@ export class ProjectsController {
 
   @Post()
   @HttpCode(201)
+  @RequireWorkspaceRoles(...WORKSPACE_WRITERS)
   createProject(
     @Req() req: WorkspaceRequest,
     @Body(new ZodValidationPipe(CreateProjectRequest)) body: CreateProjectRequest,

@@ -6,6 +6,7 @@ import {
   PresignAttachmentRequest,
   UpdateTaskRequest,
   TaskListQuery,
+  WORKSPACE_WRITERS,
   canDeleteTask,
   isOpenStatus,
   type ApiErrorBody,
@@ -15,9 +16,11 @@ import {
   type TaskComment,
   type TaskDetail,
   type TaskList,
+  type WorkspaceRole,
 } from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
 import {db, type MockProject} from '../db';
+import {workspaceAccess} from './access';
 
 const error = (code: string, status: number) => HttpResponse.json({code} satisfies ApiErrorBody, {status});
 
@@ -139,20 +142,18 @@ export function deleteTask(
 let nextEntry = 1;
 
 /** The signed-in user's task of this workspace, or the error response. */
-function findTask(slug: unknown, key: unknown) {
-  const userId = db.sessionUserId;
-  if (!userId) return {response: error('unauthenticated', 401)};
-  const workspace = db.workspaces.find((w) => w.slug === slug);
-  if (!workspace) return {response: error('workspace_not_found', 404)};
-  const task = db.tasks.find((t) => t.key === key && db.projects.some((p) => p.id === t.projectId && p.workspaceId === workspace.id));
+function findTask(slug: unknown, key: unknown, roles?: readonly WorkspaceRole[]) {
+  const access = workspaceAccess(db.sessionUserId, slug, roles);
+  if ('code' in access) return {response: error(access.code, access.status)};
+  const task = db.tasks.find((t) => t.key === key && db.projects.some((p) => p.id === t.projectId && p.workspaceId === access.workspace.id));
   if (!task) return {response: error('task_not_found', 404)};
-  return {userId, workspace, task};
+  return {userId: db.sessionUserId!, workspace: access.workspace, task};
 }
 
 export const taskHandlers = [
   http.patch('*/api/workspaces/:slug/tasks/:key', async ({params, request}) => {
     const raw = await request.json().catch(() => null);
-    const found = findTask(params.slug, params.key);
+    const found = findTask(params.slug, params.key, WORKSPACE_WRITERS);
     if (found.response) return found.response;
     const {userId, workspace, task} = found;
     const body = UpdateTaskRequest.safeParse(raw);
@@ -167,7 +168,7 @@ export const taskHandlers = [
   }),
   http.post('*/api/workspaces/:slug/tasks/:key/comments', async ({params, request}) => {
     const raw = await request.json().catch(() => null);
-    const found = findTask(params.slug, params.key);
+    const found = findTask(params.slug, params.key, WORKSPACE_WRITERS);
     if (found.response) return found.response;
     const body = CreateCommentRequest.safeParse(raw);
     if (!body.success) return error('invalid_request', 400);
@@ -179,7 +180,7 @@ export const taskHandlers = [
   }),
   http.post('*/api/workspaces/:slug/tasks/:key/attachments/presign', async ({params, request}) => {
     const raw = await request.json().catch(() => null);
-    const found = findTask(params.slug, params.key);
+    const found = findTask(params.slug, params.key, WORKSPACE_WRITERS);
     if (found.response) return found.response;
     const body = PresignAttachmentRequest.safeParse(raw);
     if (!body.success) return error('invalid_request', 400);
@@ -189,7 +190,7 @@ export const taskHandlers = [
   http.put('*/api/storage', () => HttpResponse.json({})),
   http.post('*/api/workspaces/:slug/tasks/:key/attachments', async ({params, request}) => {
     const raw = await request.json().catch(() => null);
-    const found = findTask(params.slug, params.key);
+    const found = findTask(params.slug, params.key, WORKSPACE_WRITERS);
     if (found.response) return found.response;
     const body = ConfirmAttachmentRequest.safeParse(raw);
     if (!body.success) return error('invalid_request', 400);
@@ -206,50 +207,45 @@ export const taskHandlers = [
     return HttpResponse.json(attachment, {status: 201});
   }),
   http.post('*/api/workspaces/:slug/tasks', async ({params, request}) => {
-    const userId = db.sessionUserId;
-    if (!userId) return error('unauthenticated', 401);
-    const workspace = db.workspaces.find((w) => w.slug === params.slug);
-    if (!workspace) return error('workspace_not_found', 404);
-    const body = CreateTaskRequest.safeParse(await request.json().catch(() => null));
+    const raw = await request.json().catch(() => null);
+    const access = workspaceAccess(db.sessionUserId, params.slug, WORKSPACE_WRITERS);
+    if ('code' in access) return error(access.code, access.status);
+    const body = CreateTaskRequest.safeParse(raw);
     if (!body.success) return error('invalid_request', 400);
-    const result = createTask(workspace.id, body.data, userId, new Date());
+    const result = createTask(access.workspace.id, body.data, db.sessionUserId!, new Date());
     if ('code' in result) return error(result.code, result.status);
     return HttpResponse.json(result satisfies Task, {status: 201});
   }),
   http.patch('*/api/workspaces/:slug/tasks', async ({params, request}) => {
-    const userId = db.sessionUserId;
-    if (!userId) return error('unauthenticated', 401);
-    const workspace = db.workspaces.find((w) => w.slug === params.slug);
-    if (!workspace) return error('workspace_not_found', 404);
-    const body = BulkUpdateTasksRequest.safeParse(await request.json().catch(() => null));
+    const raw = await request.json().catch(() => null);
+    const access = workspaceAccess(db.sessionUserId, params.slug, WORKSPACE_WRITERS);
+    if ('code' in access) return error(access.code, access.status);
+    const body = BulkUpdateTasksRequest.safeParse(raw);
     if (!body.success) return error('invalid_request', 400);
-    const result = bulkUpdate(workspace.id, body.data, userId, new Date());
+    const result = bulkUpdate(access.workspace.id, body.data, db.sessionUserId!, new Date());
     if ('code' in result) return error(result.code, result.status);
     return HttpResponse.json(result satisfies TaskList);
   }),
   http.get('*/api/workspaces/:slug/tasks', ({params, request}) => {
-    const userId = db.sessionUserId;
-    if (!userId) return error('unauthenticated', 401);
-    const workspace = db.workspaces.find((w) => w.slug === params.slug);
-    if (!workspace) return error('workspace_not_found', 404);
+    const access = workspaceAccess(db.sessionUserId, params.slug);
+    if ('code' in access) return error(access.code, access.status);
     const query = TaskListQuery.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!query.success) return error('invalid_request', 400);
     const {assignee, project, status, sort, limit} = query.data;
 
-    const projectIds = new Set(db.projects.filter((p) => p.workspaceId === workspace.id).map((p) => p.id));
+    const projectIds = new Set(db.projects.filter((p) => p.workspaceId === access.workspace.id).map((p) => p.id));
     let tasks = db.tasks.filter((t) => projectIds.has(t.projectId));
     if (project) tasks = tasks.filter((t) => t.key.startsWith(`${project}-`));
-    if (assignee) tasks = tasks.filter((t) => t.assigneeId === (assignee === 'me' ? userId : assignee));
+    if (assignee) tasks = tasks.filter((t) => t.assigneeId === (assignee === 'me' ? db.sessionUserId : assignee));
     if (status === 'open') tasks = tasks.filter((t) => isOpenStatus(t.status));
     // Nearest due first; tasks without a due date go last.
     if (sort === 'due') tasks = tasks.toSorted((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'));
     return HttpResponse.json({tasks: tasks.slice(0, limit)} satisfies TaskList);
   }),
   http.get('*/api/workspaces/:slug/tasks/:key', ({params}) => {
-    if (!db.sessionUserId) return error('unauthenticated', 401);
-    const workspace = db.workspaces.find((w) => w.slug === params.slug);
-    if (!workspace) return error('workspace_not_found', 404);
-    const projectIds = new Set(db.projects.filter((p) => p.workspaceId === workspace.id).map((p) => p.id));
+    const access = workspaceAccess(db.sessionUserId, params.slug);
+    if ('code' in access) return error(access.code, access.status);
+    const projectIds = new Set(db.projects.filter((p) => p.workspaceId === access.workspace.id).map((p) => p.id));
     const task = db.tasks.find((t) => t.key === params.key && projectIds.has(t.projectId));
     if (!task) return error('task_not_found', 404);
     const byDate = <T extends {createdAt: string}>(a: T, b: T) => a.createdAt.localeCompare(b.createdAt);
@@ -261,11 +257,9 @@ export const taskHandlers = [
     } satisfies TaskDetail);
   }),
   http.delete('*/api/workspaces/:slug/tasks/:key', ({params}) => {
-    const userId = db.sessionUserId;
-    if (!userId) return error('unauthenticated', 401);
-    const workspace = db.workspaces.find((w) => w.slug === params.slug);
-    if (!workspace) return error('workspace_not_found', 404);
-    const result = deleteTask(workspace.id, String(params.key), userId);
+    const access = workspaceAccess(db.sessionUserId, params.slug);
+    if ('code' in access) return error(access.code, access.status);
+    const result = deleteTask(access.workspace.id, String(params.key), db.sessionUserId!);
     if ('code' in result) return error(result.code, result.status);
     return new HttpResponse(null, {status: 204});
   }),

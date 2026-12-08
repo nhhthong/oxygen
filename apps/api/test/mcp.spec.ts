@@ -185,6 +185,41 @@ describe('T-41 personal API tokens and Streamable HTTP MCP server', () => {
     expect(denied.isError).toBe(true);
     await outTransport.close();
 
+    // T-56: Guest token retains read tools, gets forbidden on write tools
+    const guest = await signup('Guest', 'mcp-guest@oxygen.dev');
+    const ws = await prisma.workspace.findUniqueOrThrow({where: {slug: 'mcpws'}});
+    await prisma.workspaceMember.create({data: {workspaceId: ws.id, userId: guest.id, role: 'guest'}});
+    const guestTokRes = await request(app.getHttpServer())
+      .post('/api/tokens')
+      .set('Cookie', guest.cookie)
+      .send({name: 'Guest Agent'})
+      .expect(201);
+    const guestClient = new Client({name: 'guest-client', version: '1.0.0'});
+    const guestTransport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+      requestInit: {headers: {Authorization: `Bearer ${guestTokRes.body.secret}`}},
+    });
+    await guestClient.connect(guestTransport);
+    for (const [name, args] of [
+      ['list_projects', {workspaceSlug: 'mcpws'}],
+      ['list_tasks', {workspaceSlug: 'mcpws'}],
+      ['get_task', {workspaceSlug: 'mcpws', key: 'GS-1'}],
+      ['search', {workspaceSlug: 'mcpws', query: 'Agent'}],
+    ] as const) {
+      const res = await guestClient.callTool({name, arguments: args});
+      expect(res.isError).toBeFalsy();
+    }
+    for (const [name, args] of [
+      ['create_task', {workspaceSlug: 'mcpws', projectId, title: 'Blocked'}],
+      ['update_task', {workspaceSlug: 'mcpws', key: 'GS-1', title: 'Blocked'}],
+      ['assign', {workspaceSlug: 'mcpws', key: 'GS-1', assigneeId: null}],
+      ['comment', {workspaceSlug: 'mcpws', key: 'GS-1', body: 'Blocked'}],
+    ] as const) {
+      const res = await guestClient.callTool({name, arguments: args});
+      expect(res.isError).toBe(true);
+      expect(parseText(res)).toEqual({code: 'forbidden'});
+    }
+    await guestTransport.close();
+
     // Revoke owner token -> /mcp rejects with 401
     await request(app.getHttpServer())
       .delete(`/api/tokens/${createdTok.token.id}`)

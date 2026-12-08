@@ -182,6 +182,10 @@ export class WorkspacesService {
         where: {workspaceId, leadId: targetUserId},
         data: {leadId: null},
       });
+      await tx.task.updateMany({
+        where: {assigneeId: targetUserId, project: {workspaceId}},
+        data: {assigneeId: null},
+      });
     });
     await this.realtime?.evictUserFromWorkspace(workspaceId, targetUserId);
   }

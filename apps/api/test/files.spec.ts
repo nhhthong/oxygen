@@ -148,5 +148,21 @@ describe('T-39 S3 presigned uploads and task attachments', () => {
       .set('Cookie', outsider.cookie)
       .send({filename: 'x.txt', contentType: 'text/plain', sizeBytes: 5})
       .expect(404);
+
+    // T-56: Guest -> 403 forbidden on presign and confirm
+    const guest = await signup('Guest', 'files-guest@oxygen.dev');
+    await prisma.workspaceMember.create({data: {workspaceId: wsRes.body.id, userId: guest.id, role: 'guest'}});
+    await request(app.getHttpServer())
+      .post(`/api/workspaces/filesws/tasks/${taskKey}/attachments/presign`)
+      .set('Cookie', guest.cookie)
+      .send({filename: 'x.txt', contentType: 'text/plain', sizeBytes: 5})
+      .expect(403)
+      .expect({code: 'forbidden'});
+    await request(app.getHttpServer())
+      .post(`/api/workspaces/filesws/tasks/${taskKey}/attachments`)
+      .set('Cookie', guest.cookie)
+      .send({objectKey: presigned.objectKey, filename: 'hello.txt', contentType: 'text/plain', sizeBytes: payload.length})
+      .expect(403)
+      .expect({code: 'forbidden'});
   });
 });

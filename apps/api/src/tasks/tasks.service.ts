@@ -74,6 +74,8 @@ export class TasksService {
     if (!assigneeId) {
       throw new BadRequestException({code: 'invalid_assignee'} satisfies ApiErrorBody);
     }
+    // Share-lock Workspace so concurrent removeMember (Workspace FOR UPDATE) cannot leave a removed user assigned.
+    await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspaceId} FOR SHARE`;
     const member = await tx.workspaceMember.findUnique({
       where: {workspaceId_userId: {workspaceId, userId: assigneeId}},
       select: {id: true},
@@ -101,6 +103,9 @@ export class TasksService {
 
   async createTask(workspaceId: string, actorId: string, body: CreateTaskRequest, viaAgent = false): Promise<Task> {
     const created = await this.prisma.$transaction(async (tx) => {
+      const assigneeId = body.assigneeId ?? null;
+      await this.assertAssignee(tx, workspaceId, assigneeId);
+
       const updated = await tx.$queryRaw<{id: string; key: string; seq: number}[]>`
         UPDATE "Project"
         SET "nextTaskSeq" = "nextTaskSeq" + 1
@@ -111,9 +116,6 @@ export class TasksService {
       if (!proj) {
         throw new NotFoundException({code: 'project_not_found'} satisfies ApiErrorBody);
       }
-
-      const assigneeId = body.assigneeId ?? null;
-      await this.assertAssignee(tx, workspaceId, assigneeId);
 
       const statuses = await tx.taskStatus.findMany({
         where: {projectId: proj.id},

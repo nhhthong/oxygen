@@ -10,6 +10,7 @@ import {
 import {HttpResponse, http} from 'msw/http';
 import {assistantReply} from '../assistant';
 import {db, type MockConversation} from '../db';
+import {workspaceAccess} from './access';
 
 const error = (code: string, status: number) => HttpResponse.json({code} satisfies ApiErrorBody, {status});
 const base = '*/api/workspaces/:slug/conversations';
@@ -18,10 +19,9 @@ let nextId = 1;
 /** The signed-in user and the workspace in the URL, or the error response to send. */
 function scope(slug: unknown) {
   const userId = db.sessionUserId;
-  if (!userId) return {failure: error('unauthenticated', 401)};
-  const workspace = db.workspaces.find((w) => w.slug === slug);
-  if (!workspace) return {failure: error('workspace_not_found', 404)};
-  return {userId, workspace};
+  const access = workspaceAccess(userId, slug);
+  if ('code' in access) return {failure: error(access.code, access.status)};
+  return {userId: userId!, workspace: access.workspace};
 }
 
 function detail(conversation: MockConversation): ConversationDetail {

@@ -1,7 +1,8 @@
-import {describe, expect, it} from 'vitest';
+import {afterAll, afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
+import {setupServer} from 'msw/node';
 import {canDeleteTask} from '@oxygen-pm/shared';
 import {db} from '../db';
-import {bulkUpdate, createTask, deleteTask} from './tasks';
+import {bulkUpdate, createTask, deleteTask, taskHandlers} from './tasks';
 
 const workspace = db.workspaces.find((w) => w.slug === 'acme')!;
 const [a, b] = db.tasks.filter((t) => t.status.id !== 'done' && t.assigneeId !== 'u_p1');
@@ -109,5 +110,52 @@ describe('deleteTask', () => {
 
     // Cleanup test task
     expect(deleteTask(workspace.id, next.key, 'u_ada')).toEqual({ok: true});
+  });
+});
+
+describe('taskHandlers access (T-56)', () => {
+  const server = setupServer(...taskHandlers);
+  beforeAll(() => server.listen({onUnhandledFrame: 'error'}));
+  afterEach(() => vi.restoreAllMocks());
+  afterAll(() => server.close());
+
+  it('rejects non-members with 404 workspace_not_found and restricts Guests to reads', async () => {
+    const oxy = db.projects.find((p) => p.key === 'OXY')!;
+    const target = db.tasks.find((t) => t.projectId === oxy.id)!;
+    const postJson = (url: string, body: unknown, method = 'POST') =>
+      fetch(url, {method, headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
+    const writeCalls = () => [
+      postJson('http://localhost/api/workspaces/acme/tasks', {projectId: oxy.id, title: 'No', priority: 'none', assigneeId: null}),
+      postJson('http://localhost/api/workspaces/acme/tasks', {taskIds: [target.id], statusId: 'done'}, 'PATCH'),
+      postJson(`http://localhost/api/workspaces/acme/tasks/${target.key}`, {title: 'No'}, 'PATCH'),
+      postJson(`http://localhost/api/workspaces/acme/tasks/${target.key}/comments`, {body: 'No'}),
+      postJson(`http://localhost/api/workspaces/acme/tasks/${target.key}/attachments/presign`, {filename: 'a.txt', contentType: 'text/plain', sizeBytes: 1}),
+      postJson(`http://localhost/api/workspaces/acme/tasks/${target.key}/attachments`, {objectKey: 'mock/1', filename: 'a.txt', contentType: 'text/plain', sizeBytes: 1}),
+      fetch(`http://localhost/api/workspaces/acme/tasks/${target.key}`, {method: 'DELETE'}),
+    ];
+
+    db.memberships.push({userId: 'u_guest_t', workspaceId: 'w_acme', role: 'guest'});
+    try {
+      const session = vi.spyOn(db, 'sessionUserId', 'get');
+      session.mockReturnValue('u_outsider_t');
+      for (const res of await Promise.all([
+        fetch('http://localhost/api/workspaces/acme/tasks'),
+        fetch(`http://localhost/api/workspaces/acme/tasks/${target.key}`),
+        ...writeCalls(),
+      ])) {
+        expect(res.status).toBe(404);
+        expect(await res.json()).toEqual({code: 'workspace_not_found'});
+      }
+
+      session.mockReturnValue('u_guest_t');
+      for (const res of await Promise.all(writeCalls())) {
+        expect(res.status).toBe(403);
+        expect(await res.json()).toEqual({code: 'forbidden'});
+      }
+      expect((await fetch('http://localhost/api/workspaces/acme/tasks')).status).toBe(200);
+      expect((await fetch(`http://localhost/api/workspaces/acme/tasks/${target.key}`)).status).toBe(200);
+    } finally {
+      db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_t');
+    }
   });
 });

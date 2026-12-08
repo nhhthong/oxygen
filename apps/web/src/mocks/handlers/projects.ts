@@ -2,6 +2,7 @@ import {
   CreateProjectRequest,
   DEFAULT_TASK_STATUSES,
   ProjectColor,
+  WORKSPACE_WRITERS,
   isOpenStatus,
   type ApiErrorBody,
   type ProjectDetail,
@@ -11,6 +12,7 @@ import {
 } from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
 import {db, toProject, type MockProject} from '../db';
+import {workspaceAccess} from './access';
 
 const error = (code: string, status: number) => HttpResponse.json({code} satisfies ApiErrorBody, {status});
 
@@ -55,28 +57,25 @@ export function createProject(
 
 export const projectHandlers = [
   http.post('*/api/workspaces/:slug/projects', async ({params, request}) => {
-    const userId = db.sessionUserId;
-    if (!userId) return error('unauthenticated', 401);
-    const workspace = db.workspaces.find((w) => w.slug === params.slug);
-    if (!workspace) return error('workspace_not_found', 404);
-    const body = CreateProjectRequest.safeParse(await request.json().catch(() => null));
+    const raw = await request.json().catch(() => null);
+    const access = workspaceAccess(db.sessionUserId, params.slug, WORKSPACE_WRITERS);
+    if ('code' in access) return error(access.code, access.status);
+    const body = CreateProjectRequest.safeParse(raw);
     if (!body.success) return error('invalid_request', 400);
-    const result = createProject(workspace.id, body.data, userId);
+    const result = createProject(access.workspace.id, body.data, db.sessionUserId!);
     if ('code' in result) return error(result.code, result.status);
     return HttpResponse.json(result satisfies ProjectSummary, {status: 201});
   }),
   http.get('*/api/workspaces/:slug/projects', ({params}) => {
-    if (!db.sessionUserId) return error('unauthenticated', 401);
-    const workspace = db.workspaces.find((w) => w.slug === params.slug);
-    if (!workspace) return error('workspace_not_found', 404);
-    const projects = db.projects.filter((p) => p.workspaceId === workspace.id).map((p) => summarize(p, db.tasks));
+    const access = workspaceAccess(db.sessionUserId, params.slug);
+    if ('code' in access) return error(access.code, access.status);
+    const projects = db.projects.filter((p) => p.workspaceId === access.workspace.id).map((p) => summarize(p, db.tasks));
     return HttpResponse.json({projects} satisfies ProjectList);
   }),
   http.get('*/api/workspaces/:slug/projects/:key', ({params}) => {
-    if (!db.sessionUserId) return error('unauthenticated', 401);
-    const workspace = db.workspaces.find((w) => w.slug === params.slug);
-    if (!workspace) return error('workspace_not_found', 404);
-    const project = db.projects.find((p) => p.workspaceId === workspace.id && p.key === params.key);
+    const access = workspaceAccess(db.sessionUserId, params.slug);
+    if ('code' in access) return error(access.code, access.status);
+    const project = db.projects.find((p) => p.workspaceId === access.workspace.id && p.key === params.key);
     if (!project) return error('project_not_found', 404);
     return HttpResponse.json({project: summarize(project, db.tasks), statuses: project.statuses} satisfies ProjectDetail);
   }),

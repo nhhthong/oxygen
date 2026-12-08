@@ -9,6 +9,7 @@ import {
 } from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
 import {db, type MockProject} from '../db';
+import {workspaceAccess} from './access';
 import {summarize} from './projects';
 
 const error = (code: string, status: number) => HttpResponse.json({code} satisfies ApiErrorBody, {status});
@@ -74,12 +75,11 @@ export function summarizeDashboard(tasks: Task[], projects: MockProject[], range
 
 export const dashboardHandlers = [
   http.get('*/api/workspaces/:slug/dashboard', ({params, request}) => {
-    if (!db.sessionUserId) return error('unauthenticated', 401);
-    const workspace = db.workspaces.find((w) => w.slug === params.slug);
-    if (!workspace) return error('workspace_not_found', 404);
+    const access = workspaceAccess(db.sessionUserId, params.slug);
+    if ('code' in access) return error(access.code, access.status);
     const query = DashboardQuery.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!query.success) return error('invalid_request', 400);
-    const projects = db.projects.filter((p) => p.workspaceId === workspace.id);
+    const projects = db.projects.filter((p) => p.workspaceId === access.workspace.id);
     const tasks = db.tasks.filter((t) => projects.some((p) => p.id === t.projectId));
     return HttpResponse.json(summarizeDashboard(tasks, projects, query.data.range, new Date()) satisfies DashboardSummary);
   }),
