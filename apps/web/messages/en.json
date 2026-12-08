@@ -355,6 +355,8 @@
     "count": "{count, plural, one {# task} other {# tasks}}",
     "loading": "Loading tasks",
     "loadFailed": "Could not load tasks.",
+    "loadMore": "Load more",
+    "loadingMore": "Loading more…",
     "views": {
       "label": "Task views",
       "all": "All tasks",

@@ -6,10 +6,11 @@ import {useTranslations} from 'next-intl';
 import {HStack, Layout, LayoutContent, LayoutHeader, VStack} from '@astryxdesign/core/Layout';
 import {Selector} from '@astryxdesign/core/Selector';
 import {Heading, Text} from '@astryxdesign/core/Text';
+import {Button} from '@astryxdesign/core/Button';
 import {Center} from '@astryxdesign/core/Center';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {Tab, TabList} from '@astryxdesign/core/TabList';
-import {useBulkUpdateTasks, useTasks} from '@/api/tasks';
+import {useBulkUpdateTasks, useInfiniteTasks} from '@/api/tasks';
 import {useMembers} from '@/api/members';
 import {useWorkspaceHome} from '@/api/workspaces';
 import {TasksTable} from '@/components/tasks/TasksTable';
@@ -18,6 +19,7 @@ import {filterTasks, parseTaskFilters} from '@/components/tasks/filterTasks';
 import {GROUP_FIELDS, formatSort, parseGroupField, parseSort} from '@/components/tasks/groupTasks';
 
 type View = 'all' | 'mine';
+const PAGE_SIZE = 50;
 
 /** All tasks of the workspace; `?view=mine` narrows to the signed-in user's; filters, grouping and sort live in the URL too. */
 export default function TasksPage({params}: {params: Promise<{ws: string}>}) {
@@ -37,12 +39,24 @@ export default function TasksPage({params}: {params: Promise<{ws: string}>}) {
     const query = next.toString();
     window.history.replaceState(null, '', query ? `/${ws}/tasks?${query}` : `/${ws}/tasks`);
   };
-  const tasks = useTasks(ws, view === 'mine' ? {assignee: 'me'} : {});
+  const tasks = useInfiniteTasks(ws, view === 'mine' ? {assignee: 'me', limit: PAGE_SIZE} : {limit: PAGE_SIZE});
   const members = useMembers(ws);
   const home = useWorkspaceHome(ws);
   const bulkUpdate = useBulkUpdateTasks(ws);
 
-  const shown = tasks.data && filterTasks(tasks.data.tasks, filters);
+  const allTasks = tasks.data?.pages.flatMap((page) => page.tasks);
+  const shown = allTasks && filterTasks(allTasks, filters);
+  const loadMoreButton = tasks.hasNextPage ? (
+    <Center axis="horizontal" padding={4}>
+      <Button
+        label={tasks.isFetchingNextPage ? t('loadingMore') : t('loadMore')}
+        variant="secondary"
+        size="sm"
+        isLoading={tasks.isFetchingNextPage}
+        onClick={() => void tasks.fetchNextPage()}
+      />
+    </Center>
+  ) : null;
 
   let content;
   if (tasks.isError || members.isError || home.isError) {
@@ -51,7 +65,7 @@ export default function TasksPage({params}: {params: Promise<{ws: string}>}) {
         <Text type="body">{t('loadFailed')}</Text>
       </Center>
     );
-  } else if (!tasks.data || !shown || !members.data || !home.data) {
+  } else if (!allTasks || !shown || !members.data || !home.data) {
     content = (
       <Center axis="both" padding={6}>
         <Spinner size="lg" aria-label={t('loading')} />
@@ -59,24 +73,30 @@ export default function TasksPage({params}: {params: Promise<{ws: string}>}) {
     );
   } else if (shown.length === 0) {
     content = (
-      <Center axis="both" padding={6}>
-        <Text type="body" color="secondary">
-          {t('filters.noMatch')}
-        </Text>
-      </Center>
+      <VStack gap={2}>
+        <Center axis="both" padding={6}>
+          <Text type="body" color="secondary">
+            {t('filters.noMatch')}
+          </Text>
+        </Center>
+        {loadMoreButton}
+      </VStack>
     );
   } else {
     content = (
-      <TasksTable
-        ws={ws}
-        tasks={shown}
-        members={members.data.members}
-        projects={home.data.projects}
-        groupBy={groupBy}
-        sort={sort}
-        onSortChange={(next) => setParam('sort', formatSort(next))}
-        bulk={{apply: bulkUpdate.mutateAsync, isPending: bulkUpdate.isPending, isError: bulkUpdate.isError}}
-      />
+      <VStack gap={0}>
+        <TasksTable
+          ws={ws}
+          tasks={shown}
+          members={members.data.members}
+          projects={home.data.projects}
+          groupBy={groupBy}
+          sort={sort}
+          onSortChange={(next) => setParam('sort', formatSort(next))}
+          bulk={{apply: bulkUpdate.mutateAsync, isPending: bulkUpdate.isPending, isError: bulkUpdate.isError}}
+        />
+        {loadMoreButton}
+      </VStack>
     );
   }
 
@@ -88,11 +108,11 @@ export default function TasksPage({params}: {params: Promise<{ws: string}>}) {
           <VStack gap={3}>
             <VStack gap={1}>
               <Heading level={1}>{t('title')}</Heading>
-              {tasks.data && shown && (
+              {allTasks && shown && (
                 <Text type="supporting" color="secondary">
-                  {shown.length === tasks.data.tasks.length
+                  {shown.length === allTasks.length
                     ? t('count', {count: shown.length})
-                    : t('filters.countFiltered', {shown: shown.length, count: tasks.data.tasks.length})}
+                    : t('filters.countFiltered', {shown: shown.length, count: allTasks.length})}
                 </Text>
               )}
             </VStack>
@@ -104,10 +124,10 @@ export default function TasksPage({params}: {params: Promise<{ws: string}>}) {
               <Tab value="all" label={t('views.all')} />
               <Tab value="mine" label={t('views.mine')} />
             </TabList>
-            {tasks.data && members.data && home.data && (
+            {allTasks && members.data && home.data && (
               <HStack gap={2} hAlign="between" vAlign="start">
                 <TaskFilters
-                  tasks={tasks.data.tasks}
+                  tasks={allTasks}
                   members={members.data.members}
                   projects={home.data.projects}
                   filters={filters}

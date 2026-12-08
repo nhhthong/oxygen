@@ -13,17 +13,30 @@ import {
   type TaskListQuery,
   type UpdateTaskRequest,
 } from '@oxygen-pm/shared';
-import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {useInfiniteQuery, useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 import {ApiError, apiRequest} from './client';
 
 export function listTasks(slug: string, query: TaskListQuery) {
-  const params = new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]));
+  const params = new URLSearchParams(
+    Object.entries(query)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => [k, String(v)]),
+  );
   return apiRequest(`/workspaces/${encodeURIComponent(slug)}/tasks?${params}`, {response: TaskList});
 }
 
 export function useTasks(slug: string, query: TaskListQuery) {
   return useQuery({queryKey: ['workspaces', slug, 'tasks', query], queryFn: () => listTasks(slug, query)});
+}
+
+export function useInfiniteTasks(slug: string, query: Omit<TaskListQuery, 'cursor'>) {
+  return useInfiniteQuery({
+    queryKey: ['workspaces', slug, 'tasks', 'infinite', query],
+    queryFn: ({pageParam}) => listTasks(slug, pageParam ? {...query, cursor: pageParam} : query),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+  });
 }
 
 export function useTask(slug: string, key: string) {

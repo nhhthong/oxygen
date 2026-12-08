@@ -355,6 +355,8 @@
     "count": "{count, plural, other {# công việc}}",
     "loading": "Đang tải công việc",
     "loadFailed": "Không tải được công việc.",
+    "loadMore": "Tải thêm",
+    "loadingMore": "Đang tải thêm…",
     "views": {
       "label": "Chế độ xem công việc",
       "all": "Tất cả công việc",

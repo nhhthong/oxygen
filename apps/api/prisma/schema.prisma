@@ -83,6 +83,7 @@ model WorkspaceMember {
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, userId])
+  @@index([userId])
 }
 
 model WorkspaceInvite {
@@ -125,6 +126,7 @@ model ProjectMember {
   user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([projectId, userId])
+  @@index([userId])
 }
 
 model TaskStatus {
@@ -161,6 +163,9 @@ model Task {
   attachments TaskAttachment[]
 
   @@unique([projectId, key])
+  @@index([projectId, createdAt, id])
+  @@index([statusId])
+  @@index([assigneeId])
 }
 
 model TaskAttachment {
@@ -173,6 +178,8 @@ model TaskAttachment {
   uploaderId  String
   createdAt   DateTime @default(now())
   task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
 }
 
 model TaskComment {
@@ -182,6 +189,8 @@ model TaskComment {
   body      String
   createdAt DateTime @default(now())
   task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
 }
 
 model TaskActivity {
@@ -192,6 +201,8 @@ model TaskActivity {
   viaAgent  Boolean  @default(false)
   createdAt DateTime @default(now())
   task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
 }
 
 model ApiToken {
@@ -203,6 +214,8 @@ model ApiToken {
   createdAt  DateTime  @default(now())
   lastUsedAt DateTime?
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model WorkspaceLlmKey {

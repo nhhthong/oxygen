@@ -14,7 +14,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Icon} from '@astryxdesign/core/Icon';
 import {ApiError} from '@/api/client';
 import {useProject} from '@/api/projects';
-import {useTasks} from '@/api/tasks';
+import {useInfiniteTasks} from '@/api/tasks';
 import {useMembers} from '@/api/members';
 import {ProjectHeader} from '@/components/projects/ProjectHeader';
 import {TasksTable} from '@/components/tasks/TasksTable';
@@ -24,11 +24,13 @@ import {KanbanBoard} from '@/components/projects/KanbanBoard';
 export default function ProjectPage({params}: {params: Promise<{ws: string; key: string}>}) {
   const {ws, key} = use(params);
   const t = useTranslations('Project');
+  const tTasks = useTranslations('Tasks');
+  const view = useSearchParams().get('view') === 'board' ? 'board' : 'list';
   const project = useProject(ws, key);
-  const tasks = useTasks(ws, {project: key});
+  const tasks = useInfiniteTasks(ws, view === 'board' ? {project: key} : {project: key, limit: 50});
   const members = useMembers(ws);
   const router = useRouter();
-  const view = useSearchParams().get('view') === 'board' ? 'board' : 'list';
+  const allTasks = tasks.data?.pages.flatMap((page) => page.tasks);
 
   if (project.error instanceof ApiError && project.error.status === 404) {
     return (
@@ -50,7 +52,7 @@ export default function ProjectPage({params}: {params: Promise<{ws: string; key:
       </Center>
     );
   }
-  if (!project.data || !tasks.data || !members.data) {
+  if (!project.data || !allTasks || !members.data) {
     return (
       <Center axis="both" padding={6}>
         <Spinner size="lg" aria-label={t('loading')} />
@@ -83,9 +85,22 @@ export default function ProjectPage({params}: {params: Promise<{ws: string; key:
       content={
         <LayoutContent padding={0}>
           {view === 'board' ? (
-            <KanbanBoard ws={ws} tasks={tasks.data.tasks} statuses={project.data.statuses} />
+            <KanbanBoard ws={ws} tasks={allTasks} statuses={project.data.statuses} />
           ) : (
-            <TasksTable ws={ws} tasks={tasks.data.tasks} members={members.data.members} />
+            <VStack gap={0}>
+              <TasksTable ws={ws} tasks={allTasks} members={members.data.members} />
+              {tasks.hasNextPage && (
+                <Center axis="horizontal" padding={4}>
+                  <Button
+                    label={tasks.isFetchingNextPage ? tTasks('loadingMore') : tTasks('loadMore')}
+                    variant="secondary"
+                    size="sm"
+                    isLoading={tasks.isFetchingNextPage}
+                    onClick={() => void tasks.fetchNextPage()}
+                  />
+                </Center>
+              )}
+            </VStack>
           )}
         </LayoutContent>
       }
