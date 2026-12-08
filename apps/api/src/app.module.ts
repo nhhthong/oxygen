@@ -1,6 +1,7 @@
 import {Module} from '@nestjs/common';
 import {AuthModule} from './auth/auth.module';
 import {ChatModule} from './chat/chat.module';
+import {CyclesModule} from './cycles/cycles.module';
 import {DashboardModule} from './dashboard/dashboard.module';
 import {FilesModule} from './files/files.module';
 import {HealthController} from './health.controller';
@@ -20,6 +21,7 @@ import {WorkspacesModule} from './workspaces/workspaces.module';
     AuthModule,
     WorkspacesModule,
     ProjectsModule,
+    CyclesModule,
     NotificationsModule,
     TasksModule,
     DashboardModule,

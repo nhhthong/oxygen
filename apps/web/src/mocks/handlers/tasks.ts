@@ -164,6 +164,7 @@ function withSubtaskRollup(task: Task, accessibleProjectIds?: Set<string>): Task
   return {
     ...task,
     parentId: task.parentId ?? null,
+    cycleId: task.cycleId ?? null,
     subtaskCount,
     subtaskDoneCount,
     blockedByCount: blockedByCountFor(task.id, accessibleProjectIds),
@@ -178,7 +179,7 @@ export function createTask(
   now: Date,
   actorRole?: WorkspaceRole,
 ): Task | {code: string; status: number} {
-  const {projectId, parentId, title, priority, assigneeId, estimate} = CreateTaskRequest.parse(request);
+  const {projectId, parentId, cycleId, title, priority, assigneeId, estimate} = CreateTaskRequest.parse(request);
   const project = actorAccessibleProjects(workspaceId, actorId, actorRole).find((p) => p.id === projectId);
   if (!project) return {code: 'project_not_found', status: 404};
   if (assigneeId && !db.memberships.some((m) => m.workspaceId === workspaceId && m.userId === assigneeId)) {
@@ -191,6 +192,11 @@ export function createTask(
       return {code: 'invalid_parent', status: 400};
     }
   }
+  const resolvedCycleId = cycleId ?? null;
+  if (resolvedCycleId !== null) {
+    const cycle = db.cycles.find((c) => c.id === resolvedCycleId && c.projectId === project.id);
+    if (!cycle) return {code: 'invalid_cycle', status: 400};
+  }
   const seq = nextSeqFor(project);
   project.nextTaskSeq = seq + 1;
   const at = now.toISOString();
@@ -199,6 +205,7 @@ export function createTask(
     key: `${project.key}-${seq}`,
     projectId: project.id,
     parentId: resolvedParentId,
+    cycleId: resolvedCycleId,
     title,
     description: '',
     status: project.statuses.find((s) => s.category === 'unstarted') ?? project.statuses[0]!,
@@ -277,6 +284,10 @@ export const taskHandlers = [
     const body = UpdateTaskRequest.safeParse(raw);
     if (!body.success) return error('invalid_request', 400);
     const {statusId, assigneeId, ...fields} = body.data;
+    if (fields.cycleId !== undefined && fields.cycleId !== null) {
+      const cycle = db.cycles.find((c) => c.id === fields.cycleId && c.projectId === task.projectId);
+      if (!cycle) return error('invalid_cycle', 400);
+    }
     if (statusId !== undefined || assigneeId !== undefined) {
       const result = bulkUpdate(workspace.id, {taskIds: [task.id], statusId, assigneeId}, userId, new Date(), role);
       if ('code' in result) return error(result.code, result.status);
@@ -390,7 +401,7 @@ export const taskHandlers = [
     if ('code' in access) return error(access.code, access.status);
     const query = TaskListQuery.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!query.success) return error('invalid_request', 400);
-    const {assignee, project, status, priority, label, search, sort, limit, cursor} = query.data;
+    const {assignee, project, cycle, status, priority, label, search, sort, limit, cursor} = query.data;
     const sortMode = sort === 'due' ? 'due' : 'default';
     const decoded = cursor !== undefined ? decodeTaskCursor(cursor, sortMode) : null;
     if (cursor !== undefined && !decoded) return error('invalid_request', 400);
@@ -398,6 +409,7 @@ export const taskHandlers = [
     const projectIds = new Set(accessibleMockProjects(access.workspace.id, db.sessionUserId!, access.role).map((p) => p.id));
     let tasks = db.tasks.filter((t) => projectIds.has(t.projectId));
     if (project) tasks = tasks.filter((t) => t.key.startsWith(`${project}-`));
+    if (cycle) tasks = tasks.filter((t) => t.cycleId === cycle);
     if (assignee) tasks = tasks.filter((t) => t.assigneeId === (assignee === 'me' ? db.sessionUserId : assignee));
     if (status === 'open') tasks = tasks.filter((t) => isOpenStatus(t.status));
     if (priority) tasks = tasks.filter((t) => t.priority === priority);

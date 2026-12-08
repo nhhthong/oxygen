@@ -42,6 +42,7 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {Timestamp} from '@astryxdesign/core/Timestamp';
 import {useSession} from '@/api/auth';
 import {ApiError} from '@/api/client';
+import {useCycles} from '@/api/cycles';
 import {useProject} from '@/api/projects';
 import {
   useAddComment,
@@ -784,8 +785,10 @@ function Properties({
   const {task} = detail;
   const t = useTranslations('TaskDetail');
   const tTasks = useTranslations('Tasks');
-  // The key prefix is the project key; its statuses are the choices.
-  const statuses = useProject(ws, task.key.slice(0, task.key.lastIndexOf('-'))).data?.statuses ?? [task.status];
+  // The key prefix is the project key; its statuses and cycles are the choices.
+  const projectKey = task.key.slice(0, task.key.lastIndexOf('-'));
+  const statuses = useProject(ws, projectKey).data?.statuses ?? [task.status];
+  const cycles = useCycles(ws, projectKey).data?.cycles ?? [];
   // Failures show in the header; the controls keep reading the saved task.
   const change = (request: UpdateTaskRequest) => void saved(save(request));
   const canEdit = Boolean(viewer && viewer.role !== 'guest');
@@ -837,6 +840,17 @@ function Properties({
         <MetadataListItem label={t('fields.creator')}>{person(task.creatorId)}</MetadataListItem>
         <MetadataListItem label={t('fields.project')}>
           <Text type="body">{project?.name ?? t('none')}</Text>
+        </MetadataListItem>
+        <MetadataListItem label={t('fields.cycle')}>
+          <Selector
+            label={t('fields.cycle')}
+            isLabelHidden
+            variant="ghost"
+            isDisabled={!canEdit}
+            options={[{value: '', label: t('noCycle')}, ...cycles.map((c) => ({value: c.id, label: c.name}))]}
+            value={task.cycleId ?? ''}
+            onChange={(cycleId) => change({cycleId: cycleId || null})}
+          />
         </MetadataListItem>
         <MetadataListItem label={t('fields.dueDate')}>
           <DateInput

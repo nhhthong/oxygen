@@ -125,6 +125,7 @@ model Project {
   members     ProjectMember[]
   statuses    TaskStatus[]
   tasks       Task[]
+  cycles      Cycle[]
 
   @@unique([workspaceId, key])
 }
@@ -153,10 +154,27 @@ model TaskStatus {
   @@unique([projectId, slug])
 }
 
+model Cycle {
+  id          String   @id @default(cuid())
+  projectId   String
+  name        String
+  description String?
+  startDate   DateTime
+  endDate     DateTime
+  status      String   @default("upcoming")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks       Task[]
+
+  @@index([projectId, status])
+}
+
 model Task {
   id          String           @id @default(cuid())
   projectId   String
   parentId    String?
+  cycleId     String?
   key         String
   title       String
   description String           @default("")
@@ -172,6 +190,7 @@ model Task {
   project     Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
   parent      Task?            @relation("TaskSubtasks", fields: [parentId], references: [id], onDelete: SetNull)
   subtasks    Task[]           @relation("TaskSubtasks")
+  cycle       Cycle?           @relation(fields: [cycleId], references: [id], onDelete: SetNull)
   status      TaskStatus       @relation(fields: [statusId], references: [id])
   comments     TaskComment[]
   activity     TaskActivity[]
@@ -183,6 +202,7 @@ model Task {
   @@unique([projectId, key])
   @@index([projectId, createdAt, id])
   @@index([parentId])
+  @@index([cycleId])
   @@index([statusId])
   @@index([assigneeId])
 }

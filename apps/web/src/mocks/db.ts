@@ -3,6 +3,7 @@ import {
   type ApiToken,
   type ChatMessage,
   type Conversation,
+  type CycleStatus,
   type LlmProvider,
   type Notification,
   type SavedView,
@@ -20,6 +21,17 @@ export type MockMembership = {userId: string; workspaceId: string; role: Workspa
 /** Members live in the project-member table, not on the row. */
 export type MockProject = Omit<Project, 'memberIds'> & {workspaceId: string; statuses: TaskStatus[]; nextTaskSeq?: number};
 export type MockProjectMember = {projectId: string; userId: string};
+export type MockCycle = {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string | null;
+  startDate: string;
+  endDate: string;
+  status: CycleStatus;
+  createdAt: string;
+  updatedAt: string;
+};
 export type MockConversation = Conversation & {workspaceId: string; userId: string};
 /** The mock keeps the secret to show it once; a real API stores only its hash. */
 export type MockApiToken = ApiToken & {userId: string; secret: string};
@@ -115,8 +127,50 @@ function buildInitialNotifications(data: ReturnType<typeof buildSeed>): Notifica
   ];
 }
 
+function buildInitialCycles(data: ReturnType<typeof buildSeed>): MockCycle[] {
+  const now = Date.now();
+  const day = 86_400_000;
+  const iso = (offsetDays: number) => new Date(now + offsetDays * day).toISOString();
+  const sprint1: MockCycle = {
+    id: 'cyc_oxy_1',
+    projectId: 'p_oxy',
+    name: 'Sprint 1',
+    description: 'Initial foundation and core task workflows.',
+    startDate: iso(-28),
+    endDate: iso(-14),
+    status: 'completed',
+    createdAt: iso(-30),
+    updatedAt: iso(-14),
+  };
+  const sprint2: MockCycle = {
+    id: 'cyc_oxy_2',
+    projectId: 'p_oxy',
+    name: 'Sprint 2',
+    description: 'Planning cycles and team velocity improvements.',
+    startDate: iso(-7),
+    endDate: iso(7),
+    status: 'active',
+    createdAt: iso(-10),
+    updatedAt: iso(-7),
+  };
+  const oxyTasks = data.tasks.filter((t) => t.projectId === 'p_oxy');
+  const doneOxy = oxyTasks.filter((t) => t.status.category === 'done');
+  const openOxy = oxyTasks.filter((t) => t.status.category !== 'done' && t.status.category !== 'canceled');
+  for (const t of doneOxy.slice(0, 2)) {
+    t.cycleId = sprint1.id;
+  }
+  for (const t of openOxy.slice(0, 3)) {
+    t.cycleId = sprint2.id;
+  }
+  if (doneOxy[2]) {
+    doneOxy[2].cycleId = sprint2.id;
+  }
+  return [sprint1, sprint2];
+}
+
 export const db = {
   ...seed,
+  cycles: buildInitialCycles(seed),
   passwordResets: [] as string[],
   resetTokens: new Map<string, string>([['valid-reset-token', 'u_ada']]),
   invites: [

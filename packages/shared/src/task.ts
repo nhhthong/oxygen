@@ -103,6 +103,7 @@ export const Task = z.object({
   key: TaskKey,
   projectId: z.string(),
   parentId: z.string().nullable().optional(),
+  cycleId: z.string().nullable().optional(),
   title: z.string().min(1).max(200),
   /** Rich text as Markdown. */
   description: z.string(),
@@ -147,6 +148,7 @@ export const TaskListQuery = z.object({
   assignee: z.string().optional(),
   /** Project key. */
   project: ProjectKey.optional(),
+  cycle: z.string().min(1).optional(),
   status: z.enum(['open', 'all']).optional(),
   priority: TaskPriority.optional(),
   label: z.string().min(1).optional(),
@@ -310,6 +312,7 @@ export type BulkUpdateTasksRequest = z.infer<typeof BulkUpdateTasksRequest>;
 export const CreateTaskRequest = z.object({
   projectId: z.string(),
   parentId: z.string().min(1).refine((s) => !s.includes('\0')).nullable().optional(),
+  cycleId: z.string().min(1).refine((s) => !s.includes('\0')).nullable().optional(),
   title: z.string().trim().min(1).max(200),
   priority: TaskPriority.default('none'),
   assigneeId: z.string().nullable().default(null),
@@ -325,6 +328,7 @@ export const UpdateTaskRequest = z.object({
   assigneeId: z.string().nullable().optional(),
   dueDate: DateOnly.nullable().optional(),
   estimate: TaskEstimate.nullable().optional(),
+  cycleId: z.string().min(1).refine((s) => !s.includes('\0')).nullable().optional(),
   labels: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
 });
 export type UpdateTaskRequest = z.infer<typeof UpdateTaskRequest>;
