@@ -13,7 +13,7 @@ import {useResendVerification} from '@/api/auth';
 /**
  * "Check your email" state of `/signup`. There is no mail in phase 1, so "Continue" stands in for the emailed link.
  */
-export function VerifyEmail({email}: {email: string}) {
+export function VerifyEmail({email, nextPath}: {email: string; nextPath?: string | null}) {
   const t = useTranslations('Signup');
   const router = useRouter();
   const showToast = useToast();
@@ -27,7 +27,7 @@ export function VerifyEmail({email}: {email: string}) {
         title={t('verifyTitle')}
         description={t('verifyBody', {email})}
       />
-      <Button label={t('continue')} variant="primary" size="lg" onClick={() => router.push('/onboarding')} />
+      <Button label={t('continue')} variant="primary" size="lg" onClick={() => router.push(nextPath ?? '/onboarding')} />
       <Button
         label={t('resend')}
         variant="secondary"

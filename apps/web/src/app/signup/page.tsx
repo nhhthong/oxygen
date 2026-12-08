@@ -1,6 +1,7 @@
 'use client';
 
-import {useState} from 'react';
+import {Suspense, useState} from 'react';
+import {useSearchParams} from 'next/navigation';
 import {useTranslations} from 'next-intl';
 import {SignupRequest} from '@oxygen-pm/shared';
 import {VStack} from '@astryxdesign/core/Layout';
@@ -11,14 +12,18 @@ import {Link} from '@astryxdesign/core/Link';
 import {Banner} from '@astryxdesign/core/Banner';
 import {ApiError} from '@/api/client';
 import {useSignup} from '@/api/auth';
+import {safeNextPath} from '@/lib/safeNext';
 import {AuthSplit} from '@/components/auth/AuthSplit';
 import {OAuthButtons} from '@/components/auth/OAuthButtons';
 import {VerifyEmail} from '@/components/auth/VerifyEmail';
 
 type Field = 'name' | 'email' | 'password';
 
-export default function SignupPage() {
+function SignupForm() {
   const t = useTranslations('Signup');
+  const searchParams = useSearchParams();
+  const nextPath = safeNextPath(searchParams.get('next'));
+  const loginHref = nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : '/login';
   const [values, setValues] = useState<Record<Field, string>>({name: '', email: '', password: ''});
   const [invalid, setInvalid] = useState<Partial<Record<Field, boolean>>>({});
   const signup = useSignup();
@@ -49,7 +54,7 @@ export default function SignupPage() {
   if (signup.isSuccess) {
     return (
       <AuthSplit>
-        <VerifyEmail email={signup.data.user.email} />
+        <VerifyEmail email={signup.data.user.email} nextPath={nextPath} />
       </AuthSplit>
     );
   }
@@ -59,7 +64,7 @@ export default function SignupPage() {
       footer={
         <Text type="supporting" color="secondary">
           {t('haveAccount')}{' '}
-          <Link href="/login" type="supporting">
+          <Link href={loginHref} type="supporting">
             {t('logIn')}
           </Link>
         </Text>
@@ -114,5 +119,13 @@ export default function SignupPage() {
         </VStack>
       </form>
     </AuthSplit>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense>
+      <SignupForm />
+    </Suspense>
   );
 }

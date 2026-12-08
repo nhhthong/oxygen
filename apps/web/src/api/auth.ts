@@ -36,7 +36,11 @@ export function login(body: LoginRequest) {
 }
 
 export function useLogin() {
-  return useMutation({mutationFn: login});
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: login,
+    onSuccess: (session) => queryClient.setQueryData(['session'], session),
+  });
 }
 
 export function useSocialSignIn() {
@@ -54,7 +58,11 @@ export function signup(body: SignupRequest) {
 }
 
 export function useSignup() {
-  return useMutation({mutationFn: signup});
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: signup,
+    onSuccess: (session) => queryClient.setQueryData(['session'], session),
+  });
 }
 
 export function resendVerification(email: string) {
@@ -87,5 +95,12 @@ export function logout() {
 }
 
 export function useLogout() {
-  return useMutation({mutationFn: logout});
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: logout,
+    onSuccess: () => {
+      queryClient.setQueryData(['session'], null);
+      queryClient.removeQueries({queryKey: ['workspaces']});
+    },
+  });
 }
