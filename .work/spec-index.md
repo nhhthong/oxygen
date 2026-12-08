@@ -87,7 +87,7 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 - backend: R0.7–R0.10, R2.1, R2.2. Cut: epic #82, tickets #83–#94 (two-way: ran). T-33 (#83)..T-44 (#94). Done.
 - ui-polish: R12.1–R12.6 (from `#114` / `.work/spec-ui-polish.md`). Cut: epic #115, tickets #116–#121 (two-way: ran). T-45 (#116)..T-50 (#121). Done.
 - task-crud: R13.1–R13.4. Cut: epic #130, T-51 (#131)..T-55 (#135) (two-way: ran). T-51..T-55 done. Done.
-- v2-core-readiness: R14.1, R14.2, R14.5, R14.6, R14.7. Cut: epic #142, T-56 (#143)..T-63 (#150) (two-way: ran). T-56 (#143): member removal unassigns tasks, Guest & MSW RBAC parity. T-57 (#144): project edit & archive across API, MSW, UI. T-58 (#145): project delete with storage cleanup & confirmation UI. T-59 (#146): custom per-project workflow statuses CRUD & reorder. T-60 (#147): delete custom status with atomic task reassignment. (R14.3, R14.4 decided via D-12, ready to cut next.)
+- v2-core-readiness: R14.1, R14.2, R14.5, R14.6, R14.7. Cut: epic #142, T-56 (#143)..T-63 (#150) (two-way: ran). T-56 (#143): member removal unassigns tasks, Guest & MSW RBAC parity. T-57 (#144): project edit & archive across API, MSW, UI. T-58 (#145): project delete with storage cleanup & confirmation UI. T-59 (#146): custom per-project workflow statuses CRUD & reorder. T-60 (#147): delete custom status with atomic task reassignment. T-61 (#148): realtime live sync in web shell & `/mcp` proxy. (R14.3, R14.4 decided via D-12, ready to cut next.)
 - v2-advanced-tasks: R15.1–R15.5. not cut.
 - v2-collaboration: R17.1–R17.2. not cut.
 - v2-planning: R16.1–R16.3. not cut.
@@ -110,7 +110,7 @@ Markers: ✅ decided · ⚠️ open · ❌ blocked by an outside party.
 | NestJS, PostgreSQL, Prisma | R0.7 | built by T-33; schema applied with `prisma db push`, no migrations |
 | Better Auth | R0.7, R5.1 | built by T-33, T-34 |
 | File storage | R0.8, R9.6 | S3-compatible built by T-39; local disk default built by T-51 |
-| socket.io gateway | R0.9, R14.5 | built by T-40; web subscription planned in R14.5 |
+| socket.io gateway | R0.9, R14.5 | built by T-40; web subscription wired by T-61 |
 | docker-compose | R0.10 | built by T-44 |
 | MCP server | R2.1, R18.2 | built by T-41; v2 tools planned in R18.2 |
 | `MailService` (`SMTP_URL` + console fallback; Mailpit for test) | R14.3, R14.4 | decided (D-12), not built yet |

@@ -140,4 +140,130 @@ describe('T-40 realtime socket.io gateway', () => {
 
     memberSocket.close();
   });
+
+  it('T-61 broadcasts task:deleted and project lifecycle events (including status mutations) to members and not outsiders', async () => {
+    const owner = await signup('Owner2', 'rt-owner2@oxygen.dev');
+    const outsider = await signup('Outsider2', 'rt-outsider2@oxygen.dev');
+
+    await request(app.getHttpServer())
+      .post('/api/workspaces')
+      .set('Cookie', owner.cookie)
+      .send({name: 'RtWs2', slug: 'rtws2'})
+      .expect(201);
+
+    const formatCookie = (c: string | string[]) => (Array.isArray(c) ? c.join('; ') : c);
+
+    const memberSocket = io(baseUrl, {
+      path: '/socket.io',
+      extraHeaders: {cookie: formatCookie(owner.cookie)},
+      reconnection: false,
+    });
+    const outsiderSocket = io(baseUrl, {
+      path: '/socket.io',
+      extraHeaders: {cookie: formatCookie(outsider.cookie)},
+      reconnection: false,
+    });
+    await Promise.all([
+      new Promise<void>((resolve) => memberSocket.on('connect', () => resolve())),
+      new Promise<void>((resolve) => outsiderSocket.on('connect', () => resolve())),
+    ]);
+    expect(await memberSocket.emitWithAck('workspace:join', {slug: 'rtws2'})).toEqual({ok: true});
+
+    const outsiderEvents: string[] = [];
+    for (const ev of ['task:deleted', 'project:created', 'project:updated', 'project:deleted']) {
+      outsiderSocket.on(ev, () => outsiderEvents.push(ev));
+    }
+
+    const waitEvent = <T,>(event: string) =>
+      new Promise<T>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${event}`)), 2000);
+        memberSocket.once(event, (payload: T) => {
+          clearTimeout(timer);
+          resolve(payload);
+        });
+      });
+
+    // project:created
+    const projCreatedP = waitEvent<{id: string; key: string; name: string}>('project:created');
+    const projRes = await request(app.getHttpServer())
+      .post('/api/workspaces/rtws2/projects')
+      .set('Cookie', owner.cookie)
+      .send({key: 'RT', name: 'Realtime Project'})
+      .expect(201);
+    expect(await projCreatedP).toMatchObject({key: 'RT', name: 'Realtime Project'});
+
+    // task:deleted
+    const taskRes = await request(app.getHttpServer())
+      .post('/api/workspaces/rtws2/tasks')
+      .set('Cookie', owner.cookie)
+      .send({projectId: projRes.body.id, title: 'To delete'})
+      .expect(201);
+    const taskDeletedP = waitEvent<{key: string}>('task:deleted');
+    await request(app.getHttpServer())
+      .delete(`/api/workspaces/rtws2/tasks/${taskRes.body.key}`)
+      .set('Cookie', owner.cookie)
+      .expect(204);
+    expect(await taskDeletedP).toEqual({key: taskRes.body.key});
+
+    // project:updated (metadata)
+    const projUpdatedP = waitEvent<{key: string; name: string}>('project:updated');
+    await request(app.getHttpServer())
+      .patch('/api/workspaces/rtws2/projects/RT')
+      .set('Cookie', owner.cookie)
+      .send({name: 'Realtime Project v2'})
+      .expect(200);
+    expect(await projUpdatedP).toMatchObject({key: 'RT', name: 'Realtime Project v2'});
+
+    // project:updated (status create, update, reorder, delete)
+    const statusCreatedP = waitEvent<{key: string}>('project:updated');
+    const statusRes = await request(app.getHttpServer())
+      .post('/api/workspaces/rtws2/projects/RT/statuses')
+      .set('Cookie', owner.cookie)
+      .send({name: 'QA', category: 'started'})
+      .expect(201);
+    expect(await statusCreatedP).toMatchObject({key: 'RT'});
+
+    const statusUpdatedP = waitEvent<{key: string}>('project:updated');
+    await request(app.getHttpServer())
+      .patch(`/api/workspaces/rtws2/projects/RT/statuses/${statusRes.body.id}`)
+      .set('Cookie', owner.cookie)
+      .send({name: 'QA Review'})
+      .expect(200);
+    expect(await statusUpdatedP).toMatchObject({key: 'RT'});
+
+    const detailRes = await request(app.getHttpServer())
+      .get('/api/workspaces/rtws2/projects/RT')
+      .set('Cookie', owner.cookie)
+      .expect(200);
+    const reversed = (detailRes.body.statuses as {id: string}[]).map((s) => s.id).reverse();
+    const statusReorderedP = waitEvent<{key: string}>('project:updated');
+    await request(app.getHttpServer())
+      .put('/api/workspaces/rtws2/projects/RT/statuses/reorder')
+      .set('Cookie', owner.cookie)
+      .send({statusIds: reversed})
+      .expect(200);
+    expect(await statusReorderedP).toMatchObject({key: 'RT'});
+
+    const statusDeletedP = waitEvent<{key: string}>('project:updated');
+    await request(app.getHttpServer())
+      .delete(`/api/workspaces/rtws2/projects/RT/statuses/${statusRes.body.id}`)
+      .set('Cookie', owner.cookie)
+      .expect(200);
+    expect(await statusDeletedP).toMatchObject({key: 'RT'});
+
+    // project:deleted
+    const projDeletedP = waitEvent<{key: string}>('project:deleted');
+    await request(app.getHttpServer())
+      .delete('/api/workspaces/rtws2/projects/RT')
+      .set('Cookie', owner.cookie)
+      .expect(204);
+    expect(await projDeletedP).toEqual({key: 'RT'});
+
+    // Outsider received nothing
+    await new Promise((r) => setTimeout(r, 100));
+    expect(outsiderEvents).toEqual([]);
+
+    memberSocket.close();
+    outsiderSocket.close();
+  });
 });

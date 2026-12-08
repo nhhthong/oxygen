@@ -8,6 +8,7 @@ import {Project} from './project';
  */
 export const RESERVED_SLUGS = [
   'api',
+  'mcp',
   'login',
   'logout',
   'signup',

@@ -20,6 +20,7 @@ import {
 import {Prisma} from '@prisma/client';
 import {StorageService} from '../files/storage';
 import {PrismaService} from '../prisma/prisma.service';
+import {RealtimeGateway} from '../realtime/realtime.gateway';
 
 type ProjectRow = {
   id: string;
@@ -65,6 +66,7 @@ export class ProjectsService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly storage?: StorageService,
+    @Optional() private readonly realtime?: RealtimeGateway,
   ) {}
 
   private async assertLead(tx: Prisma.TransactionClient, workspaceId: string, leadId: string | null | undefined) {
@@ -84,8 +86,9 @@ export class ProjectsService {
   }
 
   async createProject(workspaceId: string, userId: string, body: CreateProjectRequest): Promise<ProjectSummary> {
+    let created: ProjectSummary;
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      created = await this.prisma.$transaction(async (tx) => {
         // Lock workspace row so concurrent creates pick distinct unused colors.
         await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspaceId} FOR UPDATE`;
         const siblings = await tx.project.findMany({
@@ -127,6 +130,8 @@ export class ProjectsService {
       }
       throw err;
     }
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'project:created', created);
+    return created;
   }
 
   async listProjects(workspaceId: string): Promise<ProjectList> {
@@ -172,7 +177,7 @@ export class ProjectsService {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'project_not_found'} satisfies ApiErrorBody);
     }
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       await this.assertLead(tx, workspaceId, body.leadId);
       const locked = await tx.$queryRaw<{id: string; startDate: string | null; endDate: string | null}[]>`
         SELECT id, "startDate", "endDate" FROM "Project"
@@ -206,6 +211,8 @@ export class ProjectsService {
       });
       return toProjectSummary(updated);
     });
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'project:updated', result);
+    return result;
   }
 
   async deleteProject(workspaceId: string, key: string): Promise<void> {
@@ -240,6 +247,8 @@ export class ProjectsService {
       return attachments.map((a) => a.objectKey);
     });
 
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'project:deleted', {key});
+
     if (this.storage && objectKeys.length > 0) {
       const storage = this.storage;
       await Promise.all(
@@ -271,18 +280,20 @@ export class ProjectsService {
   }
 
   async createStatus(workspaceId: string, key: string, body: CreateProjectStatusRequest): Promise<TaskStatus> {
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       const projectId = await this.lockProject(tx, workspaceId, key);
       const existing = await tx.taskStatus.findMany({where: {projectId}, select: {slug: true}});
       const slug = slugifyStatusName(
         body.name,
         existing.map((s) => s.slug),
       );
-      const created = await tx.taskStatus.create({
+      const row = await tx.taskStatus.create({
         data: {projectId, slug, name: body.name, category: body.category, position: existing.length},
       });
-      return {id: created.slug, name: created.name, category: created.category as TaskStatusCategory};
+      return {id: row.slug, name: row.name, category: row.category as TaskStatusCategory};
     });
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'project:updated', {key, status: created});
+    return created;
   }
 
   async updateStatus(
@@ -294,7 +305,7 @@ export class ProjectsService {
     if (statusId.includes('\0')) {
       throw new NotFoundException({code: 'status_not_found'} satisfies ApiErrorBody);
     }
-    return this.prisma.$transaction(async (tx) => {
+    const updated = await this.prisma.$transaction(async (tx) => {
       const projectId = await this.lockProject(tx, workspaceId, key);
       const existing = await tx.taskStatus.findUnique({
         where: {projectId_slug: {projectId, slug: statusId}},
@@ -303,15 +314,17 @@ export class ProjectsService {
       if (!existing) {
         throw new NotFoundException({code: 'status_not_found'} satisfies ApiErrorBody);
       }
-      const updated = await tx.taskStatus.update({
+      const row = await tx.taskStatus.update({
         where: {id: existing.id},
         data: {
           ...(body.name !== undefined ? {name: body.name} : {}),
           ...(body.category !== undefined ? {category: body.category} : {}),
         },
       });
-      return {id: updated.slug, name: updated.name, category: updated.category as TaskStatusCategory};
+      return {id: row.slug, name: row.name, category: row.category as TaskStatusCategory};
     });
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'project:updated', {key, status: updated});
+    return updated;
   }
 
   async reorderStatuses(
@@ -319,7 +332,7 @@ export class ProjectsService {
     key: string,
     body: ReorderProjectStatusesRequest,
   ): Promise<ProjectStatusListResponse> {
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const projectId = await this.lockProject(tx, workspaceId, key);
       const existing = await tx.taskStatus.findMany({where: {projectId}, orderBy: {position: 'asc'}});
       const bySlug = new Map(existing.map((s) => [s.slug, s]));
@@ -343,6 +356,8 @@ export class ProjectsService {
         }),
       };
     });
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'project:updated', {key, statuses: result.statuses});
+    return result;
   }
 
   async deleteStatus(
@@ -354,7 +369,7 @@ export class ProjectsService {
     if (statusId.includes('\0')) {
       throw new NotFoundException({code: 'status_not_found'} satisfies ApiErrorBody);
     }
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       // Align with Workspace -> Project -> Task lock hierarchy so concurrent removeMember (Workspace FOR UPDATE) cannot deadlock.
       await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspaceId} FOR SHARE`;
       const projectId = await this.lockProject(tx, workspaceId, key);
@@ -405,5 +420,7 @@ export class ProjectsService {
         })),
       };
     });
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'project:updated', {key, statuses: result.statuses});
+    return result;
   }
 }
