@@ -440,6 +440,17 @@
       "setStatus": "Đặt trạng thái",
       "setAssignee": "Giao cho",
       "failed": "Không cập nhật được công việc."
+    },
+    "savedViews": {
+      "label": "Chế độ xem đã lưu",
+      "save": "Lưu chế độ xem",
+      "dialogTitle": "Lưu chế độ xem hiện tại",
+      "name": "Tên chế độ xem",
+      "nameError": "Nhập tên tối đa 64 ký tự.",
+      "cancel": "Hủy",
+      "confirm": "Lưu chế độ xem",
+      "saveFailed": "Không lưu được chế độ xem. Hãy thử lại.",
+      "delete": "Xóa chế độ xem {name}"
     }
   },
   "TaskDetail": {
@@ -595,9 +606,54 @@
     "nav": {
       "profile": "Hồ sơ",
       "members": "Thành viên",
+      "labels": "Nhãn",
       "tokens": "API token",
       "llm": "Khóa LLM",
       "mcp": "MCP"
+    },
+    "labels": {
+      "title": "Nhãn",
+      "description": "Nhãn dùng chung để phân loại công việc trong không gian làm việc này. Owner và admin quản lý nhãn.",
+      "add": "Thêm nhãn",
+      "addTitle": "Thêm nhãn",
+      "edit": "Sửa",
+      "editTitle": "Sửa nhãn",
+      "delete": "Xóa",
+      "deleteTitle": "Xóa \"{name}\"?",
+      "deleteDescription": "Thao tác này gỡ nhãn khỏi danh sách của workspace. Các công việc hiện có vẫn giữ tên nhãn.",
+      "save": "Lưu",
+      "cancel": "Hủy",
+      "managersOnly": "Chỉ owner và admin của workspace được quản lý nhãn.",
+      "loadFailed": "Không tải được danh sách nhãn.",
+      "loading": "Đang tải nhãn",
+      "preview": "Xem trước",
+      "previewFallback": "Nhãn",
+      "columns": {
+        "label": "Nhãn",
+        "color": "Màu sắc",
+        "actions": "Thao tác"
+      },
+      "fields": {
+        "name": "Tên",
+        "color": "Màu sắc"
+      },
+      "colors": {
+        "neutral": "Trung tính",
+        "info": "Thông tin",
+        "success": "Thành công",
+        "warning": "Cảnh báo",
+        "danger": "Nguy hiểm"
+      },
+      "empty": {
+        "title": "Chưa có nhãn nào",
+        "description": "Thêm nhãn để phân loại công việc nhất quán giữa các dự án."
+      },
+      "errors": {
+        "name": "Nhập tên tối đa 40 ký tự.",
+        "taken": "Đã có nhãn dùng tên này.",
+        "saveFailed": "Không lưu được nhãn. Hãy thử lại.",
+        "deleteFailed": "Không xóa được nhãn. Hãy thử lại."
+      }
     },
     "tokens": {
       "title": "API token",

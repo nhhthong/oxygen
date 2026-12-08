@@ -116,3 +116,71 @@ export const AcceptInviteResponse = z.object({
   workspace: Workspace,
 });
 export type AcceptInviteResponse = z.infer<typeof AcceptInviteResponse>;
+
+/** Semantic color tokens for managed workspace labels (mapped to Astryx Badge variants). */
+export const LabelColor = z.enum(['neutral', 'info', 'success', 'warning', 'danger']);
+export type LabelColor = z.infer<typeof LabelColor>;
+
+/** A managed label belonging to a workspace. */
+export const WorkspaceLabel = z.object({
+  id: z.string(),
+  name: z.string().min(1).max(40),
+  color: LabelColor,
+  createdAt: z.iso.datetime(),
+});
+export type WorkspaceLabel = z.infer<typeof WorkspaceLabel>;
+
+export const LabelList = z.object({labels: z.array(WorkspaceLabel)});
+export type LabelList = z.infer<typeof LabelList>;
+
+/** Body of `POST /api/workspaces/:slug/labels`. */
+export const CreateLabelRequest = z.object({
+  name: z.string().trim().min(1).max(40),
+  color: LabelColor.optional(),
+});
+export type CreateLabelRequest = z.infer<typeof CreateLabelRequest>;
+
+/** Body of `PATCH /api/workspaces/:slug/labels/:labelId`. */
+export const UpdateLabelRequest = z
+  .object({
+    name: z.string().trim().min(1).max(40).optional(),
+    color: LabelColor.optional(),
+  })
+  .refine((data) => data.name !== undefined || data.color !== undefined, {
+    message: 'At least one field must be provided',
+  });
+export type UpdateLabelRequest = z.infer<typeof UpdateLabelRequest>;
+
+/** Serialized task list filter, sort, group, and tab state for a saved view. */
+export const SavedViewFilters = z.object({
+  status: z.string().max(64).optional(),
+  priority: z.string().max(32).optional(),
+  assignee: z.string().max(64).optional(),
+  label: z.string().max(64).optional(),
+  project: z.string().max(64).optional(),
+  search: z.string().max(200).optional(),
+  sort: z.string().max(64).optional(),
+  group: z.string().max(64).optional(),
+  mine: z.boolean().optional(),
+});
+export type SavedViewFilters = z.infer<typeof SavedViewFilters>;
+
+/** A reusable saved task filter/sort/group view in a workspace. */
+export const SavedView = z.object({
+  id: z.string(),
+  name: z.string().min(1).max(64),
+  userId: z.string(),
+  filters: SavedViewFilters,
+  createdAt: z.iso.datetime(),
+});
+export type SavedView = z.infer<typeof SavedView>;
+
+export const SavedViewList = z.object({views: z.array(SavedView)});
+export type SavedViewList = z.infer<typeof SavedViewList>;
+
+/** Body of `POST /api/workspaces/:slug/views`. */
+export const CreateSavedViewRequest = z.object({
+  name: z.string().trim().min(1).max(64),
+  filters: SavedViewFilters,
+});
+export type CreateSavedViewRequest = z.infer<typeof CreateSavedViewRequest>;

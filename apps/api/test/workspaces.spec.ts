@@ -6,10 +6,14 @@ import {
   InviteList,
   InviteMembersResponse,
   InvitePreviewResponse,
+  LabelList,
   MemberList,
+  SavedView,
+  SavedViewList,
   Session,
   Workspace,
   WorkspaceHome,
+  WorkspaceLabel,
 } from '@oxygen-pm/shared';
 import request from 'supertest';
 import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -43,6 +47,8 @@ describe('T-35 workspaces, members, invites, and membership guard', () => {
   });
 
   async function cleanup() {
+    await prisma.savedView.deleteMany();
+    await prisma.workspaceLabel.deleteMany();
     await prisma.workspaceInvite.deleteMany();
     await prisma.taskActivity.deleteMany();
     await prisma.taskComment.deleteMany();
@@ -405,5 +411,219 @@ describe('T-35 workspaces, members, invites, and membership guard', () => {
       .set('Cookie', owner.cookie)
       .expect(200);
     expect(MemberList.parse(afterOwnerAccept.body).members.find((m) => m.id === owner.id)?.role).toBe('owner');
+  });
+
+  it('T-71 manages workspace labels with RBAC, duplicate detection, and NUL/cross-workspace 404s', async () => {
+    const owner = await signup('Owner', 'lbl-owner@oxygen.dev');
+    const admin = await signup('Admin', 'lbl-admin@oxygen.dev');
+    const member = await signup('Member', 'lbl-member@oxygen.dev');
+    const guest = await signup('Guest', 'lbl-guest@oxygen.dev');
+
+    const ws1 = await request(app.getHttpServer())
+      .post('/api/workspaces')
+      .set('Cookie', owner.cookie)
+      .send({name: 'Label WS 1', slug: 'lbl-one'})
+      .expect(201);
+    const ws2 = await request(app.getHttpServer())
+      .post('/api/workspaces')
+      .set('Cookie', owner.cookie)
+      .send({name: 'Label WS 2', slug: 'lbl-two'})
+      .expect(201);
+
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId: ws1.body.id, userId: admin.id, role: 'admin'},
+        {workspaceId: ws1.body.id, userId: member.id, role: 'member'},
+        {workspaceId: ws1.body.id, userId: guest.id, role: 'guest'},
+      ],
+    });
+
+    // Member & guest cannot create labels (403)
+    await request(app.getHttpServer())
+      .post('/api/workspaces/lbl-one/labels')
+      .set('Cookie', member.cookie)
+      .send({name: 'bug', color: 'danger'})
+      .expect(403);
+    await request(app.getHttpServer())
+      .post('/api/workspaces/lbl-one/labels')
+      .set('Cookie', guest.cookie)
+      .send({name: 'bug', color: 'danger'})
+      .expect(403);
+
+    // Owner creates a label with default color; Admin creates another with explicit color
+    const created1 = await request(app.getHttpServer())
+      .post('/api/workspaces/lbl-one/labels')
+      .set('Cookie', owner.cookie)
+      .send({name: 'backend'})
+      .expect(201);
+    const label1 = WorkspaceLabel.parse(created1.body);
+    expect(label1.name).toBe('backend');
+    expect(label1.color).toBe('neutral');
+
+    const created2 = await request(app.getHttpServer())
+      .post('/api/workspaces/lbl-one/labels')
+      .set('Cookie', admin.cookie)
+      .send({name: 'bug', color: 'danger'})
+      .expect(201);
+    const label2 = WorkspaceLabel.parse(created2.body);
+    expect(label2.color).toBe('danger');
+
+    // Duplicate name -> 409 label_taken
+    await request(app.getHttpServer())
+      .post('/api/workspaces/lbl-one/labels')
+      .set('Cookie', owner.cookie)
+      .send({name: 'bug', color: 'info'})
+      .expect(409)
+      .expect({code: 'label_taken'});
+
+    // Same name in a different workspace is allowed
+    const otherWsLabel = await request(app.getHttpServer())
+      .post('/api/workspaces/lbl-two/labels')
+      .set('Cookie', owner.cookie)
+      .send({name: 'bug', color: 'info'})
+      .expect(201);
+
+    // All members (including guest) can list labels
+    const listRes = await request(app.getHttpServer())
+      .get('/api/workspaces/lbl-one/labels')
+      .set('Cookie', guest.cookie)
+      .expect(200);
+    expect(LabelList.parse(listRes.body).labels.map((l) => l.name)).toEqual(['backend', 'bug']);
+
+    // Update label: rename & change color; reject duplicate name; reject NUL & cross-workspace
+    const updated = await request(app.getHttpServer())
+      .patch(`/api/workspaces/lbl-one/labels/${label1.id}`)
+      .set('Cookie', admin.cookie)
+      .send({name: 'api', color: 'info'})
+      .expect(200);
+    expect(WorkspaceLabel.parse(updated.body)).toMatchObject({id: label1.id, name: 'api', color: 'info'});
+
+    await request(app.getHttpServer())
+      .patch(`/api/workspaces/lbl-one/labels/${label1.id}`)
+      .set('Cookie', owner.cookie)
+      .send({name: 'bug'})
+      .expect(409)
+      .expect({code: 'label_taken'});
+
+    await request(app.getHttpServer())
+      .patch('/api/workspaces/lbl-one/labels/bad%00id')
+      .set('Cookie', owner.cookie)
+      .send({color: 'success'})
+      .expect(404)
+      .expect({code: 'label_not_found'});
+
+    await request(app.getHttpServer())
+      .patch(`/api/workspaces/lbl-one/labels/${otherWsLabel.body.id}`)
+      .set('Cookie', owner.cookie)
+      .send({color: 'success'})
+      .expect(404)
+      .expect({code: 'label_not_found'});
+
+    // Member cannot delete (403); Owner/Admin can delete; missing/NUL returns 404
+    await request(app.getHttpServer())
+      .delete(`/api/workspaces/lbl-one/labels/${label2.id}`)
+      .set('Cookie', member.cookie)
+      .expect(403);
+    await request(app.getHttpServer())
+      .delete(`/api/workspaces/lbl-one/labels/${label2.id}`)
+      .set('Cookie', owner.cookie)
+      .expect(204);
+    await request(app.getHttpServer())
+      .delete(`/api/workspaces/lbl-one/labels/${label2.id}`)
+      .set('Cookie', owner.cookie)
+      .expect(404)
+      .expect({code: 'label_not_found'});
+    await request(app.getHttpServer())
+      .delete('/api/workspaces/lbl-one/labels/bad%00id')
+      .set('Cookie', owner.cookie)
+      .expect(404)
+      .expect({code: 'label_not_found'});
+  });
+
+  it('T-71 manages saved filter views with writer/creator/manager RBAC and ordering', async () => {
+    const owner = await signup('Owner', 'view-owner@oxygen.dev');
+    const member1 = await signup('Member1', 'view-m1@oxygen.dev');
+    const member2 = await signup('Member2', 'view-m2@oxygen.dev');
+    const guest = await signup('Guest', 'view-guest@oxygen.dev');
+
+    const ws = await request(app.getHttpServer())
+      .post('/api/workspaces')
+      .set('Cookie', owner.cookie)
+      .send({name: 'Views WS', slug: 'views-ws'})
+      .expect(201);
+
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId: ws.body.id, userId: member1.id, role: 'member'},
+        {workspaceId: ws.body.id, userId: member2.id, role: 'member'},
+        {workspaceId: ws.body.id, userId: guest.id, role: 'guest'},
+      ],
+    });
+
+    // Guest cannot create saved views (403)
+    await request(app.getHttpServer())
+      .post('/api/workspaces/views-ws/views')
+      .set('Cookie', guest.cookie)
+      .send({name: 'Guest view', filters: {priority: 'urgent'}})
+      .expect(403);
+
+    // Member1 and Owner create saved views
+    const v1Res = await request(app.getHttpServer())
+      .post('/api/workspaces/views-ws/views')
+      .set('Cookie', member1.cookie)
+      .send({name: 'Urgent mine', filters: {priority: 'urgent', sort: '-dueDate', group: 'status', mine: true}})
+      .expect(201);
+    const v1 = SavedView.parse(v1Res.body);
+    expect(v1.userId).toBe(member1.id);
+    expect(v1.filters).toEqual({priority: 'urgent', sort: '-dueDate', group: 'status', mine: true});
+
+    const v2Res = await request(app.getHttpServer())
+      .post('/api/workspaces/views-ws/views')
+      .set('Cookie', member2.cookie)
+      .send({name: 'Search API', filters: {search: 'api'}})
+      .expect(201);
+    const v2 = SavedView.parse(v2Res.body);
+
+    // All members (including guest) can list views in creation order
+    const listRes = await request(app.getHttpServer())
+      .get('/api/workspaces/views-ws/views')
+      .set('Cookie', guest.cookie)
+      .expect(200);
+    expect(SavedViewList.parse(listRes.body).views.map((v) => v.id)).toEqual([v1.id, v2.id]);
+
+    // Member2 cannot delete Member1's view (403); Guest cannot delete (403)
+    await request(app.getHttpServer())
+      .delete(`/api/workspaces/views-ws/views/${v1.id}`)
+      .set('Cookie', member2.cookie)
+      .expect(403)
+      .expect({code: 'forbidden'});
+    await request(app.getHttpServer())
+      .delete(`/api/workspaces/views-ws/views/${v1.id}`)
+      .set('Cookie', guest.cookie)
+      .expect(403);
+
+    // Member1 can delete their own view
+    await request(app.getHttpServer())
+      .delete(`/api/workspaces/views-ws/views/${v1.id}`)
+      .set('Cookie', member1.cookie)
+      .expect(204);
+
+    // Owner can delete Member2's view
+    await request(app.getHttpServer())
+      .delete(`/api/workspaces/views-ws/views/${v2.id}`)
+      .set('Cookie', owner.cookie)
+      .expect(204);
+
+    // Missing and NUL viewId -> 404 view_not_found
+    await request(app.getHttpServer())
+      .delete(`/api/workspaces/views-ws/views/${v2.id}`)
+      .set('Cookie', owner.cookie)
+      .expect(404)
+      .expect({code: 'view_not_found'});
+    await request(app.getHttpServer())
+      .delete('/api/workspaces/views-ws/views/bad%00id')
+      .set('Cookie', owner.cookie)
+      .expect(404)
+      .expect({code: 'view_not_found'});
   });
 });

@@ -10,18 +10,28 @@ import {
 import {
   type AcceptInviteResponse,
   type ApiErrorBody,
+  type CreateLabelRequest,
+  type CreateSavedViewRequest,
   type CreateWorkspaceRequest,
   DEFAULT_TASK_STATUSES,
   type InviteList,
   type InviteMembersRequest,
   type InviteMembersResponse,
   type InvitePreviewResponse,
+  type LabelColor,
+  type LabelList,
+  MEMBER_MANAGERS,
   type MemberList,
   type ProjectColor,
   type ProjectStatus,
+  type SavedView,
+  SavedViewFilters,
+  type SavedViewList,
   type SessionUser,
+  type UpdateLabelRequest,
   type Workspace,
   type WorkspaceHome,
+  type WorkspaceLabel,
   type WorkspaceRole,
 } from '@oxygen-pm/shared';
 import {Prisma} from '@prisma/client';
@@ -325,5 +335,147 @@ export class WorkspacesService {
       await tx.workspaceInvite.delete({where: {id: invite.id}});
       return {workspace: invite.workspace};
     });
+  }
+
+  private toWorkspaceLabel(row: {id: string; name: string; color: string; createdAt: Date}): WorkspaceLabel {
+    return {
+      id: row.id,
+      name: row.name,
+      color: row.color as LabelColor,
+      createdAt: row.createdAt.toISOString(),
+    };
+  }
+
+  private toSavedView(row: {
+    id: string;
+    name: string;
+    userId: string;
+    filters: Prisma.JsonValue;
+    createdAt: Date;
+  }): SavedView {
+    const parsed = SavedViewFilters.safeParse(row.filters);
+    return {
+      id: row.id,
+      name: row.name,
+      userId: row.userId,
+      filters: parsed.success ? parsed.data : {},
+      createdAt: row.createdAt.toISOString(),
+    };
+  }
+
+  async listLabels(workspaceId: string): Promise<LabelList> {
+    const rows = await this.prisma.workspaceLabel.findMany({
+      where: {workspaceId},
+      orderBy: [{name: 'asc'}, {id: 'asc'}],
+    });
+    return {labels: rows.map((row) => this.toWorkspaceLabel(row))};
+  }
+
+  async createLabel(workspaceId: string, body: CreateLabelRequest): Promise<WorkspaceLabel> {
+    try {
+      const row = await this.prisma.workspaceLabel.create({
+        data: {
+          workspaceId,
+          name: body.name,
+          color: body.color ?? 'neutral',
+        },
+      });
+      return this.toWorkspaceLabel(row);
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException({code: 'label_taken'} satisfies ApiErrorBody);
+      }
+      throw err;
+    }
+  }
+
+  async updateLabel(workspaceId: string, labelId: string, body: UpdateLabelRequest): Promise<WorkspaceLabel> {
+    if (!labelId || labelId.includes('\0')) {
+      throw new NotFoundException({code: 'label_not_found'} satisfies ApiErrorBody);
+    }
+    const existing = await this.prisma.workspaceLabel.findFirst({
+      where: {id: labelId, workspaceId},
+      select: {id: true},
+    });
+    if (!existing) {
+      throw new NotFoundException({code: 'label_not_found'} satisfies ApiErrorBody);
+    }
+    try {
+      const updated = await this.prisma.workspaceLabel.update({
+        where: {id: existing.id},
+        data: {
+          ...(body.name !== undefined ? {name: body.name} : {}),
+          ...(body.color !== undefined ? {color: body.color} : {}),
+        },
+      });
+      return this.toWorkspaceLabel(updated);
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException({code: 'label_taken'} satisfies ApiErrorBody);
+      }
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
+        throw new NotFoundException({code: 'label_not_found'} satisfies ApiErrorBody);
+      }
+      throw err;
+    }
+  }
+
+  async deleteLabel(workspaceId: string, labelId: string): Promise<void> {
+    if (!labelId || labelId.includes('\0')) {
+      throw new NotFoundException({code: 'label_not_found'} satisfies ApiErrorBody);
+    }
+    const result = await this.prisma.workspaceLabel.deleteMany({
+      where: {id: labelId, workspaceId},
+    });
+    if (result.count === 0) {
+      throw new NotFoundException({code: 'label_not_found'} satisfies ApiErrorBody);
+    }
+  }
+
+  async listSavedViews(workspaceId: string): Promise<SavedViewList> {
+    const rows = await this.prisma.savedView.findMany({
+      where: {workspaceId},
+      orderBy: [{createdAt: 'asc'}, {id: 'asc'}],
+    });
+    return {views: rows.map((row) => this.toSavedView(row))};
+  }
+
+  async createSavedView(workspaceId: string, userId: string, body: CreateSavedViewRequest): Promise<SavedView> {
+    const row = await this.prisma.savedView.create({
+      data: {
+        workspaceId,
+        userId,
+        name: body.name,
+        filters: body.filters as Prisma.InputJsonValue,
+      },
+    });
+    return this.toSavedView(row);
+  }
+
+  async deleteSavedView(
+    workspaceId: string,
+    viewId: string,
+    actorUserId: string,
+    actorRole: WorkspaceRole,
+  ): Promise<void> {
+    if (!viewId || viewId.includes('\0')) {
+      throw new NotFoundException({code: 'view_not_found'} satisfies ApiErrorBody);
+    }
+    const existing = await this.prisma.savedView.findFirst({
+      where: {id: viewId, workspaceId},
+      select: {id: true, userId: true},
+    });
+    if (!existing) {
+      throw new NotFoundException({code: 'view_not_found'} satisfies ApiErrorBody);
+    }
+    if (existing.userId !== actorUserId && !(MEMBER_MANAGERS as readonly string[]).includes(actorRole)) {
+      throw new ForbiddenException({code: 'forbidden'} satisfies ApiErrorBody);
+    }
+    const result = await this.prisma.savedView.deleteMany({
+      where: {id: existing.id, workspaceId},
+    });
+    if (result.count === 0) {
+      throw new NotFoundException({code: 'view_not_found'} satisfies ApiErrorBody);
+    }
   }
 }

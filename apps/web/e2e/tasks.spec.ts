@@ -136,4 +136,77 @@ test.describe('tasks', () => {
     await page.reload();
     for (const task of picked) await expect(row(task.key)).not.toContainText('Ada Lovelace');
   });
+
+  test('saves, applies, and deletes a saved task filter view', async ({page}) => {
+    const response = tasksResponse(page);
+    await page.goto('/acme/tasks');
+    const {tasks} = TaskList.parse(await (await response).json());
+    const urgent = tasks.filter((task) => task.priority === 'urgent');
+    const main = page.getByRole('main');
+
+    // Set priority=urgent and group=status
+    await page.getByRole('combobox', {name: t.filters.priority}).click();
+    await page.getByRole('option', {name: t.priority.urgent}).click();
+    await page.getByRole('combobox', {name: t.group.label}).click();
+    await page.getByRole('option', {name: t.group.status}).click();
+    await expect(page).toHaveURL('/acme/tasks?priority=urgent&group=status');
+
+    // Save the current view
+    await main.getByRole('button', {name: t.savedViews.save}).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox', {name: t.savedViews.name}).fill('Urgent grouped');
+    await dialog.getByRole('button', {name: t.savedViews.confirm}).click();
+    await expect(dialog).toHaveCount(0);
+
+    const viewButton = main.getByRole('button', {name: 'Urgent grouped', exact: true});
+    await expect(viewButton).toBeVisible();
+
+    // Change filter to a different priority
+    await page.getByRole('combobox', {name: t.filters.priority}).click();
+    await page.getByRole('option', {name: t.priority.high}).click();
+    await expect(page).toHaveURL('/acme/tasks?priority=high&group=status');
+
+    // One-click apply restores priority=urgent & group=status
+    await viewButton.click();
+    await expect(page).toHaveURL('/acme/tasks?priority=urgent&group=status');
+    await expect(main.getByText(`${urgent.length} of ${tasks.length} tasks`)).toBeVisible();
+
+    // Delete the saved view
+    await main.getByRole('button', {name: 'Delete view Urgent grouped'}).click();
+    await expect(viewButton).toHaveCount(0);
+  });
+
+  test('manages workspace labels in Settings', async ({page}) => {
+    const lt = en.Settings.labels;
+    await page.goto('/acme/settings/labels');
+    const main = page.getByRole('main');
+
+    await expect(main.getByRole('heading', {name: lt.title})).toBeVisible();
+    await expect(main.getByText('bug', {exact: true})).toBeVisible();
+
+    // Add label
+    await main.getByRole('button', {name: lt.add}).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox', {name: lt.fields.name}).fill('release');
+    await dialog.getByRole('combobox', {name: lt.fields.color}).click();
+    await page.getByRole('option', {name: lt.colors.success}).click();
+    await dialog.getByRole('button', {name: lt.add}).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(main.getByText('release', {exact: true})).toBeVisible();
+
+    // Edit label
+    const releaseRow = main.getByRole('row').filter({hasText: 'release'});
+    await releaseRow.getByRole('button', {name: lt.edit}).click();
+    await dialog.getByRole('textbox', {name: lt.fields.name}).fill('shipped');
+    await dialog.getByRole('button', {name: lt.save}).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(main.getByText('shipped', {exact: true})).toBeVisible();
+
+    // Delete label
+    const shippedRow = main.getByRole('row').filter({hasText: 'shipped'});
+    await shippedRow.getByRole('button', {name: lt.delete}).click();
+    const confirmDialog = page.getByRole('alertdialog');
+    await confirmDialog.getByRole('button', {name: lt.delete}).click();
+    await expect(main.getByText('shipped', {exact: true})).toHaveCount(0);
+  });
 });

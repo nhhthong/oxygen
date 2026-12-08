@@ -1,4 +1,16 @@
-import {Project, type ApiToken, type LlmProvider, type TaskStatus, type ChatMessage, type Conversation, type Session, type TaskAttachment, type WorkspaceRole} from '@oxygen-pm/shared';
+import {
+  Project,
+  type ApiToken,
+  type ChatMessage,
+  type Conversation,
+  type LlmProvider,
+  type SavedView,
+  type Session,
+  type TaskAttachment,
+  type TaskStatus,
+  type WorkspaceLabel,
+  type WorkspaceRole,
+} from '@oxygen-pm/shared';
 import {buildSeed} from './seed';
 
 /** In-memory mock data. Lives as long as the page: a full reload resets it. */
@@ -20,6 +32,8 @@ export type MockTaskDependency = {
   type: 'blocks' | 'relates_to';
   createdAt: string;
 };
+export type MockWorkspaceLabel = WorkspaceLabel & {workspaceId: string};
+export type MockSavedView = SavedView & {workspaceId: string};
 
 /** Keeps the mock sign-in across reloads in this tab, so deep links work in dev and tests. */
 export const MOCK_SESSION_KEY = 'oxygen.mock.session';
@@ -74,6 +88,11 @@ export const db = {
   attachments: [] as TaskAttachment[],
   watchers: buildInitialWatchers(seed),
   dependencies: [] as MockTaskDependency[],
+  labels: [
+    {id: 'lbl_bug', workspaceId: 'w_acme', name: 'bug', color: 'danger', createdAt: new Date(Date.now() - 86_400_000).toISOString()},
+    {id: 'lbl_feature', workspaceId: 'w_acme', name: 'feature', color: 'info', createdAt: new Date(Date.now() - 86_400_000).toISOString()},
+  ] as MockWorkspaceLabel[],
+  savedViews: [] as MockSavedView[],
   /** The signed-in user, set by login and signup, cleared by logout. */
   get sessionUserId(): string | null {
     const id = storage()?.getItem(MOCK_SESSION_KEY) ?? null;
