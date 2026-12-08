@@ -59,6 +59,21 @@
     "sentBody": "If an account exists for {email}, a reset link is on its way.",
     "failed": "Something went wrong. Try again."
   },
+  "ResetPassword": {
+    "title": "Set a new password",
+    "subtitle": "Enter a new password for your Oxygen account.",
+    "passwordLabel": "New password",
+    "passwordPlaceholder": "At least 8 characters",
+    "passwordTooShort": "Use at least 8 characters.",
+    "submit": "Update password",
+    "missingToken": "This reset link is missing a token. Request a new one.",
+    "invalidToken": "This reset link is invalid or has expired.",
+    "requestNewLink": "Request a new reset link",
+    "backToLogin": "Back to log in",
+    "successTitle": "Password updated",
+    "successBody": "Your password has been changed. You can now log in with your new password.",
+    "failed": "Something went wrong. Try again."
+  },
   "WorkspaceHome": {
     "notFoundTitle": "Workspace not found",
     "notFoundBody": "There is no workspace at “{slug}”.",

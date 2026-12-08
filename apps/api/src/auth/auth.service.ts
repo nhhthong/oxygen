@@ -1,6 +1,7 @@
 import {Injectable} from '@nestjs/common';
 import type {Session, WorkspaceRole} from '@oxygen-pm/shared';
 import type {IncomingHttpHeaders} from 'node:http';
+import {MailService} from '../mail/mail.service';
 import {PrismaService} from '../prisma/prisma.service';
 import {createAuth} from './auth';
 
@@ -20,8 +21,11 @@ export function toWebHeaders(headers: IncomingHttpHeaders): Headers {
 export class AuthService {
   readonly auth: ReturnType<typeof createAuth>;
 
-  constructor(private readonly prisma: PrismaService) {
-    this.auth = createAuth(this.prisma);
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+  ) {
+    this.auth = createAuth(this.prisma, this.mail);
   }
 
   async getSessionUser(headers: IncomingHttpHeaders) {

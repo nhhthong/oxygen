@@ -21,6 +21,7 @@ const seed = buildSeed(new Date());
 export const db = {
   ...seed,
   passwordResets: [] as string[],
+  resetTokens: new Map<string, string>([['valid-reset-token', 'u_ada']]),
   invites: [] as {workspaceId: string; email: string}[],
   conversations: [] as MockConversation[],
   messages: [] as ChatMessage[],

@@ -37,6 +37,45 @@ test.describe('forgot password', () => {
     test('shows Vietnamese labels', async ({page}) => {
       await page.goto('/forgot-password');
       await expect(page.getByRole('heading', {name: vi.ForgotPassword.title})).toBeVisible();
+      await page.goto('/reset-password?token=valid-reset-token');
+      await expect(page.getByRole('heading', {name: vi.ResetPassword.title})).toBeVisible();
     });
+  });
+});
+
+const rt = en.ResetPassword;
+const isCompleteResetRequest = (url: string) => url.endsWith('/api/auth/reset-password');
+
+test.describe('reset password', () => {
+  test('shows an error banner when the token query parameter is missing', async ({page}) => {
+    await page.goto('/reset-password');
+    await expect(page.getByRole('main').getByText(rt.missingToken)).toBeVisible();
+    await expect(page.getByRole('link', {name: rt.requestNewLink})).toHaveAttribute('href', '/forgot-password');
+  });
+
+  test.describe('invalid token', () => {
+    test.use({allowedConsoleError: /400.*\/api\/auth\/reset-password\)$/});
+    test('shows an error banner when the token is invalid', async ({page}) => {
+      await page.goto('/reset-password?token=expired-or-invalid');
+      await page.getByLabel(rt.passwordLabel).fill('new-password-123');
+      const [response] = await Promise.all([
+        page.waitForResponse((res) => isCompleteResetRequest(res.url())),
+        page.getByRole('button', {name: rt.submit}).click(),
+      ]);
+      expect(response.status()).toBe(400);
+      await expect(page.getByRole('main').getByText(rt.invalidToken)).toBeVisible();
+    });
+  });
+
+  test('resets the password with a valid token and links back to login', async ({page}) => {
+    await page.goto('/reset-password?token=valid-reset-token');
+    await page.getByLabel(rt.passwordLabel).fill('new-password-123');
+    const [response] = await Promise.all([
+      page.waitForResponse((res) => isCompleteResetRequest(res.url())),
+      page.getByRole('button', {name: rt.submit}).click(),
+    ]);
+    expect(response.status()).toBe(200);
+    await expect(page.getByRole('heading', {name: rt.successTitle})).toBeVisible();
+    await expect(page.getByRole('link', {name: rt.backToLogin})).toHaveAttribute('href', '/login');
   });
 });
