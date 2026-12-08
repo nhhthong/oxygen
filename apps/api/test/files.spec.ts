@@ -8,14 +8,16 @@ import {
   TaskDetail,
 } from '@oxygen-pm/shared';
 import request from 'supertest';
-import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest';
+import {afterAll, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AppModule} from '../src/app.module';
 import {setupApp} from '../src/app.setup';
+import {StorageService} from '../src/files/storage';
 import {PrismaService} from '../src/prisma/prisma.service';
 
 describe('T-39 S3 presigned uploads and task attachments', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let storage: StorageService;
 
   async function signup(name: string, email: string) {
     const res = await request(app.getHttpServer())
@@ -46,6 +48,7 @@ describe('T-39 S3 presigned uploads and task attachments', () => {
     app = moduleRef.createNestApplication({bodyParser: false});
     setupApp(app);
     prisma = app.get(PrismaService);
+    storage = app.get(StorageService);
     await app.init();
   });
 
@@ -164,5 +167,87 @@ describe('T-39 S3 presigned uploads and task attachments', () => {
       .send({objectKey: presigned.objectKey, filename: 'hello.txt', contentType: 'text/plain', sizeBytes: payload.length})
       .expect(403)
       .expect({code: 'forbidden'});
+  });
+
+  it('T-67 deletes individual attachments with role checks, NUL-byte 404, storage cleanup, and best-effort error handling', async () => {
+    const owner = await signup('Owner', 'fdel-owner@oxygen.dev');
+    const admin = await signup('Admin', 'fdel-admin@oxygen.dev');
+    const memberA = await signup('Member A', 'fdel-member-a@oxygen.dev');
+    const memberB = await signup('Member B', 'fdel-member-b@oxygen.dev');
+    const guest = await signup('Guest', 'fdel-guest@oxygen.dev');
+    const outsider = await signup('Outsider', 'fdel-outsider@oxygen.dev');
+
+    const server = app.getHttpServer();
+    const wsRes = await request(server).post('/api/workspaces').set('Cookie', owner.cookie).send({name: 'FDelWs', slug: 'fdelws'}).expect(201);
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId: wsRes.body.id, userId: admin.id, role: 'admin'},
+        {workspaceId: wsRes.body.id, userId: memberA.id, role: 'member'},
+        {workspaceId: wsRes.body.id, userId: memberB.id, role: 'member'},
+        {workspaceId: wsRes.body.id, userId: guest.id, role: 'guest'},
+      ],
+    });
+    const wsHome = await request(server).get('/api/workspaces/fdelws').set('Cookie', owner.cookie).expect(200);
+    const projectId = wsHome.body.projects[0].id as string;
+
+    const task1Key = (await request(server).post('/api/workspaces/fdelws/tasks').set('Cookie', owner.cookie).send({projectId, title: 'T1'}).expect(201)).body.key as string;
+    const task2Key = (await request(server).post('/api/workspaces/fdelws/tasks').set('Cookie', owner.cookie).send({projectId, title: 'T2'}).expect(201)).body.key as string;
+
+    async function uploadAs(cookie: string, taskKey: string, filename: string, content: string) {
+      const presign = PresignAttachmentResponse.parse(
+        (
+          await request(server)
+            .post(`/api/workspaces/fdelws/tasks/${taskKey}/attachments/presign`)
+            .set('Cookie', cookie)
+            .send({filename, contentType: 'text/plain', sizeBytes: content.length})
+            .expect(200)
+        ).body,
+      );
+      const put = await fetch(presign.uploadUrl, {method: 'PUT', headers: {'content-type': 'text/plain'}, body: content});
+      expect(put.ok).toBe(true);
+      const confirmed = TaskAttachment.parse(
+        (
+          await request(server)
+            .post(`/api/workspaces/fdelws/tasks/${taskKey}/attachments`)
+            .set('Cookie', cookie)
+            .send({objectKey: presign.objectKey, filename, contentType: 'text/plain', sizeBytes: content.length})
+            .expect(201)
+        ).body,
+      );
+      return {attachment: confirmed, objectKey: presign.objectKey};
+    }
+
+    const attA = await uploadAs(memberA.cookie, task1Key, 'a.txt', 'hello-a');
+    const attB = await uploadAs(memberA.cookie, task1Key, 'b.txt', 'hello-b');
+    const attC = await uploadAs(owner.cookie, task1Key, 'c.txt', 'hello-c');
+
+    // Outsider -> 404; Guest -> 403; other Member -> 403
+    await request(server).delete(`/api/workspaces/fdelws/tasks/${task1Key}/attachments/${attA.attachment.id}`).set('Cookie', outsider.cookie).expect(404);
+    await request(server).delete(`/api/workspaces/fdelws/tasks/${task1Key}/attachments/${attA.attachment.id}`).set('Cookie', guest.cookie).expect(403).expect({code: 'forbidden'});
+    await request(server).delete(`/api/workspaces/fdelws/tasks/${task1Key}/attachments/${attA.attachment.id}`).set('Cookie', memberB.cookie).expect(403).expect({code: 'forbidden'});
+
+    // Cross-task / missing / NUL-byte IDs -> 404
+    await request(server).delete(`/api/workspaces/fdelws/tasks/${task2Key}/attachments/${attA.attachment.id}`).set('Cookie', owner.cookie).expect(404).expect({code: 'attachment_not_found'});
+    await request(server).delete(`/api/workspaces/fdelws/tasks/${task1Key}/attachments/missing`).set('Cookie', owner.cookie).expect(404).expect({code: 'attachment_not_found'});
+    await request(server).delete(`/api/workspaces/fdelws/tasks/${task1Key}/attachments/bad%00id`).set('Cookie', owner.cookie).expect(404).expect({code: 'attachment_not_found'});
+    await request(server).delete(`/api/workspaces/fdelws/tasks/BAD%00-1/attachments/${attA.attachment.id}`).set('Cookie', owner.cookie).expect(404).expect({code: 'task_not_found'});
+
+    // Uploader (Member A) deletes own attachment -> 204, DB row & S3 object removed
+    await request(server).delete(`/api/workspaces/fdelws/tasks/${task1Key}/attachments/${attA.attachment.id}`).set('Cookie', memberA.cookie).expect(204);
+    expect(await prisma.taskAttachment.findUnique({where: {id: attA.attachment.id}})).toBeNull();
+    expect(await storage.size(attA.objectKey)).toBeNull();
+
+    // Admin deletes Member A's second attachment -> 204
+    await request(server).delete(`/api/workspaces/fdelws/tasks/${task1Key}/attachments/${attB.attachment.id}`).set('Cookie', admin.cookie).expect(204);
+    expect(await storage.size(attB.objectKey)).toBeNull();
+
+    // Post-commit storage.delete error is caught & logged without failing the 204 response
+    const deleteSpy = vi.spyOn(storage, 'delete').mockRejectedValueOnce(new Error('storage offline'));
+    await request(server).delete(`/api/workspaces/fdelws/tasks/${task1Key}/attachments/${attC.attachment.id}`).set('Cookie', owner.cookie).expect(204);
+    expect(deleteSpy).toHaveBeenCalledWith(attC.objectKey);
+    expect(await prisma.taskAttachment.findUnique({where: {id: attC.attachment.id}})).toBeNull();
+    deleteSpy.mockRestore();
+    // Clean up orphaned object from mocked failure
+    await storage.delete(attC.objectKey).catch(() => {});
   });
 });

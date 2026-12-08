@@ -4,7 +4,17 @@ import {useState, type ComponentProps} from 'react';
 import {useRouter} from 'next/navigation';
 import {useTranslations} from 'next-intl';
 import {QuestionMarkCircleIcon} from '@heroicons/react/24/outline';
-import {canDeleteTask, TaskPriority, type Project, type TaskDetail as Detail, type UpdateTaskRequest} from '@oxygen-pm/shared';
+import {
+  canDeleteAttachment,
+  canDeleteTask,
+  canManageComment,
+  TaskPriority,
+  type Project,
+  type TaskComment,
+  type TaskDetail as Detail,
+  type UpdateTaskRequest,
+  type WorkspaceRole,
+} from '@oxygen-pm/shared';
 import {HStack, Layout, LayoutContent, LayoutHeader, LayoutPanel, StackItem, VStack} from '@astryxdesign/core/Layout';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {AlertDialog} from '@astryxdesign/core/AlertDialog';
@@ -30,7 +40,16 @@ import {Timestamp} from '@astryxdesign/core/Timestamp';
 import {useSession} from '@/api/auth';
 import {ApiError} from '@/api/client';
 import {useProject} from '@/api/projects';
-import {useAddComment, useDeleteTask, useTask, useUpdateTask, useUploadAttachment} from '@/api/tasks';
+import {
+  useAddComment,
+  useDeleteAttachment,
+  useDeleteComment,
+  useDeleteTask,
+  useTask,
+  useUpdateComment,
+  useUpdateTask,
+  useUploadAttachment,
+} from '@/api/tasks';
 import {useMembers} from '@/api/members';
 import {useWorkspaceHome} from '@/api/workspaces';
 
@@ -76,7 +95,8 @@ export function TaskDetail({ws, taskKey, variant = 'page'}: {ws: string; taskKey
   const nameOf = (id: string | null) => members.data.members.find((m) => m.id === id)?.name;
   const {task} = detail.data;
   const role = session?.workspaces.find((w) => w.slug === ws)?.role;
-  const canDelete = Boolean(session && role && canDeleteTask(role, session.user.id, task.creatorId));
+  const viewer = session && role ? {id: session.user.id, role} : null;
+  const canDelete = Boolean(viewer && canDeleteTask(viewer.role, viewer.id, task.creatorId));
   const save: Save = (change) => update.mutateAsync({key: task.key, ...change});
   const confirmDelete = () =>
     remove.mutate(task.key, {
@@ -128,9 +148,9 @@ export function TaskDetail({ws, taskKey, variant = 'page'}: {ws: string; taskKey
     <>
       <Description key={task.id} description={task.description} save={save} />
       <Divider />
-      <Attachments ws={ws} detail={detail.data} />
+      <Attachments ws={ws} detail={detail.data} viewer={viewer} />
       <Divider />
-      <Activity ws={ws} detail={detail.data} nameOf={nameOf} />
+      <Activity ws={ws} detail={detail.data} nameOf={nameOf} viewer={viewer} />
     </>
   );
 
@@ -260,9 +280,12 @@ function Description({description, save}: {description: string; save: Save}) {
   );
 }
 
-function Attachments({ws, detail}: {ws: string; detail: Detail}) {
+type Viewer = {id: string; role: WorkspaceRole} | null;
+
+function Attachments({ws, detail, viewer}: {ws: string; detail: Detail; viewer: Viewer}) {
   const t = useTranslations('TaskDetail');
   const upload = useUploadAttachment(ws, detail.task.key);
+  const remove = useDeleteAttachment(ws, detail.task.key);
   const send = async (next: File | File[] | null) => {
     for (const file of next === null ? [] : Array.isArray(next) ? next : [next]) {
       if (!(await saved(upload.mutateAsync(file)))) return;
@@ -270,11 +293,24 @@ function Attachments({ws, detail}: {ws: string; detail: Detail}) {
   };
   return (
     <Section title={t('attachments')}>
+      {remove.isError && <Banner status="error" title={t('attachmentDeleteFailed')} />}
       {(detail.attachments ?? []).map((attachment) => (
-        // A plain anchor: the Next router must not handle a file download.
-        <Link key={attachment.id} as="a" href={attachment.downloadUrl} download={attachment.filename}>
-          {attachment.filename}
-        </Link>
+        <HStack key={attachment.id} gap={2} vAlign="center" hAlign="between">
+          {/* A plain anchor: the Next router must not handle a file download. */}
+          <Link as="a" href={attachment.downloadUrl} download={attachment.filename}>
+            {attachment.filename}
+          </Link>
+          {viewer && canDeleteAttachment(viewer.role, viewer.id, attachment.uploaderId) && (
+            <Button
+              label={t('removeAttachment')}
+              variant="ghost"
+              size="sm"
+              isLoading={remove.isPending && remove.variables === attachment.id}
+              isDisabled={remove.isPending}
+              onClick={() => remove.mutate(attachment.id)}
+            />
+          )}
+        </HStack>
       ))}
       <FileInput
         label={t('attachmentsLabel')}
@@ -293,16 +329,40 @@ function Attachments({ws, detail}: {ws: string; detail: Detail}) {
 
 type NameOf = (id: string | null) => string | undefined;
 
-function Activity({ws, detail, nameOf}: {ws: string; detail: Detail; nameOf: NameOf}) {
+/** Pairs each remaining comment with its `commented` activity entry by author and closest timestamp. */
+function pairCommentsWithActivity(detail: Detail): Map<string, TaskComment> {
+  const byActivityId = new Map<string, TaskComment>();
+  const commentedEntries = detail.activity.filter((entry) => entry.type === 'commented');
+  const used = new Set<string>();
+  for (const comment of detail.comments) {
+    const commentTime = Date.parse(comment.createdAt);
+    let best: (typeof commentedEntries)[number] | undefined;
+    let bestDiff = Number.POSITIVE_INFINITY;
+    for (const entry of commentedEntries) {
+      if (used.has(entry.id) || entry.actorId !== comment.authorId) continue;
+      const diff = Math.abs(Date.parse(entry.createdAt) - commentTime);
+      if (diff < bestDiff) {
+        best = entry;
+        bestDiff = diff;
+      }
+    }
+    if (best) {
+      used.add(best.id);
+      byActivityId.set(best.id, comment);
+    }
+  }
+  return byActivityId;
+}
+
+function Activity({ws, detail, nameOf, viewer}: {ws: string; detail: Detail; nameOf: NameOf; viewer: Viewer}) {
   const t = useTranslations('TaskDetail');
-  // Each comment writes one `commented` entry, both oldest first. Their timestamps differ by milliseconds.
-  const commentedIds = detail.activity.filter((entry) => entry.type === 'commented').map((entry) => entry.id);
+  const commentByActivityId = pairCommentsWithActivity(detail);
   return (
     <Section title={t('activity')}>
       <VStack gap={5} role="list">
         {detail.activity.map((entry) => {
           const author = nameOf(entry.actorId) ?? entry.actorId;
-          const comment = detail.comments[commentedIds.indexOf(entry.id)];
+          const comment = commentByActivityId.get(entry.id);
           return (
             <HStack key={entry.id} gap={3} vAlign="start" role="listitem">
               <Avatar name={author} size="sm" tooltip={false} />
@@ -316,13 +376,21 @@ function Activity({ws, detail, nameOf}: {ws: string; detail: Detail; nameOf: Nam
                       {t(`events.${entry.type}`)}
                     </Text>
                     {entry.viaAgent && <Badge variant="purple" label={t('viaAgent')} />}
+                    {comment?.updatedAt && (
+                      <Text type="supporting" color="secondary">
+                        ({t('commentEdited')})
+                      </Text>
+                    )}
                     <StackItem size="fill" />
                     <Timestamp value={entry.createdAt} format="relative" type="supporting" color="secondary" />
                   </HStack>
                   {comment && (
-                    <Card variant="muted" padding={3}>
-                      <Text type="body">{comment.body}</Text>
-                    </Card>
+                    <CommentCard
+                      ws={ws}
+                      taskKey={detail.task.key}
+                      comment={comment}
+                      canManage={Boolean(viewer && canManageComment(viewer.role, viewer.id, comment.authorId))}
+                    />
                   )}
                 </VStack>
               </StackItem>
@@ -332,6 +400,97 @@ function Activity({ws, detail, nameOf}: {ws: string; detail: Detail; nameOf: Nam
       </VStack>
       <CommentForm ws={ws} taskKey={detail.task.key} />
     </Section>
+  );
+}
+
+function CommentCard({
+  ws,
+  taskKey,
+  comment,
+  canManage,
+}: {
+  ws: string;
+  taskKey: string;
+  comment: TaskComment;
+  canManage: boolean;
+}) {
+  const t = useTranslations('TaskDetail');
+  const update = useUpdateComment(ws, taskKey);
+  const remove = useDeleteComment(ws, taskKey);
+  const [draft, setDraft] = useState<string | null>(null);
+  const submit = async () => {
+    const next = draft?.trim();
+    if (!next) return;
+    if (next === comment.body) {
+      setDraft(null);
+      return;
+    }
+    if (await saved(update.mutateAsync({commentId: comment.id, body: next}))) {
+      setDraft(null);
+    }
+  };
+  return (
+    <Card variant="muted" padding={3}>
+      {draft === null ? (
+        <VStack gap={2}>
+          <Text type="body">{comment.body}</Text>
+          {remove.isError && <Banner status="error" title={t('commentDeleteFailed')} />}
+          {canManage && (
+            <HStack gap={1} hAlign="end">
+              <Button
+                label={t('editComment')}
+                variant="ghost"
+                size="sm"
+                isDisabled={remove.isPending}
+                onClick={() => {
+                  update.reset();
+                  setDraft(comment.body);
+                }}
+              />
+              <Button
+                label={t('removeComment')}
+                variant="ghost"
+                size="sm"
+                isLoading={remove.isPending}
+                onClick={() => remove.mutate(comment.id)}
+              />
+            </HStack>
+          )}
+        </VStack>
+      ) : (
+        <VStack gap={2}>
+          <TextArea
+            label={t('commentEditLabel')}
+            isLabelHidden
+            value={draft}
+            onChange={setDraft}
+            rows={3}
+            hasAutoFocus
+            status={update.isError ? {type: 'error', message: t('commentUpdateFailed')} : undefined}
+          />
+          <HStack gap={2} hAlign="end">
+            <Button
+              label={t('cancel')}
+              variant="ghost"
+              size="sm"
+              isDisabled={update.isPending}
+              onClick={() => {
+                update.reset();
+                setDraft(null);
+              }}
+            />
+            <Button
+              label={t('save')}
+              variant="primary"
+              size="sm"
+              isLoading={update.isPending}
+              isDisabled={!draft.trim()}
+              onClick={submit}
+            />
+          </HStack>
+        </VStack>
+      )}
+    </Card>
   );
 }
 

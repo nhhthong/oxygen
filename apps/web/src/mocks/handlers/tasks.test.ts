@@ -1,6 +1,6 @@
 import {afterAll, afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {setupServer} from 'msw/node';
-import {canDeleteTask} from '@oxygen-pm/shared';
+import {canDeleteAttachment, canDeleteTask, canManageComment, UpdateCommentRequest} from '@oxygen-pm/shared';
 import {db} from '../db';
 import {bulkUpdate, createTask, deleteTask, taskHandlers} from './tasks';
 
@@ -209,5 +209,152 @@ describe('taskHandlers access (T-56)', () => {
     expect(bad).toEqual({status: 400, body: {code: 'invalid_request'}});
     const mismatch = await getList(`sort=due&limit=10&cursor=${encodeURIComponent(firstPageCursor!)}`);
     expect(mismatch).toEqual({status: 400, body: {code: 'invalid_request'}});
+  });
+
+  it('T-67 enforces permissions and MSW parity for comment edit/delete and attachment delete', async () => {
+    expect(canManageComment('owner', 'u_ada', 'u_p2')).toBe(true);
+    expect(canManageComment('admin', 'u_p1', 'u_p2')).toBe(true);
+    expect(canManageComment('member', 'u_p2', 'u_p2')).toBe(true);
+    expect(canManageComment('member', 'u_p3', 'u_p2')).toBe(false);
+    expect(canManageComment('guest', 'u_g', 'u_g')).toBe(false);
+
+    expect(canDeleteAttachment('owner', 'u_ada', 'u_p2')).toBe(true);
+    expect(canDeleteAttachment('admin', 'u_p1', 'u_p2')).toBe(true);
+    expect(canDeleteAttachment('member', 'u_p2', 'u_p2')).toBe(true);
+    expect(canDeleteAttachment('member', 'u_p3', 'u_p2')).toBe(false);
+    expect(canDeleteAttachment('guest', 'u_g', 'u_g')).toBe(false);
+
+    expect(UpdateCommentRequest.safeParse({body: '  updated  '}).data).toEqual({body: 'updated'});
+    expect(UpdateCommentRequest.safeParse({body: '   '}).success).toBe(false);
+    expect(UpdateCommentRequest.safeParse({body: 'x'.repeat(5001)}).success).toBe(false);
+
+    const oxy = db.projects.find((p) => p.key === 'OXY')!;
+    const [target, otherTask] = db.tasks.filter((t) => t.projectId === oxy.id);
+    const session = vi.spyOn(db, 'sessionUserId', 'get');
+    const jsonReq = (url: string, method: string, body?: unknown) =>
+      fetch(url, {
+        method,
+        headers: body !== undefined ? {'content-type': 'application/json'} : undefined,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+
+    db.memberships.push({userId: 'u_guest_t67', workspaceId: 'w_acme', role: 'guest'});
+    try {
+      // Member u_p2 creates a comment and an attachment on target
+      session.mockReturnValue('u_p2');
+      const createdCommentRes = await jsonReq(`http://localhost/api/workspaces/acme/tasks/${target!.key}/comments`, 'POST', {
+        body: 'Initial comment',
+      });
+      expect(createdCommentRes.status).toBe(201);
+      const comment = (await createdCommentRes.json()) as {id: string; body: string; updatedAt: string | null};
+      expect(comment.updatedAt).toBeNull();
+
+      const createdAttRes = await jsonReq(`http://localhost/api/workspaces/acme/tasks/${target!.key}/attachments`, 'POST', {
+        objectKey: 'mock/t67-a',
+        filename: 't67-a.txt',
+        contentType: 'text/plain',
+        sizeBytes: 5,
+      });
+      expect(createdAttRes.status).toBe(201);
+      const att = (await createdAttRes.json()) as {id: string};
+
+      const commentUrl = `http://localhost/api/workspaces/acme/tasks/${target!.key}/comments/${comment.id}`;
+      const attUrl = `http://localhost/api/workspaces/acme/tasks/${target!.key}/attachments/${att.id}`;
+
+      // Non-member -> 404 workspace_not_found
+      session.mockReturnValue('u_outsider_t67');
+      for (const res of await Promise.all([
+        jsonReq(commentUrl, 'PATCH', {body: 'nope'}),
+        jsonReq(commentUrl, 'DELETE'),
+        jsonReq(attUrl, 'DELETE'),
+      ])) {
+        expect(res.status).toBe(404);
+        expect(await res.json()).toEqual({code: 'workspace_not_found'});
+      }
+
+      // Guest -> 403 forbidden
+      session.mockReturnValue('u_guest_t67');
+      for (const res of await Promise.all([
+        jsonReq(commentUrl, 'PATCH', {body: 'nope'}),
+        jsonReq(commentUrl, 'DELETE'),
+        jsonReq(attUrl, 'DELETE'),
+      ])) {
+        expect(res.status).toBe(403);
+        expect(await res.json()).toEqual({code: 'forbidden'});
+      }
+
+      // Another member (u_p3) -> 403 forbidden
+      session.mockReturnValue('u_p3');
+      for (const res of await Promise.all([
+        jsonReq(commentUrl, 'PATCH', {body: 'hijack'}),
+        jsonReq(commentUrl, 'DELETE'),
+        jsonReq(attUrl, 'DELETE'),
+      ])) {
+        expect(res.status).toBe(403);
+        expect(await res.json()).toEqual({code: 'forbidden'});
+      }
+
+      // Invalid body -> 400 invalid_request; wrong task / missing ID -> 404
+      session.mockReturnValue('u_p2');
+      const invalidBody = await jsonReq(commentUrl, 'PATCH', {body: '   '});
+      expect(invalidBody.status).toBe(400);
+      expect(await invalidBody.json()).toEqual({code: 'invalid_request'});
+
+      const wrongTaskComment = await jsonReq(
+        `http://localhost/api/workspaces/acme/tasks/${otherTask!.key}/comments/${comment.id}`,
+        'PATCH',
+        {body: 'cross-task'},
+      );
+      expect(wrongTaskComment.status).toBe(404);
+      expect(await wrongTaskComment.json()).toEqual({code: 'comment_not_found'});
+
+      const wrongTaskAtt = await jsonReq(
+        `http://localhost/api/workspaces/acme/tasks/${otherTask!.key}/attachments/${att.id}`,
+        'DELETE',
+      );
+      expect(wrongTaskAtt.status).toBe(404);
+      expect(await wrongTaskAtt.json()).toEqual({code: 'attachment_not_found'});
+
+      // Author (member u_p2) edits own comment -> 200 with updatedAt
+      const editedRes = await jsonReq(commentUrl, 'PATCH', {body: '  Edited by author  '});
+      expect(editedRes.status).toBe(200);
+      const edited = (await editedRes.json()) as {id: string; body: string; updatedAt: string | null};
+      expect(edited.body).toBe('Edited by author');
+      expect(edited.updatedAt).toBeTruthy();
+
+      // Author (member u_p2) deletes own comment and own attachment -> 204
+      expect((await jsonReq(commentUrl, 'DELETE')).status).toBe(204);
+      expect(db.comments.some((c) => c.id === comment.id)).toBe(false);
+
+      expect((await jsonReq(attUrl, 'DELETE')).status).toBe(204);
+      expect(db.attachments.some((a) => a.id === att.id)).toBe(false);
+
+      // Owner (u_ada) and Admin (u_p1) can edit/delete another member's comment & delete another member's attachment
+      session.mockReturnValue('u_p2');
+      const c2 = (await (
+        await jsonReq(`http://localhost/api/workspaces/acme/tasks/${target!.key}/comments`, 'POST', {body: 'Member note'})
+      ).json()) as {id: string};
+      const a2 = (await (
+        await jsonReq(`http://localhost/api/workspaces/acme/tasks/${target!.key}/attachments`, 'POST', {
+          objectKey: 'mock/t67-b',
+          filename: 't67-b.txt',
+          contentType: 'text/plain',
+          sizeBytes: 4,
+        })
+      ).json()) as {id: string};
+
+      session.mockReturnValue('u_p1'); // admin
+      const adminEdit = await jsonReq(`http://localhost/api/workspaces/acme/tasks/${target!.key}/comments/${c2.id}`, 'PATCH', {
+        body: 'Edited by admin',
+      });
+      expect(adminEdit.status).toBe(200);
+      expect((await adminEdit.json()).body).toBe('Edited by admin');
+
+      session.mockReturnValue('u_ada'); // owner
+      expect((await jsonReq(`http://localhost/api/workspaces/acme/tasks/${target!.key}/comments/${c2.id}`, 'DELETE')).status).toBe(204);
+      expect((await jsonReq(`http://localhost/api/workspaces/acme/tasks/${target!.key}/attachments/${a2.id}`, 'DELETE')).status).toBe(204);
+    } finally {
+      db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_t67');
+    }
   });
 });

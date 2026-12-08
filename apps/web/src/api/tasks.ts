@@ -11,6 +11,7 @@ import {
   type CreateTaskRequest,
   type PresignAttachmentRequest,
   type TaskListQuery,
+  type UpdateCommentRequest,
   type UpdateTaskRequest,
 } from '@oxygen-pm/shared';
 import {useInfiniteQuery, useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
@@ -87,6 +88,31 @@ export function useAddComment(slug: string, key: string) {
   });
 }
 
+export function useUpdateComment(slug: string, key: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({commentId, ...request}: UpdateCommentRequest & {commentId: string}) =>
+      apiRequest(`${taskPath(slug, key)}/comments/${encodeURIComponent(commentId)}`, {
+        method: 'PATCH',
+        body: request,
+        response: TaskComment,
+      }),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug, 'tasks', 'detail', key]}),
+  });
+}
+
+export function useDeleteComment(slug: string, key: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (commentId: string) =>
+      apiRequest(`${taskPath(slug, key)}/comments/${encodeURIComponent(commentId)}`, {
+        method: 'DELETE',
+        response: z.undefined(),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug, 'tasks', 'detail', key]}),
+  });
+}
+
 /** Asks for an upload URL, sends the bytes there, then records the attachment on the task. */
 export function useUploadAttachment(slug: string, key: string) {
   const queryClient = useQueryClient();
@@ -107,6 +133,18 @@ export function useUploadAttachment(slug: string, key: string) {
       const body: ConfirmAttachmentRequest = {...meta, objectKey};
       return apiRequest(`${taskPath(slug, key)}/attachments`, {method: 'POST', body, response: TaskAttachment});
     },
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug, 'tasks', 'detail', key]}),
+  });
+}
+
+export function useDeleteAttachment(slug: string, key: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (attachmentId: string) =>
+      apiRequest(`${taskPath(slug, key)}/attachments/${encodeURIComponent(attachmentId)}`, {
+        method: 'DELETE',
+        response: z.undefined(),
+      }),
     onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug, 'tasks', 'detail', key]}),
   });
 }
