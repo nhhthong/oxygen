@@ -1,32 +1,41 @@
 import 'reflect-metadata';
 import type {INestApplication} from '@nestjs/common';
 import {Test} from '@nestjs/testing';
-import {ForgotPasswordResponse, Session} from '@oxygen-pm/shared';
+import {ForgotPasswordResponse, ResetPasswordResponse, Session} from '@oxygen-pm/shared';
 import request from 'supertest';
-import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest';
+import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AppModule} from '../src/app.module';
 import {setupApp} from '../src/app.setup';
+import {MailService} from '../src/mail/mail.service';
 import {PrismaService} from '../src/prisma/prisma.service';
 
 describe('T-34 auth endpoints (/api/auth/*)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let mail: MailService;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({imports: [AppModule]}).compile();
     app = moduleRef.createNestApplication({bodyParser: false});
     setupApp(app);
     prisma = app.get(PrismaService);
+    mail = app.get(MailService);
     await app.init();
   });
 
   beforeEach(async () => {
+    await prisma.verification.deleteMany();
     await prisma.session.deleteMany();
     await prisma.account.deleteMany();
     await prisma.user.deleteMany();
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   afterAll(async () => {
+    await prisma.verification.deleteMany();
     await prisma.session.deleteMany();
     await prisma.account.deleteMany();
     await prisma.user.deleteMany();
@@ -119,5 +128,65 @@ describe('T-34 auth endpoints (/api/auth/*)', () => {
       .send('{bad json')
       .expect(400)
       .expect({code: 'invalid_request'});
+  });
+
+  it('T-64 sends a password reset token via MailService, resets password, and rejects token reuse', async () => {
+    const email = 'reset@oxygen.dev';
+    const oldPassword = 'old-password-123';
+    const newPassword = 'new-password-456';
+    const sendSpy = vi.spyOn(mail, 'send').mockResolvedValue();
+
+    await request(app.getHttpServer())
+      .post('/api/auth/signup')
+      .send({name: 'Reset User', email, password: oldPassword})
+      .expect(201);
+
+    const unknownFp = await request(app.getHttpServer())
+      .post('/api/auth/forgot-password')
+      .send({email: 'nobody@oxygen.dev'})
+      .expect(202);
+    expect(ForgotPasswordResponse.parse(unknownFp.body)).toEqual({accepted: true});
+    expect(sendSpy).not.toHaveBeenCalled();
+
+    const fp = await request(app.getHttpServer())
+      .post('/api/auth/forgot-password')
+      .send({email})
+      .expect(202);
+    expect(ForgotPasswordResponse.parse(fp.body)).toEqual({accepted: true});
+    expect(sendSpy).toHaveBeenCalledTimes(1);
+
+    const sent = sendSpy.mock.calls[0]?.[0];
+    expect(sent?.to).toBe(email);
+    const match = sent?.text.match(/\/reset-password\?token=([^\s&]+)/);
+    expect(match?.[1]).toBeTruthy();
+    const token = decodeURIComponent(match![1]!);
+
+    await request(app.getHttpServer())
+      .post('/api/auth/reset-password')
+      .send({token: 'bogus-token', password: newPassword})
+      .expect(400)
+      .expect({code: 'invalid_token'});
+
+    const resetRes = await request(app.getHttpServer())
+      .post('/api/auth/reset-password')
+      .send({token, password: newPassword})
+      .expect(200);
+    expect(ResetPasswordResponse.parse(resetRes.body)).toEqual({ok: true});
+
+    await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({email, password: oldPassword})
+      .expect(401);
+
+    await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({email, password: newPassword})
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .post('/api/auth/reset-password')
+      .send({token, password: 'another-password-789'})
+      .expect(400)
+      .expect({code: 'invalid_token'});
   });
 });

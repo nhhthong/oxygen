@@ -1,6 +1,7 @@
 import {z} from 'zod';
 
 export const Email = z.email().max(254);
+export const Password = z.string().min(8).max(128);
 
 export const ForgotPasswordRequest = z.object({
   email: Email,
@@ -12,6 +13,17 @@ export const ForgotPasswordResponse = z.object({
   accepted: z.literal(true),
 });
 export type ForgotPasswordResponse = z.infer<typeof ForgotPasswordResponse>;
+
+export const ResetPasswordRequest = z.object({
+  token: z.string().min(1),
+  password: Password,
+});
+export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequest>;
+
+export const ResetPasswordResponse = z.object({
+  ok: z.literal(true),
+});
+export type ResetPasswordResponse = z.infer<typeof ResetPasswordResponse>;
 
 export const LoginRequest = z.object({
   email: Email,
@@ -29,7 +41,7 @@ export type SessionUser = z.infer<typeof SessionUser>;
 export const SignupRequest = z.object({
   name: z.string().trim().min(1).max(80),
   email: Email,
-  password: z.string().min(8).max(128),
+  password: Password,
 });
 export type SignupRequest = z.infer<typeof SignupRequest>;
 

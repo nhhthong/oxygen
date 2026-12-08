@@ -2,10 +2,12 @@ import {
   ForgotPasswordRequest,
   LoginRequest,
   ResendVerificationRequest,
+  ResetPasswordRequest,
   SignupRequest,
   UpdateProfileRequest,
   type ApiErrorBody,
   type ForgotPasswordResponse,
+  type ResetPasswordResponse,
   type Session,
 } from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
@@ -19,6 +21,18 @@ export function updateProfile(userId: string, request: UpdateProfileRequest): Se
   if (!user) throw new Error(`mock user ${userId} missing`);
   user.name = UpdateProfileRequest.parse(request).name;
   return sessionFor(userId);
+}
+
+/** Consumes a valid reset token and updates the user's password; returns null if invalid or already used. */
+export function resetPassword(request: ResetPasswordRequest): ResetPasswordResponse | null {
+  const {token, password} = ResetPasswordRequest.parse(request);
+  const userId = db.resetTokens.get(token);
+  if (!userId) return null;
+  const user = db.users.find((u) => u.id === userId);
+  if (!user) return null;
+  db.resetTokens.delete(token);
+  user.password = password;
+  return {ok: true};
 }
 
 export const authHandlers = [
@@ -71,7 +85,17 @@ export const authHandlers = [
   http.post('*/api/auth/forgot-password', async ({request}) => {
     const parsed = ForgotPasswordRequest.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return invalidRequest();
-    db.passwordResets.push(parsed.data.email);
+    const email = parsed.data.email.toLowerCase();
+    db.passwordResets.push(email);
+    const user = db.users.find((u) => u.email.toLowerCase() === email);
+    if (user) db.resetTokens.set(`reset-token-${db.passwordResets.length}`, user.id);
     return HttpResponse.json({accepted: true} satisfies ForgotPasswordResponse, {status: 202});
+  }),
+  http.post('*/api/auth/reset-password', async ({request}) => {
+    const parsed = ResetPasswordRequest.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return invalidRequest();
+    const result = resetPassword(parsed.data);
+    if (!result) return HttpResponse.json({code: 'invalid_token'} satisfies ApiErrorBody, {status: 400});
+    return HttpResponse.json(result);
   }),
 ];

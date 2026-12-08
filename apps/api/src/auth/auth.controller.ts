@@ -19,6 +19,8 @@ import {
   type ForgotPasswordResponse,
   LoginRequest,
   ResendVerificationRequest,
+  ResetPasswordRequest,
+  type ResetPasswordResponse,
   SignupRequest,
   UpdateProfileRequest,
 } from '@oxygen-pm/shared';
@@ -118,8 +120,25 @@ export class AuthController {
   @Post('forgot-password')
   @HttpCode(202)
   @UsePipes(new ZodValidationPipe(ForgotPasswordRequest))
-  forgotPassword(@Body() _body: ForgotPasswordRequest): ForgotPasswordResponse {
+  async forgotPassword(@Body() body: ForgotPasswordRequest): Promise<ForgotPasswordResponse> {
+    await this.authService.auth.api.requestPasswordReset({
+      body: {email: body.email.toLowerCase()},
+    });
     return {accepted: true};
+  }
+
+  @Post('reset-password')
+  @HttpCode(200)
+  @UsePipes(new ZodValidationPipe(ResetPasswordRequest))
+  async resetPassword(@Body() body: ResetPasswordRequest): Promise<ResetPasswordResponse> {
+    const authRes = await this.authService.auth.api.resetPassword({
+      body: {token: body.token, newPassword: body.password},
+      asResponse: true,
+    });
+    if (!authRes.ok) {
+      throw new BadRequestException({code: 'invalid_token'} satisfies ApiErrorBody);
+    }
+    return {ok: true};
   }
 
   @Post('resend-verification')

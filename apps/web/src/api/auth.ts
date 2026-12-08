@@ -1,4 +1,16 @@
-import {ForgotPasswordResponse, Session, SocialSignInResponse, type ForgotPasswordRequest, type LoginRequest, type OAuthProvider, type SignupRequest, type SocialSignInRequest, type UpdateProfileRequest} from '@oxygen-pm/shared';
+import {
+  ForgotPasswordResponse,
+  ResetPasswordResponse,
+  Session,
+  SocialSignInResponse,
+  type ForgotPasswordRequest,
+  type LoginRequest,
+  type OAuthProvider,
+  type ResetPasswordRequest,
+  type SignupRequest,
+  type SocialSignInRequest,
+  type UpdateProfileRequest,
+} from '@oxygen-pm/shared';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 import {apiRequest} from './client';
@@ -9,6 +21,14 @@ export function requestPasswordReset(body: ForgotPasswordRequest) {
 
 export function useRequestPasswordReset() {
   return useMutation({mutationFn: requestPasswordReset});
+}
+
+export function resetPassword(body: ResetPasswordRequest) {
+  return apiRequest('/auth/reset-password', {method: 'POST', body, response: ResetPasswordResponse});
+}
+
+export function useResetPassword() {
+  return useMutation({mutationFn: resetPassword});
 }
 
 export function login(body: LoginRequest) {
