@@ -19,7 +19,8 @@ export type WorkspaceRealtimeEvent =
   | 'task:deleted'
   | 'project:created'
   | 'project:updated'
-  | 'project:deleted';
+  | 'project:deleted'
+  | 'notification:created';
 
 @WebSocketGateway({
   path: '/socket.io',

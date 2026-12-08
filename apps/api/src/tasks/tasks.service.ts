@@ -26,6 +26,7 @@ import {
 } from '@oxygen-pm/shared';
 import {Prisma} from '@prisma/client';
 import {StorageService} from '../files/storage';
+import {NotificationsService} from '../notifications/notifications.service';
 import {PrismaService} from '../prisma/prisma.service';
 import {accessibleProjectSql, accessibleProjectWhere, hasProjectAccess} from '../projects/project-access';
 import {RealtimeGateway} from '../realtime/realtime.gateway';
@@ -85,6 +86,7 @@ export class TasksService {
     private readonly prisma: PrismaService,
     @Optional() private readonly storage?: StorageService,
     @Optional() private readonly realtime?: RealtimeGateway,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   private async assertAssignee(tx: Prisma.TransactionClient, workspaceId: string, assigneeId: string | null | undefined) {
@@ -315,6 +317,19 @@ export class TasksService {
     if (parentKey) {
       await this.realtime?.emitProjectScopedEvent(workspaceId, projectId, visibility, 'task:updated', {key: parentKey});
     }
+    if (created.assigneeId) {
+      await this.notifications?.notifyForTaskEvent({
+        kind: 'assigned',
+        workspaceId,
+        projectId,
+        visibility,
+        taskKey: created.key,
+        taskTitle: created.title,
+        assigneeId: created.assigneeId,
+        actorId,
+        viaAgent,
+      });
+    }
     return created;
   }
 
@@ -410,7 +425,7 @@ export class TasksService {
   ): Promise<TaskList> {
     const uniqueIds = [...new Set(body.taskIds)];
     const sortedIds = [...uniqueIds].sort();
-    const {result, visibilityByProjectId, extraUpdated} = await this.prisma.$transaction(async (tx) => {
+    const {result, visibilityByProjectId, extraUpdated, notificationTargets} = await this.prisma.$transaction(async (tx) => {
       await this.assertAssignee(tx, workspaceId, body.assigneeId);
 
       // Lock rows in deterministic order to avoid deadlocks and duplicate activity on concurrent writes.
@@ -451,6 +466,16 @@ export class TasksService {
       const changedParentIds = new Set<string>();
       const statusChangedIds = new Set<string>();
       const finalRowsById = new Map<string, TaskWithStatus>();
+      const notifTargets: Array<{
+        taskId: string;
+        taskKey: string;
+        taskTitle: string;
+        projectId: string;
+        visibility: ProjectVisibility;
+        statusChanged: boolean;
+        assigneeChanged: boolean;
+        newAssigneeId: string | null;
+      }> = [];
       for (const t of existing) {
         const nextStatus = targetStatusByTask.get(t.id);
         const statusChanged = nextStatus !== undefined && nextStatus.id !== t.statusId;
@@ -480,6 +505,16 @@ export class TasksService {
             changedParentIds.add(saved.parentId);
           }
         }
+        notifTargets.push({
+          taskId: saved.id,
+          taskKey: saved.key,
+          taskTitle: saved.title,
+          projectId: saved.projectId,
+          visibility: t.project.visibility as ProjectVisibility,
+          statusChanged,
+          assigneeChanged,
+          newAssigneeId: saved.assigneeId,
+        });
         finalRowsById.set(t.id, saved);
       }
 
@@ -524,6 +559,7 @@ export class TasksService {
         result: {tasks: updatedTasks},
         visibilityByProjectId: visibilityMap,
         extraUpdated: [...extraByKey.values()],
+        notificationTargets: notifTargets,
       };
     });
     for (const task of result.tasks) {
@@ -539,6 +575,35 @@ export class TasksService {
       await this.realtime?.emitProjectScopedEvent(workspaceId, extra.projectId, extra.visibility, 'task:updated', {
         key: extra.key,
       });
+    }
+    for (const target of notificationTargets) {
+      if (target.assigneeChanged && target.newAssigneeId) {
+        await this.notifications?.notifyForTaskEvent({
+          kind: 'assigned',
+          workspaceId,
+          projectId: target.projectId,
+          visibility: target.visibility,
+          taskKey: target.taskKey,
+          taskTitle: target.taskTitle,
+          assigneeId: target.newAssigneeId,
+          actorId,
+          viaAgent,
+        });
+      }
+      if (target.statusChanged) {
+        await this.notifications?.notifyForTaskEvent({
+          kind: 'task_updated',
+          workspaceId,
+          projectId: target.projectId,
+          visibility: target.visibility,
+          taskId: target.taskId,
+          taskKey: target.taskKey,
+          taskTitle: target.taskTitle,
+          actorId,
+          viaAgent,
+          excludeUserIds: target.assigneeChanged && target.newAssigneeId ? [target.newAssigneeId] : undefined,
+        });
+      }
     }
     return result;
   }
@@ -630,7 +695,7 @@ export class TasksService {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
-    const {result, projectId, visibility, extraUpdated} = await this.prisma.$transaction(async (tx) => {
+    const {result, projectId, visibility, extraUpdated, assigneeChanged, fieldsChanged} = await this.prisma.$transaction(async (tx) => {
       await this.assertAssignee(tx, workspaceId, body.assigneeId);
 
       const locked = await tx.$queryRaw<{id: string}[]>`
@@ -661,7 +726,10 @@ export class TasksService {
       }
 
       const statusChanged = nextStatusId !== task.statusId;
-      const assigneeChanged = body.assigneeId !== undefined && body.assigneeId !== task.assigneeId;
+      const assigneeDidChange = body.assigneeId !== undefined && body.assigneeId !== task.assigneeId;
+      const titleChanged = body.title !== undefined && body.title !== task.title;
+      const priorityChanged = body.priority !== undefined && body.priority !== task.priority;
+      const dueDateChanged = body.dueDate !== undefined && body.dueDate !== task.dueDate;
 
       const updated = await tx.task.update({
         where: {id: task.id},
@@ -673,13 +741,13 @@ export class TasksService {
           ...(body.estimate !== undefined ? {estimate: body.estimate} : {}),
           ...(body.labels !== undefined ? {labels: body.labels} : {}),
           ...(statusChanged ? {statusId: nextStatusId} : {}),
-          ...(assigneeChanged ? {assigneeId: body.assigneeId} : {}),
+          ...(assigneeDidChange ? {assigneeId: body.assigneeId} : {}),
         },
         include: {status: {select: {slug: true, name: true, category: true}}},
       });
 
-      await this.recordMutationActivity(tx, task.id, actorId, statusChanged, assigneeChanged, viaAgent);
-      if (assigneeChanged && body.assigneeId) {
+      await this.recordMutationActivity(tx, task.id, actorId, statusChanged, assigneeDidChange, viaAgent);
+      if (assigneeDidChange && body.assigneeId) {
         await this.addWatchers(tx, task.id, [body.assigneeId]);
       }
       const [rollups, blockedByCounts] = await Promise.all([
@@ -720,12 +788,41 @@ export class TasksService {
         projectId: task.projectId,
         visibility: task.project.visibility as ProjectVisibility,
         extraUpdated: [...extraByKey.values()],
+        assigneeChanged: assigneeDidChange,
+        fieldsChanged: statusChanged || titleChanged || priorityChanged || dueDateChanged,
       };
     });
     await this.realtime?.emitProjectScopedEvent(workspaceId, projectId, visibility, 'task:updated', result);
     for (const extra of extraUpdated) {
       await this.realtime?.emitProjectScopedEvent(workspaceId, extra.projectId, extra.visibility, 'task:updated', {
         key: extra.key,
+      });
+    }
+    if (assigneeChanged && result.assigneeId) {
+      await this.notifications?.notifyForTaskEvent({
+        kind: 'assigned',
+        workspaceId,
+        projectId,
+        visibility,
+        taskKey: result.key,
+        taskTitle: result.title,
+        assigneeId: result.assigneeId,
+        actorId,
+        viaAgent,
+      });
+    }
+    if (fieldsChanged) {
+      await this.notifications?.notifyForTaskEvent({
+        kind: 'task_updated',
+        workspaceId,
+        projectId,
+        visibility,
+        taskId: result.id,
+        taskKey: result.key,
+        taskTitle: result.title,
+        actorId,
+        viaAgent,
+        excludeUserIds: assigneeChanged && result.assigneeId ? [result.assigneeId] : undefined,
       });
     }
     return result;
@@ -742,9 +839,9 @@ export class TasksService {
     if (key.includes('\0')) {
       throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
     }
-    const {created, projectId, visibility} = await this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{id: string; projectId: string; visibility: string}[]>`
-        SELECT t.id, p.id AS "projectId", p.visibility
+    const {created, taskId, taskTitle, projectId, visibility} = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{id: string; title: string; projectId: string; visibility: string}[]>`
+        SELECT t.id, t.title, p.id AS "projectId", p.visibility
         FROM "Task" t
         JOIN "Project" p ON p.id = t."projectId"
         WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
@@ -771,11 +868,25 @@ export class TasksService {
           createdAt: comment.createdAt.toISOString(),
           updatedAt: comment.updatedAt ? comment.updatedAt.toISOString() : null,
         },
+        taskId: task.id,
+        taskTitle: task.title,
         projectId: task.projectId,
         visibility: task.visibility as ProjectVisibility,
       };
     });
     await this.realtime?.emitProjectScopedEvent(workspaceId, projectId, visibility, 'task:commented', created);
+    await this.notifications?.notifyForTaskEvent({
+      kind: 'commented',
+      workspaceId,
+      projectId,
+      visibility,
+      taskId,
+      taskKey: key,
+      taskTitle,
+      commentBody: bodyText,
+      actorId,
+      viaAgent,
+    });
     return created;
   }
 

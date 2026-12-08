@@ -7,6 +7,7 @@ import {HealthController} from './health.controller';
 import {LlmModule} from './llm/llm.module';
 import {MailModule} from './mail/mail.module';
 import {McpModule} from './mcp/mcp.module';
+import {NotificationsModule} from './notifications/notifications.module';
 import {ProjectsModule} from './projects/projects.module';
 import {RealtimeModule} from './realtime/realtime.module';
 import {TasksModule} from './tasks/tasks.module';
@@ -19,6 +20,7 @@ import {WorkspacesModule} from './workspaces/workspaces.module';
     AuthModule,
     WorkspacesModule,
     ProjectsModule,
+    NotificationsModule,
     TasksModule,
     DashboardModule,
     FilesModule,

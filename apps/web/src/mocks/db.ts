@@ -4,6 +4,7 @@ import {
   type ChatMessage,
   type Conversation,
   type LlmProvider,
+  type Notification,
   type SavedView,
   type Session,
   type TaskAttachment,
@@ -61,6 +62,59 @@ function buildInitialWatchers(data: ReturnType<typeof buildSeed>): MockTaskWatch
   return list;
 }
 
+function buildInitialNotifications(data: ReturnType<typeof buildSeed>): Notification[] {
+  const now = Date.now();
+  const actor1 = data.users.find((u) => u.id === 'u_p1');
+  const actor2 = data.users.find((u) => u.id === 'u_p2');
+  const task1 = data.tasks[0];
+  const task2 = data.tasks[1];
+  const task3 = data.tasks[2];
+  return [
+    {
+      id: 'notif_1',
+      workspaceId: 'w_acme',
+      userId: 'u_ada',
+      type: 'assigned',
+      title: `Assigned to ${task1?.key ?? 'OXY-1'}`,
+      body: task1?.title ?? 'Review onboarding checklist',
+      taskKey: task1?.key ?? 'OXY-1',
+      actorId: actor1?.id ?? 'u_p1',
+      actorName: actor1?.name ?? 'Teammate',
+      viaAgent: false,
+      readAt: null,
+      createdAt: new Date(now - 15 * 60_000).toISOString(),
+    },
+    {
+      id: 'notif_2',
+      workspaceId: 'w_acme',
+      userId: 'u_ada',
+      type: 'agent_action',
+      title: `Agent updated ${task2?.key ?? 'OXY-2'}`,
+      body: task2?.title ?? 'Moved to In Progress by Oxygen Assistant',
+      taskKey: task2?.key ?? 'OXY-2',
+      actorId: actor2?.id ?? 'u_p2',
+      actorName: actor2?.name ?? 'Teammate',
+      viaAgent: true,
+      readAt: null,
+      createdAt: new Date(now - 45 * 60_000).toISOString(),
+    },
+    {
+      id: 'notif_3',
+      workspaceId: 'w_acme',
+      userId: 'u_ada',
+      type: 'mentioned',
+      title: `Mentioned you on ${task3?.key ?? 'OXY-3'}`,
+      body: '@ada can you take a look before the release cut?',
+      taskKey: task3?.key ?? 'OXY-3',
+      actorId: actor1?.id ?? 'u_p1',
+      actorName: actor1?.name ?? 'Teammate',
+      viaAgent: false,
+      readAt: new Date(now - 3 * 3_600_000).toISOString(),
+      createdAt: new Date(now - 5 * 3_600_000).toISOString(),
+    },
+  ];
+}
+
 export const db = {
   ...seed,
   passwordResets: [] as string[],
@@ -93,6 +147,7 @@ export const db = {
     {id: 'lbl_feature', workspaceId: 'w_acme', name: 'feature', color: 'info', createdAt: new Date(Date.now() - 86_400_000).toISOString()},
   ] as MockWorkspaceLabel[],
   savedViews: [] as MockSavedView[],
+  notifications: buildInitialNotifications(seed),
   /** The signed-in user, set by login and signup, cleared by logout. */
   get sessionUserId(): string | null {
     const id = storage()?.getItem(MOCK_SESSION_KEY) ?? null;
