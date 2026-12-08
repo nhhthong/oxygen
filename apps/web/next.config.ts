@@ -19,6 +19,8 @@ const nextConfig: NextConfig = {
           return [
             {source: '/api/:path*', destination: `${apiUrl}/api/:path*`},
             {source: '/socket.io/:path*', destination: `${apiUrl}/socket.io/:path*`},
+            {source: '/mcp', destination: `${apiUrl}/mcp`},
+            {source: '/mcp/:path*', destination: `${apiUrl}/mcp/:path*`},
           ];
         },
       }

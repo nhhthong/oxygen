@@ -10,6 +10,15 @@ import type {Server, Socket} from 'socket.io';
 import {AuthService} from '../auth/auth.service';
 import {PrismaService} from '../prisma/prisma.service';
 
+export type WorkspaceRealtimeEvent =
+  | 'task:created'
+  | 'task:updated'
+  | 'task:commented'
+  | 'task:deleted'
+  | 'project:created'
+  | 'project:updated'
+  | 'project:deleted';
+
 @WebSocketGateway({
   path: '/socket.io',
   cors: {origin: true, credentials: true},
@@ -69,7 +78,7 @@ export class RealtimeGateway implements OnGatewayInit {
     return {ok: true};
   }
 
-  emitWorkspaceEvent(workspaceId: string, event: 'task:created' | 'task:updated' | 'task:commented', payload: unknown) {
+  emitWorkspaceEvent(workspaceId: string, event: WorkspaceRealtimeEvent, payload: unknown) {
     this.server?.to(`workspace:${workspaceId}`).emit(event, payload);
   }
 

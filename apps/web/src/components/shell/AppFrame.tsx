@@ -20,6 +20,7 @@ import {Kbd} from '@astryxdesign/core/Kbd';
 import {Icon} from '@astryxdesign/core/Icon';
 import {useHotkeys} from '@astryxdesign/core/hooks';
 import {useWorkspaceHome} from '@/api/workspaces';
+import {useWorkspaceRealtime} from '@/api/realtime';
 import {WorkspaceSwitcher} from './WorkspaceSwitcher';
 import {CommandMenu, type CommandTarget} from './CommandMenu';
 import {UserMenu} from './UserMenu';
@@ -37,6 +38,7 @@ const sections = [
 export function AppFrame({ws, session, children}: {ws: string; session: Session; children: ReactNode}) {
   const t = useTranslations('Shell');
   const pathname = usePathname();
+  useWorkspaceRealtime(ws);
   const projectData = useWorkspaceHome(ws).data?.projects;
   const projects = useMemo(() => projectData ?? [], [projectData]);
   const [isPaletteOpen, setPaletteOpen] = useState(false);

@@ -444,6 +444,8 @@ export class TasksService {
       return attachments.map((a) => a.objectKey);
     });
 
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:deleted', {key});
+
     if (this.storage && objectKeys.length > 0) {
       const storage = this.storage;
       await Promise.all(
