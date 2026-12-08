@@ -5,11 +5,11 @@
 **Requirements:** R15.3
 **Blocked by:** None (can start immediately)
 **Tracker:** https://github.com/nhhthong/oxygen/issues/171
-**Status:** in-progress
+**Status:** done
 **New infrastructure:** none
 **Files:** apps/api/prisma/schema.prisma, packages/shared/src/task.ts, apps/api/src/tasks/tasks.controller.ts, apps/api/src/tasks/tasks.service.ts, apps/api/src/workspaces/workspaces.service.ts, apps/api/test/tasks.spec.ts, apps/web/src/api/tasks.ts, apps/web/src/mocks/db.ts, apps/web/src/mocks/handlers/tasks.ts, apps/web/src/mocks/handlers/tasks.test.ts, apps/web/src/components/tasks/TaskDetail.tsx, apps/web/messages/en.json, apps/web/messages/vi.json, apps/web/e2e/task-detail.spec.ts
 **Proof:** `pnpm --filter @oxygen-pm/api prisma:generate`, `pnpm --filter @oxygen-pm/api test -- tasks.spec.ts`, `pnpm --filter @oxygen-pm/web test -- tasks.test.ts`, and `PW_CHROMIUM_PATH=... pnpm --filter @oxygen-pm/web exec playwright test e2e/task-detail.spec.ts` pass, proving tasks store optional integer estimates, auto-watch creators/assignees/commenters, and let members watch/unwatch tasks.
-**Step:** review
+**Step:** close
 **Base:** 3c4464e
 **Baseline:** green
 
