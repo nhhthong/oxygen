@@ -180,6 +180,7 @@
     "nav": {
       "label": "Main navigation",
       "home": "Home",
+      "inbox": "Inbox",
       "dashboard": "Dashboard",
       "projects": "Projects",
       "tasks": "Tasks",
@@ -829,6 +830,34 @@
       },
       "loadFailed": "Members could not be loaded.",
       "loading": "Loading members"
+    }
+  },
+  "Inbox": {
+    "title": "Inbox",
+    "listLabel": "Notifications",
+    "markAllRead": "Mark all as read",
+    "markRead": "Mark as read",
+    "unread": "Unread",
+    "viaAgent": "via agent",
+    "loading": "Loading notifications",
+    "loadFailed": "Notifications could not be loaded.",
+    "actionFailed": "Could not update notification status. Try again.",
+    "tabs": {
+      "all": "All",
+      "unread": "Unread"
+    },
+    "types": {
+      "assigned": "Assigned",
+      "mentioned": "Mentioned",
+      "commented": "Commented",
+      "task_updated": "Updated",
+      "agent_action": "Agent"
+    },
+    "empty": {
+      "allTitle": "You're all caught up",
+      "allDescription": "New assignments, mentions, and agent updates will appear here.",
+      "unreadTitle": "No unread notifications",
+      "unreadDescription": "You've read everything in your inbox."
     }
   }
 }

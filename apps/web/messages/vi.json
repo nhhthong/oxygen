@@ -180,6 +180,7 @@
     "nav": {
       "label": "Điều hướng chính",
       "home": "Trang chủ",
+      "inbox": "Hộp thư",
       "dashboard": "Bảng điều khiển",
       "projects": "Dự án",
       "tasks": "Công việc",
@@ -829,6 +830,34 @@
       },
       "loadFailed": "Không tải được danh sách thành viên.",
       "loading": "Đang tải thành viên"
+    }
+  },
+  "Inbox": {
+    "title": "Hộp thư",
+    "listLabel": "Thông báo",
+    "markAllRead": "Đánh dấu tất cả đã đọc",
+    "markRead": "Đánh dấu đã đọc",
+    "unread": "Chưa đọc",
+    "viaAgent": "qua agent",
+    "loading": "Đang tải thông báo",
+    "loadFailed": "Không tải được thông báo.",
+    "actionFailed": "Không cập nhật được trạng thái thông báo. Hãy thử lại.",
+    "tabs": {
+      "all": "Tất cả",
+      "unread": "Chưa đọc"
+    },
+    "types": {
+      "assigned": "Được giao",
+      "mentioned": "Nhắc tới",
+      "commented": "Bình luận",
+      "task_updated": "Cập nhật",
+      "agent_action": "Agent"
+    },
+    "empty": {
+      "allTitle": "Bạn đã xem hết thông báo",
+      "allDescription": "Các thông báo về công việc được giao, nhắc tên và cập nhật từ agent sẽ hiện ở đây.",
+      "unreadTitle": "Không có thông báo chưa đọc",
+      "unreadDescription": "Bạn đã đọc hết mọi thông báo trong hộp thư."
     }
   }
 }
