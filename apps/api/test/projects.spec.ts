@@ -1,7 +1,14 @@
 import 'reflect-metadata';
 import type {INestApplication} from '@nestjs/common';
 import {Test} from '@nestjs/testing';
-import {DEFAULT_TASK_STATUSES, ProjectDetail, ProjectList, ProjectSummary} from '@oxygen-pm/shared';
+import {
+  DEFAULT_TASK_STATUSES,
+  ProjectDetail,
+  ProjectList,
+  ProjectStatusListResponse,
+  ProjectSummary,
+  TaskStatus,
+} from '@oxygen-pm/shared';
 import request from 'supertest';
 import {afterAll, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AppModule} from '../src/app.module';
@@ -333,5 +340,103 @@ describe('T-36 projects, project members, and default task statuses', () => {
       request(server).delete(`/api/workspaces/delp/projects/${p3Res.body.key}`).set('Cookie', admin.cookie),
     ]);
     expect([d1.status, d2.status].sort()).toEqual([204, 404]);
+  });
+
+  it('T-59 creates, renames, recategorizes, and reorders project statuses with role checks and row locking', async () => {
+    const owner = await signup('Owner', 'st-owner@oxygen.dev');
+    const admin = await signup('Admin', 'st-admin@oxygen.dev');
+    const member = await signup('Member', 'st-member@oxygen.dev');
+    const guest = await signup('Guest', 'st-guest@oxygen.dev');
+    const outsider = await signup('Outsider', 'st-outsider@oxygen.dev');
+
+    const server = app.getHttpServer();
+    await request(server).post('/api/workspaces').set('Cookie', owner.cookie).send({name: 'StWs', slug: 'stws'}).expect(201);
+    const ws = await prisma.workspace.findUniqueOrThrow({where: {slug: 'stws'}});
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId: ws.id, userId: admin.id, role: 'admin'},
+        {workspaceId: ws.id, userId: member.id, role: 'member'},
+        {workspaceId: ws.id, userId: guest.id, role: 'guest'},
+      ],
+    });
+    const proj = (
+      await request(server).post('/api/workspaces/stws/projects').set('Cookie', owner.cookie).send({name: 'Alpha', key: 'ALP'}).expect(201)
+    ).body;
+    const base = '/api/workspaces/stws/projects/ALP/statuses';
+
+    // Member & Guest -> 403 forbidden; Outsider -> 404
+    for (const cookie of [member.cookie, guest.cookie]) {
+      await request(server).post(base).set('Cookie', cookie).send({name: 'QA', category: 'started'}).expect(403).expect({code: 'forbidden'});
+      await request(server).patch(`${base}/todo`).set('Cookie', cookie).send({name: 'Up Next'}).expect(403).expect({code: 'forbidden'});
+      await request(server)
+        .put(`${base}/reorder`)
+        .set('Cookie', cookie)
+        .send({statusIds: DEFAULT_TASK_STATUSES.map((s) => s.id)})
+        .expect(403)
+        .expect({code: 'forbidden'});
+    }
+    await request(server).post(base).set('Cookie', outsider.cookie).send({name: 'QA', category: 'started'}).expect(404);
+
+    // Owner creates status, duplicate slug gets -2, non-ASCII falls back to status
+    const qa1 = TaskStatus.parse(
+      (await request(server).post(base).set('Cookie', owner.cookie).send({name: 'QA Review', category: 'started'}).expect(201)).body,
+    );
+    expect(qa1).toEqual({id: 'qa-review', name: 'QA Review', category: 'started'});
+    const qa2 = TaskStatus.parse(
+      (await request(server).post(base).set('Cookie', admin.cookie).send({name: 'QA Review', category: 'started'}).expect(201)).body,
+    );
+    expect(qa2.id).toBe('qa-review-2');
+    const nonAscii = TaskStatus.parse(
+      (await request(server).post(base).set('Cookie', owner.cookie).send({name: '🚀✨', category: 'backlog'}).expect(201)).body,
+    );
+    expect(nonAscii.id).toBe('status');
+
+    // Admin renames and recategorizes an existing status; task on that status reflects update
+    const task = (await request(server).post('/api/workspaces/stws/tasks').set('Cookie', owner.cookie).send({projectId: proj.id, title: 'T1'}).expect(201))
+      .body;
+    expect(task.status.id).toBe('todo');
+    const patched = TaskStatus.parse(
+      (await request(server).patch(`${base}/todo`).set('Cookie', admin.cookie).send({name: 'Ready', category: 'started'}).expect(200)).body,
+    );
+    expect(patched).toEqual({id: 'todo', name: 'Ready', category: 'started'});
+    const taskDetail = (await request(server).get(`/api/workspaces/stws/tasks/${task.key}`).set('Cookie', owner.cookie).expect(200)).body;
+    expect(taskDetail.task.status).toEqual({id: 'todo', name: 'Ready', category: 'started'});
+
+    // Concurrent creates serialize via Project FOR UPDATE and get distinct slugs & contiguous positions
+    const [c1, c2] = await Promise.all([
+      request(server).post(base).set('Cookie', owner.cookie).send({name: 'Stage', category: 'started'}),
+      request(server).post(base).set('Cookie', admin.cookie).send({name: 'Stage', category: 'started'}),
+    ]);
+    expect([c1.status, c2.status]).toEqual([201, 201]);
+    expect([c1.body.id, c2.body.id].sort()).toEqual(['stage', 'stage-2']);
+
+    // Reorder validates exact permutation (duplicate, missing, unknown -> 400)
+    const before = ProjectDetail.parse((await request(server).get('/api/workspaces/stws/projects/ALP').set('Cookie', owner.cookie).expect(200)).body)
+      .statuses;
+    const ids = before.map((s) => s.id);
+    await request(server).put(`${base}/reorder`).set('Cookie', owner.cookie).send({statusIds: [ids[0], ids[0]]}).expect(400).expect({code: 'invalid_request'});
+    await request(server).put(`${base}/reorder`).set('Cookie', owner.cookie).send({statusIds: ids.slice(1)}).expect(400).expect({code: 'invalid_request'});
+    await request(server)
+      .put(`${base}/reorder`)
+      .set('Cookie', owner.cookie)
+      .send({statusIds: [...ids.slice(1), 'unknown']})
+      .expect(400)
+      .expect({code: 'invalid_request'});
+
+    // Valid reorder updates positions 0..N-1
+    const reversed = [...ids].reverse();
+    const reordered = ProjectStatusListResponse.parse(
+      (await request(server).put(`${base}/reorder`).set('Cookie', owner.cookie).send({statusIds: reversed}).expect(200)).body,
+    );
+    expect(reordered.statuses.map((s) => s.id)).toEqual(reversed);
+    const dbRows = await prisma.taskStatus.findMany({where: {projectId: proj.id}, orderBy: {position: 'asc'}});
+    expect(dbRows.map((r) => r.slug)).toEqual(reversed);
+    expect(dbRows.map((r) => r.position)).toEqual(reversed.map((_, i) => i));
+
+    // Missing project, missing status, and null-byte params -> 404
+    await request(server).post('/api/workspaces/stws/projects/NOPE/statuses').set('Cookie', owner.cookie).send({name: 'X', category: 'done'}).expect(404);
+    await request(server).patch(`${base}/nope`).set('Cookie', owner.cookie).send({name: 'X'}).expect(404).expect({code: 'status_not_found'});
+    await request(server).patch(`${base}/todo%00`).set('Cookie', owner.cookie).send({name: 'X'}).expect(404).expect({code: 'status_not_found'});
+    await request(server).put('/api/workspaces/stws/projects/ALP%00/statuses/reorder').set('Cookie', owner.cookie).send({statusIds: reversed}).expect(404);
   });
 });

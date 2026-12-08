@@ -1,4 +1,15 @@
-import {ProjectDetail, ProjectList, ProjectSummary, type CreateProjectRequest, type UpdateProjectRequest} from '@oxygen-pm/shared';
+import {
+  ProjectDetail,
+  ProjectList,
+  ProjectStatusListResponse,
+  ProjectSummary,
+  TaskStatus,
+  type CreateProjectRequest,
+  type CreateProjectStatusRequest,
+  type ReorderProjectStatusesRequest,
+  type UpdateProjectRequest,
+  type UpdateProjectStatusRequest,
+} from '@oxygen-pm/shared';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 import {apiRequest} from './client';
@@ -59,5 +70,46 @@ export function useDeleteProject(slug: string, key: string) {
         predicate: (q) => !(q.queryKey[2] === 'projects' && q.queryKey[3] === key),
       });
     },
+  });
+}
+
+/** Creates a custom workflow status on a project and refreshes workspace queries. */
+export function useCreateProjectStatus(slug: string, key: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: CreateProjectStatusRequest) =>
+      apiRequest(`/workspaces/${encodeURIComponent(slug)}/projects/${encodeURIComponent(key)}/statuses`, {
+        method: 'POST',
+        body: request,
+        response: TaskStatus,
+      }),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug]}),
+  });
+}
+
+/** Renames or recategorizes a project's workflow status and refreshes workspace queries. */
+export function useUpdateProjectStatus(slug: string, key: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({statusId, ...request}: UpdateProjectStatusRequest & {statusId: string}) =>
+      apiRequest(
+        `/workspaces/${encodeURIComponent(slug)}/projects/${encodeURIComponent(key)}/statuses/${encodeURIComponent(statusId)}`,
+        {method: 'PATCH', body: request, response: TaskStatus},
+      ),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug]}),
+  });
+}
+
+/** Reorders a project's workflow statuses and refreshes workspace queries. */
+export function useReorderProjectStatuses(slug: string, key: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: ReorderProjectStatusesRequest) =>
+      apiRequest(`/workspaces/${encodeURIComponent(slug)}/projects/${encodeURIComponent(key)}/statuses/reorder`, {
+        method: 'PUT',
+        body: request,
+        response: ProjectStatusListResponse,
+      }),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug]}),
   });
 }

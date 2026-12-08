@@ -1,16 +1,22 @@
 import {
   CreateProjectRequest,
+  CreateProjectStatusRequest,
   DEFAULT_TASK_STATUSES,
   MEMBER_MANAGERS,
   ProjectColor,
+  ReorderProjectStatusesRequest,
   UpdateProjectRequest,
+  UpdateProjectStatusRequest,
   WORKSPACE_WRITERS,
   isOpenStatus,
+  slugifyStatusName,
   type ApiErrorBody,
   type ProjectDetail,
   type ProjectList,
+  type ProjectStatusListResponse,
   type ProjectSummary,
   type Task,
+  type TaskStatus,
 } from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
 import {db, toProject, type MockProject} from '../db';
@@ -145,5 +151,76 @@ export const projectHandlers = [
     const result = deleteProject(access.workspace.id, String(params.key));
     if ('code' in result) return error(result.code, result.status);
     return new HttpResponse(null, {status: 204});
+  }),
+  http.post('*/api/workspaces/:slug/projects/:key/statuses', async ({params, request}) => {
+    const raw = await request.json().catch(() => null);
+    const access = workspaceAccess(db.sessionUserId, params.slug, MEMBER_MANAGERS);
+    if ('code' in access) return error(access.code, access.status);
+    const body = CreateProjectStatusRequest.safeParse(raw);
+    if (!body.success || body.data.name.includes('\0')) return error('invalid_request', 400);
+    const key = String(params.key);
+    if (key.includes('\0')) return error('project_not_found', 404);
+    const project = db.projects.find((p) => p.workspaceId === access.workspace.id && p.key === key);
+    if (!project) return error('project_not_found', 404);
+    const created: TaskStatus = {
+      id: slugifyStatusName(
+        body.data.name,
+        project.statuses.map((s) => s.id),
+      ),
+      name: body.data.name,
+      category: body.data.category,
+    };
+    project.statuses = [...project.statuses, created];
+    return HttpResponse.json(created satisfies TaskStatus, {status: 201});
+  }),
+  http.put('*/api/workspaces/:slug/projects/:key/statuses/reorder', async ({params, request}) => {
+    const raw = await request.json().catch(() => null);
+    const access = workspaceAccess(db.sessionUserId, params.slug, MEMBER_MANAGERS);
+    if ('code' in access) return error(access.code, access.status);
+    const body = ReorderProjectStatusesRequest.safeParse(raw);
+    if (!body.success || body.data.statusIds.some((id) => id.includes('\0'))) return error('invalid_request', 400);
+    const key = String(params.key);
+    if (key.includes('\0')) return error('project_not_found', 404);
+    const project = db.projects.find((p) => p.workspaceId === access.workspace.id && p.key === key);
+    if (!project) return error('project_not_found', 404);
+    const byId = new Map(project.statuses.map((s) => [s.id, s]));
+    const unique = new Set(body.data.statusIds);
+    if (
+      body.data.statusIds.length !== project.statuses.length ||
+      unique.size !== project.statuses.length ||
+      body.data.statusIds.some((id) => !byId.has(id))
+    ) {
+      return error('invalid_request', 400);
+    }
+    project.statuses = body.data.statusIds.map((id) => byId.get(id)!);
+    return HttpResponse.json({statuses: project.statuses} satisfies ProjectStatusListResponse);
+  }),
+  http.patch('*/api/workspaces/:slug/projects/:key/statuses/:statusId', async ({params, request}) => {
+    const raw = await request.json().catch(() => null);
+    const access = workspaceAccess(db.sessionUserId, params.slug, MEMBER_MANAGERS);
+    if ('code' in access) return error(access.code, access.status);
+    const body = UpdateProjectStatusRequest.safeParse(raw);
+    if (!body.success || body.data.name?.includes('\0')) return error('invalid_request', 400);
+    const key = String(params.key);
+    const statusId = String(params.statusId);
+    if (key.includes('\0')) return error('project_not_found', 404);
+    if (statusId.includes('\0')) return error('status_not_found', 404);
+    const project = db.projects.find((p) => p.workspaceId === access.workspace.id && p.key === key);
+    if (!project) return error('project_not_found', 404);
+    const idx = project.statuses.findIndex((s) => s.id === statusId);
+    if (idx === -1) return error('status_not_found', 404);
+    const prev = project.statuses[idx]!;
+    const updated: TaskStatus = {
+      id: prev.id,
+      name: body.data.name ?? prev.name,
+      category: body.data.category ?? prev.category,
+    };
+    project.statuses = project.statuses.map((s, i) => (i === idx ? updated : s));
+    for (const task of db.tasks) {
+      if (task.projectId === project.id && task.status.id === updated.id) {
+        task.status = updated;
+      }
+    }
+    return HttpResponse.json(updated satisfies TaskStatus);
   }),
 ];

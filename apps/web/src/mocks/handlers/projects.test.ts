@@ -1,4 +1,4 @@
-import {DEFAULT_TASK_STATUSES, ProjectSummary, type Task} from '@oxygen-pm/shared';
+import {DEFAULT_TASK_STATUSES, ProjectStatusListResponse, ProjectSummary, TaskStatus, type Task} from '@oxygen-pm/shared';
 import {setupServer} from 'msw/node';
 import {afterAll, afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {db} from '../db';
@@ -220,6 +220,61 @@ describe('projectHandlers access (T-56)', () => {
       db.comments = db.comments.filter((c) => c.taskId !== taskId);
       db.activity = db.activity.filter((a) => a.taskId !== taskId);
       db.attachments = db.attachments.filter((a) => a.taskId !== taskId);
+    }
+  });
+
+  it('creates, updates (syncing embedded task.status), and reorders project statuses with role checks (T-59)', async () => {
+    const origStatuses = project.statuses.map((s) => ({...s}));
+    const origTaskStatuses = db.tasks.filter((t) => t.projectId === project.id).map((t) => [t.id, {...t.status}] as const);
+    db.memberships.push({userId: 'u_guest_st', workspaceId: 'w_acme', role: 'guest'});
+    const base = 'http://localhost/api/workspaces/acme/projects/OXY/statuses';
+    const json = (method: string, url: string, body: unknown) =>
+      fetch(url, {method, headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
+    try {
+      const session = vi.spyOn(db, 'sessionUserId', 'get');
+      for (const userId of ['u_p2', 'u_guest_st']) {
+        session.mockReturnValue(userId);
+        expect((await json('POST', base, {name: 'QA', category: 'started'})).status).toBe(403);
+        expect((await json('PATCH', `${base}/todo`, {name: 'Next'})).status).toBe(403);
+        expect((await json('PUT', `${base}/reorder`, {statusIds: project.statuses.map((s) => s.id)})).status).toBe(403);
+      }
+      session.mockReturnValue('u_outsider_st');
+      expect((await json('POST', base, {name: 'QA', category: 'started'})).status).toBe(404);
+
+      session.mockReturnValue('u_ada');
+      const c1 = await json('POST', base, {name: 'QA Review', category: 'started'});
+      expect(c1.status).toBe(201);
+      expect(TaskStatus.parse(await c1.json())).toEqual({id: 'qa-review', name: 'QA Review', category: 'started'});
+      const c2 = await json('POST', base, {name: 'QA Review', category: 'started'});
+      expect(TaskStatus.parse(await c2.json()).id).toBe('qa-review-2');
+
+      // Update status and verify embedded task.status on existing project tasks updates too
+      const upd = await json('PATCH', `${base}/todo`, {name: 'Ready', category: 'started'});
+      expect(upd.status).toBe(200);
+      expect(TaskStatus.parse(await upd.json())).toEqual({id: 'todo', name: 'Ready', category: 'started'});
+      const todoTasks = db.tasks.filter((t) => t.projectId === project.id && t.status.id === 'todo');
+      expect(todoTasks.length).toBeGreaterThan(0);
+      expect(todoTasks.every((t) => t.status.name === 'Ready' && t.status.category === 'started')).toBe(true);
+
+      // Reorder: reject bad permutation and null byte, accept valid permutation
+      const ids = project.statuses.map((s) => s.id);
+      expect((await json('PUT', `${base}/reorder`, {statusIds: [ids[0], ids[0]]})).status).toBe(400);
+      expect((await json('POST', base, {name: 'Bad\0', category: 'done'})).status).toBe(400);
+      expect((await json('PATCH', `${base}/nope`, {name: 'X'})).status).toBe(404);
+
+      const reversed = [...ids].reverse();
+      const reord = await json('PUT', `${base}/reorder`, {statusIds: reversed});
+      expect(reord.status).toBe(200);
+      expect(ProjectStatusListResponse.parse(await reord.json()).statuses.map((s) => s.id)).toEqual(reversed);
+      expect(project.statuses.map((s) => s.id)).toEqual(reversed);
+    } finally {
+      project.statuses = origStatuses;
+      const byId = new Map(origTaskStatuses);
+      for (const t of db.tasks) {
+        const prev = byId.get(t.id);
+        if (prev) t.status = prev;
+      }
+      db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_st');
     }
   });
 });

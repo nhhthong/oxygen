@@ -2,14 +2,20 @@ import {BadRequestException, ConflictException, Injectable, Logger, NotFoundExce
 import {
   type ApiErrorBody,
   type CreateProjectRequest,
+  type CreateProjectStatusRequest,
   DEFAULT_TASK_STATUSES,
   ProjectColor,
   type ProjectDetail,
   type ProjectList,
   type ProjectStatus,
+  type ProjectStatusListResponse,
   type ProjectSummary,
+  type ReorderProjectStatusesRequest,
+  slugifyStatusName,
+  type TaskStatus,
   type TaskStatusCategory,
   type UpdateProjectRequest,
+  type UpdateProjectStatusRequest,
 } from '@oxygen-pm/shared';
 import {Prisma} from '@prisma/client';
 import {StorageService} from '../files/storage';
@@ -246,5 +252,96 @@ export class ProjectsService {
         ),
       );
     }
+  }
+
+  private async lockProject(tx: Prisma.TransactionClient, workspaceId: string, key: string): Promise<string> {
+    if (key.includes('\0')) {
+      throw new NotFoundException({code: 'project_not_found'} satisfies ApiErrorBody);
+    }
+    const locked = await tx.$queryRaw<{id: string}[]>`
+      SELECT id FROM "Project"
+      WHERE "workspaceId" = ${workspaceId} AND key = ${key}
+      FOR UPDATE
+    `;
+    const row = locked[0];
+    if (!row) {
+      throw new NotFoundException({code: 'project_not_found'} satisfies ApiErrorBody);
+    }
+    return row.id;
+  }
+
+  async createStatus(workspaceId: string, key: string, body: CreateProjectStatusRequest): Promise<TaskStatus> {
+    return this.prisma.$transaction(async (tx) => {
+      const projectId = await this.lockProject(tx, workspaceId, key);
+      const existing = await tx.taskStatus.findMany({where: {projectId}, select: {slug: true}});
+      const slug = slugifyStatusName(
+        body.name,
+        existing.map((s) => s.slug),
+      );
+      const created = await tx.taskStatus.create({
+        data: {projectId, slug, name: body.name, category: body.category, position: existing.length},
+      });
+      return {id: created.slug, name: created.name, category: created.category as TaskStatusCategory};
+    });
+  }
+
+  async updateStatus(
+    workspaceId: string,
+    key: string,
+    statusId: string,
+    body: UpdateProjectStatusRequest,
+  ): Promise<TaskStatus> {
+    if (statusId.includes('\0')) {
+      throw new NotFoundException({code: 'status_not_found'} satisfies ApiErrorBody);
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const projectId = await this.lockProject(tx, workspaceId, key);
+      const existing = await tx.taskStatus.findUnique({
+        where: {projectId_slug: {projectId, slug: statusId}},
+        select: {id: true},
+      });
+      if (!existing) {
+        throw new NotFoundException({code: 'status_not_found'} satisfies ApiErrorBody);
+      }
+      const updated = await tx.taskStatus.update({
+        where: {id: existing.id},
+        data: {
+          ...(body.name !== undefined ? {name: body.name} : {}),
+          ...(body.category !== undefined ? {category: body.category} : {}),
+        },
+      });
+      return {id: updated.slug, name: updated.name, category: updated.category as TaskStatusCategory};
+    });
+  }
+
+  async reorderStatuses(
+    workspaceId: string,
+    key: string,
+    body: ReorderProjectStatusesRequest,
+  ): Promise<ProjectStatusListResponse> {
+    return this.prisma.$transaction(async (tx) => {
+      const projectId = await this.lockProject(tx, workspaceId, key);
+      const existing = await tx.taskStatus.findMany({where: {projectId}, orderBy: {position: 'asc'}});
+      const bySlug = new Map(existing.map((s) => [s.slug, s]));
+      const unique = new Set(body.statusIds);
+      if (
+        body.statusIds.length !== existing.length ||
+        unique.size !== existing.length ||
+        body.statusIds.some((slug) => !bySlug.has(slug))
+      ) {
+        throw new BadRequestException({code: 'invalid_request'} satisfies ApiErrorBody);
+      }
+      await Promise.all(
+        body.statusIds.map((slug, position) =>
+          tx.taskStatus.update({where: {id: bySlug.get(slug)!.id}, data: {position}}),
+        ),
+      );
+      return {
+        statuses: body.statusIds.map((slug) => {
+          const s = bySlug.get(slug)!;
+          return {id: s.slug, name: s.name, category: s.category as TaskStatusCategory};
+        }),
+      };
+    });
   }
 }

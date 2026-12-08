@@ -63,7 +63,12 @@ export default function ProjectPage({params}: {params: Promise<{ws: string; key:
       header={
         <LayoutHeader hasDivider padding={4}>
           <VStack gap={3}>
-            <ProjectHeader ws={ws} project={project.data.project} members={members.data.members} />
+            <ProjectHeader
+              ws={ws}
+              project={project.data.project}
+              statuses={project.data.statuses}
+              members={members.data.members}
+            />
             <TabList
               value={view}
               onChange={(next) => router.replace(next === 'board' ? `/${ws}/projects/${key}?view=board` : `/${ws}/projects/${key}`)}
