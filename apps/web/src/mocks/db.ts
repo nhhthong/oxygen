@@ -12,12 +12,33 @@ export type MockConversation = Conversation & {workspaceId: string; userId: stri
 export type MockApiToken = ApiToken & {userId: string; secret: string};
 export type MockLlmKey = {workspaceId: string; provider: LlmProvider; apiKey: string; baseUrl: string | null; model: string | null; updatedAt: string};
 export type MockInvite = {workspaceId: string; email: string; token: string; expiresAt: string; invitedById: string};
+export type MockTaskWatcher = {taskId: string; userId: string};
 
 /** Keeps the mock sign-in across reloads in this tab, so deep links work in dev and tests. */
 export const MOCK_SESSION_KEY = 'oxygen.mock.session';
 const storage = () => (typeof sessionStorage === 'undefined' ? null : sessionStorage);
 
 const seed = buildSeed(new Date());
+
+function buildInitialWatchers(data: ReturnType<typeof buildSeed>): MockTaskWatcher[] {
+  const seen = new Set<string>();
+  const list: MockTaskWatcher[] = [];
+  const add = (taskId: string, userId: string | null) => {
+    if (!userId) return;
+    const key = `${taskId}:${userId}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    list.push({taskId, userId});
+  };
+  for (const task of data.tasks) {
+    add(task.id, task.creatorId);
+    add(task.id, task.assigneeId);
+  }
+  for (const comment of data.comments) {
+    add(comment.taskId, comment.authorId);
+  }
+  return list;
+}
 
 export const db = {
   ...seed,
@@ -44,6 +65,7 @@ export const db = {
   apiTokens: [] as MockApiToken[],
   llmKeys: [] as MockLlmKey[],
   attachments: [] as TaskAttachment[],
+  watchers: buildInitialWatchers(seed),
   /** The signed-in user, set by login and signup, cleared by logout. */
   get sessionUserId(): string | null {
     const id = storage()?.getItem(MOCK_SESSION_KEY) ?? null;

@@ -357,4 +357,87 @@ describe('taskHandlers access (T-56)', () => {
       db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_t67');
     }
   });
+
+  it('supports task estimates, auto-watching on create/assign/comment, and watch/unwatch toggles (T-68)', async () => {
+    const oxy = db.projects.find((p) => p.key === 'OXY')!;
+    const session = vi.spyOn(db, 'sessionUserId', 'get').mockReturnValue('u_ada');
+    db.memberships.push({userId: 'u_guest_t68', workspaceId: workspace.id, role: 'guest'});
+    const jsonReq = (url: string, method: string, body?: unknown) =>
+      fetch(url, {
+        method,
+        headers: body !== undefined ? {'content-type': 'application/json'} : undefined,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+
+    let createdKey: string | null = null;
+    try {
+      // Create task with estimate=8 and initial assignee u_p1
+      const createRes = await jsonReq('http://localhost/api/workspaces/acme/tasks', 'POST', {
+        projectId: oxy.id,
+        title: 'Estimate & watch test',
+        priority: 'medium',
+        assigneeId: 'u_p1',
+        estimate: 8,
+      });
+      expect(createRes.status).toBe(201);
+      const created = (await createRes.json()) as {id: string; key: string; estimate: number | null};
+      createdKey = created.key;
+      expect(created.estimate).toBe(8);
+
+      // Detail includes auto-watched creator (u_ada) and assignee (u_p1)
+      const d1 = (await (await fetch(`http://localhost/api/workspaces/acme/tasks/${createdKey}`)).json()) as {
+        task: {estimate: number | null};
+        watcherIds: string[];
+      };
+      expect(d1.task.estimate).toBe(8);
+      expect(new Set(d1.watcherIds)).toEqual(new Set(['u_ada', 'u_p1']));
+
+      // Invalid estimate rejected
+      expect(
+        (await jsonReq(`http://localhost/api/workspaces/acme/tasks/${createdKey}`, 'PATCH', {estimate: -2})).status,
+      ).toBe(400);
+
+      // Update estimate to null and reassign to u_p2 -> auto-watches u_p2
+      const patchRes = await jsonReq(`http://localhost/api/workspaces/acme/tasks/${createdKey}`, 'PATCH', {
+        estimate: null,
+        assigneeId: 'u_p2',
+      });
+      expect(patchRes.status).toBe(200);
+      expect((await patchRes.json()).estimate).toBeNull();
+
+      // Comment by u_p3 -> auto-watches u_p3
+      session.mockReturnValue('u_p3');
+      expect(
+        (await jsonReq(`http://localhost/api/workspaces/acme/tasks/${createdKey}/comments`, 'POST', {body: 'Watching now'})).status,
+      ).toBe(201);
+
+      // Non-member -> 404, unknown task -> 404
+      session.mockReturnValue('u_outsider');
+      expect((await jsonReq(`http://localhost/api/workspaces/acme/tasks/${createdKey}/watch`, 'POST')).status).toBe(404);
+      expect((await jsonReq(`http://localhost/api/workspaces/acme/tasks/${createdKey}/watch`, 'DELETE')).status).toBe(404);
+
+      session.mockReturnValue('u_ada');
+      expect((await jsonReq('http://localhost/api/workspaces/acme/tasks/OXY-99999/watch', 'POST')).status).toBe(404);
+
+      // Guest can watch and unwatch
+      session.mockReturnValue('u_guest_t68');
+      const watchRes = await jsonReq(`http://localhost/api/workspaces/acme/tasks/${createdKey}/watch`, 'POST');
+      expect(watchRes.status).toBe(200);
+      const watched = (await watchRes.json()) as {watcherIds: string[]};
+      expect(new Set(watched.watcherIds)).toEqual(new Set(['u_ada', 'u_p1', 'u_p2', 'u_p3', 'u_guest_t68']));
+
+      const unwatchRes = await jsonReq(`http://localhost/api/workspaces/acme/tasks/${createdKey}/watch`, 'DELETE');
+      expect(unwatchRes.status).toBe(200);
+      const unwatched = (await unwatchRes.json()) as {watcherIds: string[]};
+      expect(unwatched.watcherIds).not.toContain('u_guest_t68');
+
+      // Deleting task purges watchers
+      expect(deleteTask(workspace.id, createdKey, 'u_ada')).toEqual({ok: true});
+      expect(db.watchers.some((w) => w.taskId === created.id)).toBe(false);
+      createdKey = null;
+    } finally {
+      if (createdKey) deleteTask(workspace.id, createdKey, 'u_ada');
+      db.memberships = db.memberships.filter((m) => m.userId !== 'u_guest_t68');
+    }
+  });
 });

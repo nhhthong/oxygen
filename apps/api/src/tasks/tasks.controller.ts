@@ -93,6 +93,18 @@ export class TasksController {
     return this.tasksService.deleteComment(req.workspace.id, key, commentId, req.user.id, req.workspaceRole);
   }
 
+  @Post(':key/watch')
+  @HttpCode(200)
+  watchTask(@Req() req: WorkspaceRequest, @Param('key') key: string) {
+    return this.tasksService.watchTask(req.workspace.id, key, req.user.id);
+  }
+
+  @Delete(':key/watch')
+  @HttpCode(200)
+  unwatchTask(@Req() req: WorkspaceRequest, @Param('key') key: string) {
+    return this.tasksService.unwatchTask(req.workspace.id, key, req.user.id);
+  }
+
   @Delete(':key')
   @HttpCode(204)
   deleteTask(@Req() req: WorkspaceRequest, @Param('key') key: string): Promise<void> {

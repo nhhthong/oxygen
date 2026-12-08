@@ -95,6 +95,9 @@ export const TaskKey = z.string().refine((key) => {
   return match !== null && ProjectKey.safeParse(match[1]).success;
 });
 
+export const TaskEstimate = z.number().int().min(0).max(1000);
+export type TaskEstimate = z.infer<typeof TaskEstimate>;
+
 export const Task = z.object({
   id: z.string(),
   key: TaskKey,
@@ -106,6 +109,7 @@ export const Task = z.object({
   priority: TaskPriority,
   assigneeId: z.string().nullable(),
   dueDate: DateOnly.nullable(),
+  estimate: TaskEstimate.nullable().optional(),
   labels: z.array(z.string()),
   creatorId: z.string(),
   createdAt: z.iso.datetime(),
@@ -237,8 +241,15 @@ export const TaskDetail = z.object({
   comments: z.array(TaskComment),
   activity: z.array(TaskActivity),
   attachments: z.array(TaskAttachment).optional(),
+  watcherIds: z.array(z.string()).default([]),
 });
 export type TaskDetail = z.infer<typeof TaskDetail>;
+
+/** `POST`/`DELETE /api/workspaces/:slug/tasks/:key/watch`: current watcher user IDs for the task. */
+export const TaskWatchersResponse = z.object({
+  watcherIds: z.array(z.string()),
+});
+export type TaskWatchersResponse = z.infer<typeof TaskWatchersResponse>;
 
 /** `GET /api/workspaces/:slug/projects/:key`: the project and its statuses in board order. */
 export const ProjectDetail = z.object({project: ProjectSummary, statuses: z.array(TaskStatus)});
@@ -266,6 +277,7 @@ export const CreateTaskRequest = z.object({
   title: z.string().trim().min(1).max(200),
   priority: TaskPriority.default('none'),
   assigneeId: z.string().nullable().default(null),
+  estimate: TaskEstimate.nullable().optional(),
 });
 export type CreateTaskRequest = z.input<typeof CreateTaskRequest>;
 
@@ -276,6 +288,7 @@ export const UpdateTaskRequest = z.object({
   priority: TaskPriority.optional(),
   assigneeId: z.string().nullable().optional(),
   dueDate: DateOnly.nullable().optional(),
+  estimate: TaskEstimate.nullable().optional(),
   labels: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
 });
 export type UpdateTaskRequest = z.infer<typeof UpdateTaskRequest>;

@@ -206,6 +206,9 @@ export class WorkspacesService {
         where: {assigneeId: targetUserId, project: {workspaceId}},
         data: {assigneeId: null},
       });
+      await tx.taskWatcher.deleteMany({
+        where: {userId: targetUserId, task: {project: {workspaceId}}},
+      });
     });
     await this.realtime?.evictUserFromWorkspace(workspaceId, targetUserId);
   }

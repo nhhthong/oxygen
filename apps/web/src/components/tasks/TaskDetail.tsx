@@ -46,9 +46,11 @@ import {
   useDeleteComment,
   useDeleteTask,
   useTask,
+  useUnwatchTask,
   useUpdateComment,
   useUpdateTask,
   useUploadAttachment,
+  useWatchTask,
 } from '@/api/tasks';
 import {useMembers} from '@/api/members';
 import {useWorkspaceHome} from '@/api/workspaces';
@@ -141,6 +143,7 @@ export function TaskDetail({ws, taskKey, variant = 'page'}: {ws: string; taskKey
       members={members.data.members}
       nameOf={nameOf}
       project={home.data.projects.find((p) => p.id === task.projectId)}
+      viewer={viewer}
       save={save}
     />
   );
@@ -521,10 +524,11 @@ function CommentForm({ws, taskKey}: {ws: string; taskKey: string}) {
 
 function Properties({
   ws,
-  detail: {task},
+  detail,
   members,
   nameOf,
   project,
+  viewer,
   save,
 }: {
   ws: string;
@@ -532,14 +536,17 @@ function Properties({
   members: {id: string; name: string}[];
   nameOf: NameOf;
   project?: Project;
+  viewer: Viewer;
   save: Save;
 }) {
+  const {task} = detail;
   const t = useTranslations('TaskDetail');
   const tTasks = useTranslations('Tasks');
   // The key prefix is the project key; its statuses are the choices.
   const statuses = useProject(ws, task.key.slice(0, task.key.lastIndexOf('-'))).data?.statuses ?? [task.status];
   // Failures show in the header; the controls keep reading the saved task.
   const change = (request: UpdateTaskRequest) => void saved(save(request));
+  const canEdit = Boolean(viewer && viewer.role !== 'guest');
   const person = (id: string | null) => {
     const name = nameOf(id);
     return name ? (
@@ -598,8 +605,14 @@ function Properties({
             onChange={(dueDate) => change({dueDate: dueDate ?? null})}
           />
         </MetadataListItem>
+        <MetadataListItem label={t('fields.estimate')}>
+          <Estimate key={task.estimate ?? 'none'} estimate={task.estimate ?? null} isDisabled={!canEdit} change={change} />
+        </MetadataListItem>
         <MetadataListItem label={t('fields.labels')}>
           <Labels key={task.labels.join()} labels={task.labels} change={change} />
+        </MetadataListItem>
+        <MetadataListItem label={t('fields.watchers')}>
+          <WatchControl ws={ws} taskKey={task.key} watcherIds={detail.watcherIds} viewerId={viewer?.id ?? null} />
         </MetadataListItem>
         <MetadataListItem label={t('fields.created')}>
           <Timestamp value={task.createdAt} format="date" type="body" color="primary" />
@@ -608,6 +621,82 @@ function Properties({
           <Timestamp value={task.updatedAt} format="date" type="body" color="primary" />
         </MetadataListItem>
       </MetadataList>
+    </VStack>
+  );
+}
+
+function Estimate({
+  estimate,
+  isDisabled,
+  change,
+}: {
+  estimate: number | null;
+  isDisabled: boolean;
+  change: (request: UpdateTaskRequest) => void;
+}) {
+  const t = useTranslations('TaskDetail');
+  const [text, setText] = useState(estimate === null ? '' : String(estimate));
+  const trimmed = text.trim();
+  const isEmpty = trimmed === '';
+  const isWhole = /^\d+$/.test(trimmed);
+  const parsed = isEmpty ? null : isWhole ? Number(trimmed) : Number.NaN;
+  const isValid = parsed === null || (Number.isInteger(parsed) && parsed >= 0 && parsed <= 1000);
+  const isDirty = isValid && parsed !== estimate;
+  const submit = () => {
+    if (!isDisabled && isDirty) change({estimate: parsed});
+  };
+  return (
+    <VStack gap={1} hAlign="start">
+      <TextInput
+        label={t('fields.estimate')}
+        isLabelHidden
+        inputMode="numeric"
+        placeholder={t('estimatePlaceholder')}
+        value={text}
+        isDisabled={isDisabled}
+        status={!isValid ? {type: 'error', message: t('estimateInvalid')} : undefined}
+        onChange={setText}
+        onEnter={submit}
+      />
+      {!isDisabled && isDirty && <Button label={t('save')} variant="secondary" size="sm" onClick={submit} />}
+    </VStack>
+  );
+}
+
+function WatchControl({
+  ws,
+  taskKey,
+  watcherIds,
+  viewerId,
+}: {
+  ws: string;
+  taskKey: string;
+  watcherIds: string[];
+  viewerId: string | null;
+}) {
+  const t = useTranslations('TaskDetail');
+  const watch = useWatchTask(ws, taskKey);
+  const unwatch = useUnwatchTask(ws, taskKey);
+  const isWatching = Boolean(viewerId && watcherIds.includes(viewerId));
+  const isPending = watch.isPending || unwatch.isPending;
+  const toggle = () => {
+    if (isWatching) unwatch.mutate();
+    else watch.mutate();
+  };
+  return (
+    <VStack gap={1} hAlign="start">
+      <HStack gap={2} vAlign="center">
+        <Button
+          label={isWatching ? t('watching') : t('watch')}
+          variant={isWatching ? 'primary' : 'secondary'}
+          size="sm"
+          isLoading={isPending}
+          isDisabled={!viewerId}
+          onClick={toggle}
+        />
+        <Badge label={String(watcherIds.length)} />
+      </HStack>
+      {(watch.isError || unwatch.isError) && <Banner status="error" title={t('watchFailed')} />}
     </VStack>
   );
 }

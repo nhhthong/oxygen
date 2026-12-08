@@ -16,6 +16,7 @@ import {
   type TaskListQuery,
   type TaskPriority,
   type TaskStatusCategory,
+  type TaskWatchersResponse,
   type UpdateTaskRequest,
   type WorkspaceRole,
 } from '@oxygen-pm/shared';
@@ -33,6 +34,7 @@ type TaskWithStatus = {
   priority: string;
   assigneeId: string | null;
   dueDate: string | null;
+  estimate: number | null;
   labels: string[];
   creatorId: string;
   createdAt: Date;
@@ -55,6 +57,7 @@ export function toTaskDto(row: TaskWithStatus): Task {
     priority: row.priority as TaskPriority,
     assigneeId: row.assigneeId,
     dueDate: row.dueDate,
+    estimate: row.estimate ?? null,
     labels: row.labels,
     creatorId: row.creatorId,
     createdAt: row.createdAt.toISOString(),
@@ -86,6 +89,15 @@ export class TasksService {
     if (!member) {
       throw new BadRequestException({code: 'invalid_assignee'} satisfies ApiErrorBody);
     }
+  }
+
+  private async addWatchers(tx: Prisma.TransactionClient, taskId: string, userIds: (string | null | undefined)[]) {
+    const unique = [...new Set(userIds.filter((id): id is string => Boolean(id)))];
+    if (unique.length === 0) return;
+    await tx.taskWatcher.createMany({
+      data: unique.map((userId) => ({taskId, userId})),
+      skipDuplicates: true,
+    });
   }
 
   private async recordMutationActivity(
@@ -138,6 +150,7 @@ export class TasksService {
           statusId: initialStatus.id,
           priority: body.priority ?? 'none',
           assigneeId,
+          estimate: body.estimate ?? null,
           creatorId: actorId,
         },
         include: {status: {select: {slug: true, name: true, category: true}}},
@@ -146,6 +159,8 @@ export class TasksService {
       await tx.taskActivity.create({
         data: {taskId: task.id, actorId, type: 'created', viaAgent},
       });
+
+      await this.addWatchers(tx, task.id, [actorId, assigneeId]);
 
       return toTaskDto(task);
     });
@@ -288,6 +303,9 @@ export class TasksService {
         });
 
         await this.recordMutationActivity(tx, t.id, actorId, statusChanged, assigneeChanged, viaAgent);
+        if (assigneeChanged && body.assigneeId) {
+          await this.addWatchers(tx, t.id, [body.assigneeId]);
+        }
         updatedById.set(t.id, toTaskDto(saved));
       }
 
@@ -310,6 +328,7 @@ export class TasksService {
         comments: {orderBy: {createdAt: 'asc'}},
         activity: {orderBy: {createdAt: 'asc'}},
         attachments: {orderBy: {createdAt: 'asc'}},
+        watchers: {orderBy: {createdAt: 'asc'}, select: {userId: true}},
       },
     });
     if (!task) {
@@ -352,6 +371,7 @@ export class TasksService {
         }),
       ),
       ...(attachments.length > 0 ? {attachments} : {}),
+      watcherIds: task.watchers.map((w) => w.userId),
     };
   }
 
@@ -404,6 +424,7 @@ export class TasksService {
           ...(body.description !== undefined ? {description: body.description} : {}),
           ...(body.priority !== undefined ? {priority: body.priority} : {}),
           ...(body.dueDate !== undefined ? {dueDate: body.dueDate} : {}),
+          ...(body.estimate !== undefined ? {estimate: body.estimate} : {}),
           ...(body.labels !== undefined ? {labels: body.labels} : {}),
           ...(statusChanged ? {statusId: nextStatusId} : {}),
           ...(assigneeChanged ? {assigneeId: body.assigneeId} : {}),
@@ -412,6 +433,9 @@ export class TasksService {
       });
 
       await this.recordMutationActivity(tx, task.id, actorId, statusChanged, assigneeChanged, viaAgent);
+      if (assigneeChanged && body.assigneeId) {
+        await this.addWatchers(tx, task.id, [body.assigneeId]);
+      }
       return toTaskDto(updated);
     });
     this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', result);
@@ -446,6 +470,7 @@ export class TasksService {
       await tx.taskActivity.create({
         data: {taskId: task.id, actorId, type: 'commented', viaAgent},
       });
+      await this.addWatchers(tx, task.id, [actorId]);
       return {
         id: comment.id,
         taskId: comment.taskId,
@@ -589,5 +614,71 @@ export class TasksService {
         ),
       );
     }
+  }
+
+  async watchTask(workspaceId: string, key: string, actorId: string): Promise<TaskWatchersResponse> {
+    if (key.includes('\0')) {
+      throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+    }
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Lock Workspace FOR SHARE before Task FOR UPDATE (global order: Workspace -> Project -> Task -> Child)
+      // so concurrent removeMember (Workspace FOR UPDATE) cannot leave a removed user watching the task.
+      await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspaceId} FOR SHARE`;
+      const member = await tx.workspaceMember.findUnique({
+        where: {workspaceId_userId: {workspaceId, userId: actorId}},
+        select: {id: true},
+      });
+      if (!member) {
+        throw new NotFoundException({code: 'workspace_not_found'} satisfies ApiErrorBody);
+      }
+      const locked = await tx.$queryRaw<{id: string}[]>`
+        SELECT t.id
+        FROM "Task" t
+        JOIN "Project" p ON p.id = t."projectId"
+        WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+        FOR UPDATE OF t
+      `;
+      const task = locked[0];
+      if (!task) {
+        throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+      }
+      await this.addWatchers(tx, task.id, [actorId]);
+      const watchers = await tx.taskWatcher.findMany({
+        where: {taskId: task.id},
+        orderBy: {createdAt: 'asc'},
+        select: {userId: true},
+      });
+      return {watcherIds: watchers.map((w) => w.userId)};
+    });
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key});
+    return result;
+  }
+
+  async unwatchTask(workspaceId: string, key: string, actorId: string): Promise<TaskWatchersResponse> {
+    if (key.includes('\0')) {
+      throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+    }
+    const result = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{id: string}[]>`
+        SELECT t.id
+        FROM "Task" t
+        JOIN "Project" p ON p.id = t."projectId"
+        WHERE t.key = ${key} AND p."workspaceId" = ${workspaceId}
+        FOR UPDATE OF t
+      `;
+      const task = locked[0];
+      if (!task) {
+        throw new NotFoundException({code: 'task_not_found'} satisfies ApiErrorBody);
+      }
+      await tx.taskWatcher.deleteMany({where: {taskId: task.id, userId: actorId}});
+      const watchers = await tx.taskWatcher.findMany({
+        where: {taskId: task.id},
+        orderBy: {createdAt: 'asc'},
+        select: {userId: true},
+      });
+      return {watcherIds: watchers.map((w) => w.userId)};
+    });
+    this.realtime?.emitWorkspaceEvent(workspaceId, 'task:updated', {key});
+    return result;
   }
 }
