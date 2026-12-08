@@ -5,6 +5,7 @@ import {
   TaskComment,
   TaskDetail,
   TaskList,
+  TaskWatchersResponse,
   type BulkUpdateTasksRequest,
   type ConfirmAttachmentRequest,
   type CreateCommentRequest,
@@ -161,5 +162,23 @@ export function useDeleteTask(slug: string) {
         predicate: (q) => !(q.queryKey[2] === 'tasks' && q.queryKey[3] === 'detail' && q.queryKey[4] === key),
       });
     },
+  });
+}
+
+export function useWatchTask(slug: string, key: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiRequest(`${taskPath(slug, key)}/watch`, {method: 'POST', response: TaskWatchersResponse}),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug, 'tasks', 'detail', key]}),
+  });
+}
+
+export function useUnwatchTask(slug: string, key: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiRequest(`${taskPath(slug, key)}/watch`, {method: 'DELETE', response: TaskWatchersResponse}),
+    onSuccess: () => queryClient.invalidateQueries({queryKey: ['workspaces', slug, 'tasks', 'detail', key]}),
   });
 }

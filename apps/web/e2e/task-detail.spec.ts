@@ -228,3 +228,49 @@ test.describe('comment and attachment mutations (T-67)', () => {
     await expect(attLink.locator('..').getByRole('button', {name: t.removeAttachment, exact: true})).toBeVisible();
   });
 });
+
+test.describe('task estimates and watchers (T-68)', () => {
+  test('edits and clears effort estimate and toggles watch/unwatch with watcher count', async ({page}) => {
+    await signIn(page);
+    const detailRes = page.waitForResponse((res) => new URL(res.url()).pathname === '/api/workspaces/acme/tasks/OXY-1');
+    await page.goto('/acme/tasks/OXY-1');
+    const initial = TaskDetail.parse(await (await detailRes).json());
+    const details = page.getByRole('complementary');
+
+    // Invalid estimate shows inline validation error and hides Save
+    const estimateInput = details.getByLabel(t.fields.estimate);
+    await estimateInput.fill('1001');
+    await expect(details.getByText(t.estimateInvalid)).toBeVisible();
+    await expect(details.getByRole('button', {name: t.save, exact: true})).toHaveCount(0);
+
+    // Valid estimate saves on Enter
+    await estimateInput.fill('5');
+    await estimateInput.press('Enter');
+    await expect(details.getByRole('button', {name: t.save, exact: true})).toHaveCount(0);
+    await expect(estimateInput).toHaveValue('5');
+
+    // Clear estimate back to empty (null)
+    await estimateInput.fill('');
+    await estimateInput.press('Enter');
+    await expect(details.getByRole('button', {name: t.save, exact: true})).toHaveCount(0);
+    await expect(estimateInput).toHaveValue('');
+
+    // Watch / Watching toggle updates label and watcher count
+    const initiallyWatching = initial.watcherIds.includes('u_ada');
+    const initialCount = initial.watcherIds.length;
+    const initialButtonLabel = initiallyWatching ? t.watching : t.watch;
+    const toggledButtonLabel = initiallyWatching ? t.watch : t.watching;
+    const toggledCount = initiallyWatching ? initialCount - 1 : initialCount + 1;
+
+    await expect(details.getByRole('button', {name: initialButtonLabel, exact: true})).toBeVisible();
+    await expect(details.getByText(String(initialCount), {exact: true})).toBeVisible();
+
+    await details.getByRole('button', {name: initialButtonLabel, exact: true}).click();
+    await expect(details.getByRole('button', {name: toggledButtonLabel, exact: true})).toBeVisible();
+    await expect(details.getByText(String(toggledCount), {exact: true})).toBeVisible();
+
+    await details.getByRole('button', {name: toggledButtonLabel, exact: true}).click();
+    await expect(details.getByRole('button', {name: initialButtonLabel, exact: true})).toBeVisible();
+    await expect(details.getByText(String(initialCount), {exact: true})).toBeVisible();
+  });
+});

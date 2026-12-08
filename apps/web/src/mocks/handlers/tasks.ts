@@ -21,6 +21,7 @@ import {
   type TaskComment,
   type TaskDetail,
   type TaskList,
+  type TaskWatchersResponse,
   type WorkspaceRole,
 } from '@oxygen-pm/shared';
 import {HttpResponse, http} from 'msw/http';
@@ -30,6 +31,17 @@ import {workspaceAccess} from './access';
 const error = (code: string, status: number) => HttpResponse.json({code} satisfies ApiErrorBody, {status});
 
 let nextActivity = 1;
+
+function addMockWatcher(taskId: string, userId: string | null | undefined) {
+  if (!userId) return;
+  if (!db.watchers.some((w) => w.taskId === taskId && w.userId === userId)) {
+    db.watchers.push({taskId, userId});
+  }
+}
+
+function watcherIdsFor(taskId: string): string[] {
+  return db.watchers.filter((w) => w.taskId === taskId).map((w) => w.userId);
+}
 
 /**
  * Applies a bulk change in the mock db: all or nothing. A task whose value already matches is left alone and logs nothing.
@@ -64,6 +76,7 @@ export function bulkUpdate(
       task.assigneeId = assigneeId;
       task.updatedAt = at;
       log(task, 'assigned');
+      if (assigneeId) addMockWatcher(task.id, assigneeId);
     }
   }
   return {tasks: tasks as Task[]};
@@ -92,7 +105,7 @@ export function createTask(
   actorId: string,
   now: Date,
 ): Task | {code: string; status: number} {
-  const {projectId, title, priority, assigneeId} = CreateTaskRequest.parse(request);
+  const {projectId, title, priority, assigneeId, estimate} = CreateTaskRequest.parse(request);
   const project = db.projects.find((p) => p.id === projectId && p.workspaceId === workspaceId);
   if (!project) return {code: 'project_not_found', status: 404};
   if (assigneeId && !db.memberships.some((m) => m.workspaceId === workspaceId && m.userId === assigneeId)) {
@@ -111,6 +124,7 @@ export function createTask(
     priority,
     assigneeId,
     dueDate: null,
+    estimate: estimate ?? null,
     labels: [],
     creatorId: actorId,
     createdAt: at,
@@ -118,6 +132,8 @@ export function createTask(
   };
   db.tasks.push(task);
   db.activity.push({id: `a_${task.id}_0`, taskId: task.id, actorId, type: 'created', viaAgent: false, createdAt: at});
+  addMockWatcher(task.id, actorId);
+  addMockWatcher(task.id, assigneeId);
   return task;
 }
 
@@ -141,6 +157,7 @@ export function deleteTask(
   purgeByTaskId(db.comments, task.id);
   purgeByTaskId(db.activity, task.id);
   purgeByTaskId(db.attachments, task.id);
+  purgeByTaskId(db.watchers, task.id);
   return {ok: true};
 }
 
@@ -188,6 +205,7 @@ export const taskHandlers = [
     };
     db.comments.push(comment);
     db.activity.push({id: `a_comment_${nextEntry++}`, taskId: found.task.id, actorId: found.userId, type: 'commented', viaAgent: false, createdAt: at});
+    addMockWatcher(found.task.id, found.userId);
     return HttpResponse.json(comment, {status: 201});
   }),
   http.patch('*/api/workspaces/:slug/tasks/:key/comments/:commentId', async ({params, request}) => {
@@ -332,6 +350,19 @@ export const taskHandlers = [
         : null;
     return HttpResponse.json({tasks: page, nextCursor} satisfies TaskList);
   }),
+  http.post('*/api/workspaces/:slug/tasks/:key/watch', ({params}) => {
+    const found = findTask(params.slug, params.key);
+    if (found.response) return found.response;
+    addMockWatcher(found.task.id, found.userId);
+    return HttpResponse.json({watcherIds: watcherIdsFor(found.task.id)} satisfies TaskWatchersResponse);
+  }),
+  http.delete('*/api/workspaces/:slug/tasks/:key/watch', ({params}) => {
+    const found = findTask(params.slug, params.key);
+    if (found.response) return found.response;
+    const index = db.watchers.findIndex((w) => w.taskId === found.task.id && w.userId === found.userId);
+    if (index !== -1) db.watchers.splice(index, 1);
+    return HttpResponse.json({watcherIds: watcherIdsFor(found.task.id)} satisfies TaskWatchersResponse);
+  }),
   http.get('*/api/workspaces/:slug/tasks/:key', ({params}) => {
     const access = workspaceAccess(db.sessionUserId, params.slug);
     if ('code' in access) return error(access.code, access.status);
@@ -344,6 +375,7 @@ export const taskHandlers = [
       comments: db.comments.filter((c) => c.taskId === task.id).toSorted(byDate),
       activity: db.activity.filter((a) => a.taskId === task.id).toSorted(byDate),
       attachments: db.attachments.filter((a) => a.taskId === task.id),
+      watcherIds: watcherIdsFor(task.id),
     } satisfies TaskDetail);
   }),
   http.delete('*/api/workspaces/:slug/tasks/:key', ({params}) => {

@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type {INestApplication} from '@nestjs/common';
 import {Test} from '@nestjs/testing';
-import {Task, TaskComment, TaskDetail, TaskList} from '@oxygen-pm/shared';
+import {Task, TaskComment, TaskDetail, TaskList, TaskWatchersResponse} from '@oxygen-pm/shared';
 import request from 'supertest';
 import {afterAll, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AppModule} from '../src/app.module';
@@ -23,6 +23,7 @@ describe('T-37 tasks CRUD, atomic keys, bulk update, comments, and activity', ()
   }
 
   async function cleanup() {
+    await prisma.taskWatcher.deleteMany();
     await prisma.taskAttachment.deleteMany();
     await prisma.taskActivity.deleteMany();
     await prisma.taskComment.deleteMany();
@@ -460,5 +461,182 @@ describe('T-37 tasks CRUD, atomic keys, bulk update, comments, and activity', ()
       (await request(server).get(`/api/workspaces/cmtws/tasks/${task1.key}`).set('Cookie', owner.cookie).expect(200)).body,
     );
     expect(detailAfter.comments).toHaveLength(0);
+  });
+
+  it('T-68 stores optional estimates, auto-watches on create/assign/comment, toggles watch/unwatch, and cleans up on member removal', async () => {
+    const server = app.getHttpServer();
+    const owner = await signup('EstOwner', 'est-owner@oxygen.dev');
+    const memberA = await signup('EstMemberA', 'est-member-a@oxygen.dev');
+    const memberB = await signup('EstMemberB', 'est-member-b@oxygen.dev');
+    const memberC = await signup('EstMemberC', 'est-member-c@oxygen.dev');
+    const guest = await signup('EstGuest', 'est-guest@oxygen.dev');
+    const outsider = await signup('EstOutsider', 'est-outsider@oxygen.dev');
+
+    const wsRes = await request(server)
+      .post('/api/workspaces')
+      .set('Cookie', owner.cookie)
+      .send({name: 'EstWs', slug: 'estws'})
+      .expect(201);
+    const workspaceId = wsRes.body.id as string;
+
+    await prisma.workspaceMember.createMany({
+      data: [
+        {workspaceId, userId: memberA.id, role: 'member'},
+        {workspaceId, userId: memberB.id, role: 'member'},
+        {workspaceId, userId: memberC.id, role: 'member'},
+        {workspaceId, userId: guest.id, role: 'guest'},
+      ],
+    });
+
+    const projRes = await request(server)
+      .post('/api/workspaces/estws/projects')
+      .set('Cookie', owner.cookie)
+      .send({name: 'Estimates', key: 'EST'})
+      .expect(201);
+    const projectId = projRes.body.id as string;
+
+    // Invalid estimates rejected with 400
+    await request(server)
+      .post('/api/workspaces/estws/tasks')
+      .set('Cookie', owner.cookie)
+      .send({projectId, title: 'Negative', estimate: -1})
+      .expect(400)
+      .expect({code: 'invalid_request'});
+    await request(server)
+      .post('/api/workspaces/estws/tasks')
+      .set('Cookie', owner.cookie)
+      .send({projectId, title: 'Too big', estimate: 1001})
+      .expect(400)
+      .expect({code: 'invalid_request'});
+    await request(server)
+      .post('/api/workspaces/estws/tasks')
+      .set('Cookie', owner.cookie)
+      .send({projectId, title: 'Float', estimate: 2.5})
+      .expect(400)
+      .expect({code: 'invalid_request'});
+
+    // Create task with estimate=5 and initial assignee=memberA -> auto-watches creator (owner) and assignee (memberA)
+    const task1 = Task.parse(
+      (
+        await request(server)
+          .post('/api/workspaces/estws/tasks')
+          .set('Cookie', owner.cookie)
+          .send({projectId, title: 'Sized task', assigneeId: memberA.id, estimate: 5})
+          .expect(201)
+      ).body,
+    );
+    expect(task1.estimate).toBe(5);
+
+    const detail1 = TaskDetail.parse(
+      (await request(server).get(`/api/workspaces/estws/tasks/${task1.key}`).set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(detail1.task.estimate).toBe(5);
+    expect(new Set(detail1.watcherIds)).toEqual(new Set([owner.id, memberA.id]));
+
+    // Update estimate to 0, then clear to null; reassign to memberB -> auto-watches memberB
+    const updated0 = Task.parse(
+      (
+        await request(server)
+          .patch(`/api/workspaces/estws/tasks/${task1.key}`)
+          .set('Cookie', owner.cookie)
+          .send({estimate: 0, assigneeId: memberB.id})
+          .expect(200)
+      ).body,
+    );
+    expect(updated0.estimate).toBe(0);
+
+    const cleared = Task.parse(
+      (
+        await request(server)
+          .patch(`/api/workspaces/estws/tasks/${task1.key}`)
+          .set('Cookie', owner.cookie)
+          .send({estimate: null})
+          .expect(200)
+      ).body,
+    );
+    expect(cleared.estimate).toBeNull();
+
+    // Reject invalid estimate on update
+    await request(server)
+      .patch(`/api/workspaces/estws/tasks/${task1.key}`)
+      .set('Cookie', owner.cookie)
+      .send({estimate: 1001})
+      .expect(400)
+      .expect({code: 'invalid_request'});
+
+    // Comment by memberC -> auto-watches memberC
+    await request(server)
+      .post(`/api/workspaces/estws/tasks/${task1.key}/comments`)
+      .set('Cookie', memberC.cookie)
+      .send({body: 'Following up'})
+      .expect(201);
+
+    const detailAfterAuto = TaskDetail.parse(
+      (await request(server).get(`/api/workspaces/estws/tasks/${task1.key}`).set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(new Set(detailAfterAuto.watcherIds)).toEqual(new Set([owner.id, memberA.id, memberB.id, memberC.id]));
+
+    // Second task: bulkUpdate assignee -> auto-watches new assignee
+    const task2 = Task.parse(
+      (
+        await request(server)
+          .post('/api/workspaces/estws/tasks')
+          .set('Cookie', owner.cookie)
+          .send({projectId, title: 'Bulk watch task'})
+          .expect(201)
+      ).body,
+    );
+    expect(task2.estimate).toBeNull();
+
+    await request(server)
+      .patch('/api/workspaces/estws/tasks')
+      .set('Cookie', owner.cookie)
+      .send({taskIds: [task2.id], assigneeId: memberB.id})
+      .expect(200);
+
+    const detail2 = TaskDetail.parse(
+      (await request(server).get(`/api/workspaces/estws/tasks/${task2.key}`).set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(new Set(detail2.watcherIds)).toEqual(new Set([owner.id, memberB.id]));
+
+    // Manual watch/unwatch: Guest can watch & unwatch (idempotent), outsider / unknown key / NUL byte -> 404
+    await request(server).post(`/api/workspaces/estws/tasks/${task2.key}/watch`).set('Cookie', outsider.cookie).expect(404);
+    await request(server).delete(`/api/workspaces/estws/tasks/${task2.key}/watch`).set('Cookie', outsider.cookie).expect(404);
+    await request(server).post('/api/workspaces/estws/tasks/EST-999/watch').set('Cookie', owner.cookie).expect(404);
+    await request(server).delete('/api/workspaces/estws/tasks/EST-999/watch').set('Cookie', owner.cookie).expect(404);
+    await request(server).post('/api/workspaces/estws/tasks/EST%00-1/watch').set('Cookie', owner.cookie).expect(404);
+    await request(server).delete('/api/workspaces/estws/tasks/EST%00-1/watch').set('Cookie', owner.cookie).expect(404);
+
+    const guestWatch1 = TaskWatchersResponse.parse(
+      (await request(server).post(`/api/workspaces/estws/tasks/${task2.key}/watch`).set('Cookie', guest.cookie).expect(200)).body,
+    );
+    expect(new Set(guestWatch1.watcherIds)).toEqual(new Set([owner.id, memberB.id, guest.id]));
+
+    // Idempotent second watch
+    const guestWatch2 = TaskWatchersResponse.parse(
+      (await request(server).post(`/api/workspaces/estws/tasks/${task2.key}/watch`).set('Cookie', guest.cookie).expect(200)).body,
+    );
+    expect(guestWatch2.watcherIds).toHaveLength(3);
+
+    // Guest unwatches
+    const guestUnwatch = TaskWatchersResponse.parse(
+      (await request(server).delete(`/api/workspaces/estws/tasks/${task2.key}/watch`).set('Cookie', guest.cookie).expect(200)).body,
+    );
+    expect(new Set(guestUnwatch.watcherIds)).toEqual(new Set([owner.id, memberB.id]));
+
+    // Removing memberB from workspace cleans up their TaskWatcher rows across the workspace
+    await request(server)
+      .delete(`/api/workspaces/estws/members/${memberB.id}`)
+      .set('Cookie', owner.cookie)
+      .expect(204);
+
+    const detail1AfterRemove = TaskDetail.parse(
+      (await request(server).get(`/api/workspaces/estws/tasks/${task1.key}`).set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(detail1AfterRemove.watcherIds).not.toContain(memberB.id);
+    const detail2AfterRemove = TaskDetail.parse(
+      (await request(server).get(`/api/workspaces/estws/tasks/${task2.key}`).set('Cookie', owner.cookie).expect(200)).body,
+    );
+    expect(detail2AfterRemove.watcherIds).not.toContain(memberB.id);
   });
 });
