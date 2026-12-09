@@ -499,6 +499,7 @@
       "assignee": "Người thực hiện",
       "creator": "Người tạo",
       "project": "Dự án",
+      "cycle": "Chu kỳ",
       "dueDate": "Hạn",
       "estimate": "Ước lượng",
       "labels": "Nhãn",
@@ -507,6 +508,7 @@
       "updated": "Cập nhật"
     },
     "none": "—",
+    "noCycle": "Không thuộc chu kỳ",
     "drawerLabel": "Công việc {key}",
     "editTitle": "Sửa tiêu đề",
     "titleLabel": "Tiêu đề",
@@ -574,7 +576,86 @@
     "views": {
       "label": "Chế độ xem dự án",
       "list": "Danh sách",
-      "board": "Bảng"
+      "board": "Bảng",
+      "cycles": "Chu kỳ",
+      "timeline": "Dòng thời gian"
+    }
+  },
+  "Cycles": {
+    "title": "Chu kỳ",
+    "subtitle": "Lập kế hoạch sprint theo thời gian và chuyển tiếp công việc chưa hoàn thành khi kết thúc chu kỳ.",
+    "loading": "Đang tải chu kỳ",
+    "loadFailed": "Không tải được danh sách chu kỳ.",
+    "actionFailed": "Không cập nhật được chu kỳ. Hãy thử lại.",
+    "newButton": "Tạo chu kỳ",
+    "startButton": "Bắt đầu",
+    "cancel": "Huỷ",
+    "emptyTitle": "Chưa có chu kỳ nào",
+    "emptyBody": "Tạo chu kỳ để gom công việc vào một sprint tập trung.",
+    "dateRange": "{start} – {end}",
+    "progressLabel": "Tiến độ của {name}",
+    "progressTasks": "{done}/{total} công việc hoàn thành",
+    "progressEstimate": "{done}/{total} điểm",
+    "status": {
+      "upcoming": "Sắp tới",
+      "active": "Đang diễn ra",
+      "completed": "Hoàn thành"
+    },
+    "create": {
+      "dialogTitle": "Tạo chu kỳ mới",
+      "nameLabel": "Tên chu kỳ",
+      "namePlaceholder": "Sprint 3",
+      "nameRequired": "Nhập tên chu kỳ.",
+      "descriptionLabel": "Mô tả",
+      "descriptionPlaceholder": "Mục tiêu cho chu kỳ này (tuỳ chọn)",
+      "startDateLabel": "Ngày bắt đầu",
+      "endDateLabel": "Ngày kết thúc",
+      "dateInvalid": "Chọn ngày hợp lệ.",
+      "endDateInvalid": "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.",
+      "statusLabel": "Trạng thái",
+      "submit": "Tạo chu kỳ",
+      "failed": "Không tạo được chu kỳ. Hãy thử lại."
+    },
+    "complete": {
+      "button": "Hoàn thành",
+      "dialogTitle": "Hoàn thành {name}",
+      "summary": "{done} công việc đã xong. {incomplete} công việc chưa hoàn thành sẽ được chuyển tới đích bạn chọn.",
+      "rolloverLabel": "Chuyển công việc chưa xong tới",
+      "backlogOption": "Backlog (không thuộc chu kỳ)",
+      "confirm": "Hoàn thành chu kỳ",
+      "failed": "Không hoàn thành được chu kỳ. Hãy thử lại.",
+      "success": "Đã hoàn thành {name}. Chuyển tiếp {count} công việc chưa xong."
+    },
+    "delete": {
+      "button": "Xoá",
+      "title": "Xoá {name}?",
+      "description": "Các công việc trong chu kỳ này sẽ được đưa về backlog.",
+      "confirm": "Xoá chu kỳ"
+    },
+    "analyticsButton": "Phân tích",
+    "analyticsSelected": "Đang xem phân tích",
+    "analytics": {
+      "heading": "Phân tích — {name}",
+      "loading": "Đang tải phân tích chu kỳ",
+      "loadFailed": "Không tải được phân tích chu kỳ.",
+      "statsLabel": "Tóm tắt tiến độ chu kỳ",
+      "tasksCompleted": "Công việc hoàn thành",
+      "tasksRatio": "{done} / {total} ({percent}%)",
+      "estimateCompleted": "Điểm ước lượng hoàn thành",
+      "estimateRatio": "{done} / {total} điểm ({percent}%)",
+      "burndownTitle": "Biểu đồ Burndown",
+      "burndownSubtitle": "Lý tưởng so với công việc còn lại trong chu kỳ",
+      "ideal": "Lý tưởng",
+      "remaining": "Còn lại",
+      "scope": "Phạm vi",
+      "burndownEmpty": "Chưa có dữ liệu burndown.",
+      "burndownPoint": "{date}: còn {remaining}, lý tưởng {ideal}",
+      "velocityTitle": "Tốc độ dự án",
+      "velocitySubtitle": "Công việc hoàn thành so với tổng số qua các chu kỳ gần đây",
+      "completedTasks": "Hoàn thành",
+      "totalTasks": "Tổng cộng",
+      "velocityEmpty": "Chưa có dữ liệu tốc độ chu kỳ.",
+      "velocityPoint": "{name}: hoàn thành {completed}/{total} công việc"
     }
   },
   "Board": {
@@ -858,6 +939,26 @@
       "allDescription": "Các thông báo về công việc được giao, nhắc tên và cập nhật từ agent sẽ hiện ở đây.",
       "unreadTitle": "Không có thông báo chưa đọc",
       "unreadDescription": "Bạn đã đọc hết mọi thông báo trong hộp thư."
+    }
+  },
+  "Timeline": {
+    "title": "Dòng thời gian",
+    "range": "{from} – {to}",
+    "previous": "Trước",
+    "today": "Hôm nay",
+    "next": "Sau",
+    "loading": "Đang tải dòng thời gian",
+    "loadFailed": "Không thể tải dòng thời gian.",
+    "cyclesHeading": "Chu kỳ",
+    "noCycles": "Không có chu kỳ trong khoảng này.",
+    "scheduledHeading": "Công việc đã lên lịch",
+    "noScheduled": "Không có công việc đến hạn trong khoảng này.",
+    "unscheduledHeading": "Chưa lên lịch",
+    "noUnscheduled": "Mọi công việc đều có hạn.",
+    "status": {
+      "planned": "Đã lên kế hoạch",
+      "active": "Đang chạy",
+      "completed": "Hoàn thành"
     }
   }
 }

@@ -36,6 +36,7 @@ type TaskWithStatus = {
   key: string;
   projectId: string;
   parentId: string | null;
+  cycleId?: string | null;
   title: string;
   description: string;
   priority: string;
@@ -57,6 +58,7 @@ export function toTaskDto(row: TaskWithStatus, rollup?: SubtaskRollup, blockedBy
     key: row.key,
     projectId: row.projectId,
     parentId: row.parentId,
+    cycleId: row.cycleId ?? null,
     title: row.title,
     description: row.description,
     status: {
@@ -102,6 +104,20 @@ export class TasksService {
     });
     if (!member) {
       throw new BadRequestException({code: 'invalid_assignee'} satisfies ApiErrorBody);
+    }
+  }
+
+  private async assertCycle(tx: Prisma.TransactionClient, projectId: string, cycleId: string | null | undefined) {
+    if (cycleId === undefined || cycleId === null) return;
+    if (!cycleId || cycleId.includes('\0')) {
+      throw new BadRequestException({code: 'invalid_cycle'} satisfies ApiErrorBody);
+    }
+    // FOR KEY SHARE blocks a concurrent deleteCycle until this transaction ends (no FK 500).
+    const cycle = await tx.$queryRaw<{id: string}[]>`
+      SELECT id FROM "Cycle" WHERE id = ${cycleId} AND "projectId" = ${projectId} FOR KEY SHARE
+    `;
+    if (cycle.length === 0) {
+      throw new BadRequestException({code: 'invalid_cycle'} satisfies ApiErrorBody);
     }
   }
 
@@ -275,6 +291,9 @@ export class TasksService {
         parentTaskKey = parent.key;
       }
 
+      const cycleId = body.cycleId ?? null;
+      await this.assertCycle(tx, proj.id, cycleId);
+
       const statuses = await tx.taskStatus.findMany({
         where: {projectId: proj.id},
         orderBy: {position: 'asc'},
@@ -288,6 +307,7 @@ export class TasksService {
         data: {
           projectId: proj.id,
           parentId,
+          cycleId,
           key: `${proj.key}-${proj.seq}`,
           title: body.title,
           description: '',
@@ -365,11 +385,16 @@ export class TasksService {
       }
     }
 
+    if (query.cycle?.includes('\0')) {
+      return {tasks: [], ...(query.limit !== undefined ? {nextCursor: null} : {})};
+    }
+
     const where: Prisma.TaskWhereInput = {
       project: {
         ...accessibleProjectWhere(workspaceId, userId, role),
         ...(query.project ? {key: query.project} : {}),
       },
+      ...(query.cycle ? {cycleId: query.cycle} : {}),
       ...(query.assignee ? {assigneeId: query.assignee === 'me' ? userId : query.assignee} : {}),
       ...(query.status === 'open' ? {status: {category: {notIn: ['done', 'canceled']}}} : {}),
       ...(query.priority ? {priority: query.priority} : {}),
@@ -725,6 +750,10 @@ export class TasksService {
         nextStatusId = match.id;
       }
 
+      if (body.cycleId !== undefined) {
+        await this.assertCycle(tx, task.projectId, body.cycleId);
+      }
+
       const statusChanged = nextStatusId !== task.statusId;
       const assigneeDidChange = body.assigneeId !== undefined && body.assigneeId !== task.assigneeId;
       const titleChanged = body.title !== undefined && body.title !== task.title;
@@ -739,6 +768,7 @@ export class TasksService {
           ...(body.priority !== undefined ? {priority: body.priority} : {}),
           ...(body.dueDate !== undefined ? {dueDate: body.dueDate} : {}),
           ...(body.estimate !== undefined ? {estimate: body.estimate} : {}),
+          ...(body.cycleId !== undefined ? {cycleId: body.cycleId} : {}),
           ...(body.labels !== undefined ? {labels: body.labels} : {}),
           ...(statusChanged ? {statusId: nextStatusId} : {}),
           ...(assigneeDidChange ? {assigneeId: body.assigneeId} : {}),

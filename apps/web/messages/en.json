@@ -499,6 +499,7 @@
       "assignee": "Assignee",
       "creator": "Creator",
       "project": "Project",
+      "cycle": "Cycle",
       "dueDate": "Due date",
       "estimate": "Estimate",
       "labels": "Labels",
@@ -507,6 +508,7 @@
       "updated": "Updated"
     },
     "none": "—",
+    "noCycle": "No cycle",
     "drawerLabel": "Task {key}",
     "editTitle": "Edit title",
     "titleLabel": "Title",
@@ -574,7 +576,86 @@
     "views": {
       "label": "Project views",
       "list": "List",
-      "board": "Board"
+      "board": "Board",
+      "cycles": "Cycles",
+      "timeline": "Timeline"
+    }
+  },
+  "Cycles": {
+    "title": "Cycles",
+    "subtitle": "Plan time-boxed sprints and roll over incomplete tasks when a cycle finishes.",
+    "loading": "Loading cycles",
+    "loadFailed": "Could not load cycles.",
+    "actionFailed": "Could not update the cycle. Try again.",
+    "newButton": "New cycle",
+    "startButton": "Start cycle",
+    "cancel": "Cancel",
+    "emptyTitle": "No cycles yet",
+    "emptyBody": "Create a cycle to group work into a focused sprint.",
+    "dateRange": "{start} – {end}",
+    "progressLabel": "Progress for {name}",
+    "progressTasks": "{done}/{total} tasks done",
+    "progressEstimate": "{done}/{total} pts",
+    "status": {
+      "upcoming": "Upcoming",
+      "active": "Active",
+      "completed": "Completed"
+    },
+    "create": {
+      "dialogTitle": "New cycle",
+      "nameLabel": "Name",
+      "namePlaceholder": "Sprint 3",
+      "nameRequired": "Enter a cycle name.",
+      "descriptionLabel": "Description",
+      "descriptionPlaceholder": "Optional goals for this cycle",
+      "startDateLabel": "Start date",
+      "endDateLabel": "End date",
+      "dateInvalid": "Choose a valid date.",
+      "endDateInvalid": "End date must be on or after start date.",
+      "statusLabel": "Status",
+      "submit": "Create cycle",
+      "failed": "Could not create the cycle. Try again."
+    },
+    "complete": {
+      "button": "Complete",
+      "dialogTitle": "Complete {name}",
+      "summary": "{done} tasks completed. {incomplete} incomplete tasks will be moved to your chosen destination.",
+      "rolloverLabel": "Move incomplete tasks to",
+      "backlogOption": "Backlog (no cycle)",
+      "confirm": "Complete cycle",
+      "failed": "Could not complete the cycle. Try again.",
+      "success": "{name} completed. Rolled over {count} incomplete tasks."
+    },
+    "delete": {
+      "button": "Delete",
+      "title": "Delete {name}?",
+      "description": "Tasks in this cycle will be moved back to the backlog.",
+      "confirm": "Delete cycle"
+    },
+    "analyticsButton": "Analytics",
+    "analyticsSelected": "Viewing analytics",
+    "analytics": {
+      "heading": "Analytics — {name}",
+      "loading": "Loading cycle analytics",
+      "loadFailed": "Could not load cycle analytics.",
+      "statsLabel": "Cycle progress summary",
+      "tasksCompleted": "Tasks completed",
+      "tasksRatio": "{done} / {total} ({percent}%)",
+      "estimateCompleted": "Estimate completed",
+      "estimateRatio": "{done} / {total} pts ({percent}%)",
+      "burndownTitle": "Burndown",
+      "burndownSubtitle": "Ideal vs remaining tasks across the cycle",
+      "ideal": "Ideal",
+      "remaining": "Remaining",
+      "scope": "Scope",
+      "burndownEmpty": "No burndown data yet.",
+      "burndownPoint": "{date}: {remaining} remaining, {ideal} ideal",
+      "velocityTitle": "Project velocity",
+      "velocitySubtitle": "Completed vs total tasks across recent cycles",
+      "completedTasks": "Completed",
+      "totalTasks": "Total",
+      "velocityEmpty": "No cycle velocity data yet.",
+      "velocityPoint": "{name}: {completed} of {total} tasks completed"
     }
   },
   "Board": {
@@ -858,6 +939,26 @@
       "allDescription": "New assignments, mentions, and agent updates will appear here.",
       "unreadTitle": "No unread notifications",
       "unreadDescription": "You've read everything in your inbox."
+    }
+  },
+  "Timeline": {
+    "title": "Timeline",
+    "range": "{from} – {to}",
+    "previous": "Previous",
+    "today": "Today",
+    "next": "Next",
+    "loading": "Loading timeline",
+    "loadFailed": "Could not load the timeline.",
+    "cyclesHeading": "Cycles",
+    "noCycles": "No cycles in this window.",
+    "scheduledHeading": "Scheduled tasks",
+    "noScheduled": "No tasks due in this window.",
+    "unscheduledHeading": "Unscheduled",
+    "noUnscheduled": "Every task has a due date.",
+    "status": {
+      "planned": "Planned",
+      "active": "Active",
+      "completed": "Completed"
     }
   }
 }
