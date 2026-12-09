@@ -233,6 +233,7 @@ export class CyclesService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspaceId} FOR SHARE`;
       const locked = await tx.$queryRaw<{id: string; key: string}[]>`
         SELECT p.id, p.key
         FROM "Project" AS p
@@ -251,6 +252,10 @@ export class CyclesService {
       });
       if (!cycle) {
         throw new NotFoundException({code: 'cycle_not_found'} satisfies ApiErrorBody);
+      }
+
+      if (cycle.status === 'completed') {
+        throw new BadRequestException({code: 'invalid_cycle'} satisfies ApiErrorBody);
       }
 
       const targetCycleId = body.rolloverCycleId ?? null;

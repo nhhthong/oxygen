@@ -262,6 +262,13 @@ describe('T-76 cycles lifecycle, task assignment, and rollover', () => {
     expect(completed.cycle.taskCount).toBe(1);
     expect(completed.cycle.doneTaskCount).toBe(1);
 
+    // Completing an already-completed cycle is rejected (no second rollover)
+    await request(app.getHttpServer())
+      .post(`/api/workspaces/cyclews/projects/OXY/cycles/${sprint1.id}/complete`)
+      .set('Cookie', owner.cookie)
+      .send({rolloverCycleId: sprint2.id})
+      .expect(400);
+
     // Verify open task moved to sprint2 while done task stayed in sprint1
     const s2Tasks = TaskList.parse(
       (

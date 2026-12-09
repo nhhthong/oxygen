@@ -112,11 +112,11 @@ export class TasksService {
     if (!cycleId || cycleId.includes('\0')) {
       throw new BadRequestException({code: 'invalid_cycle'} satisfies ApiErrorBody);
     }
-    const cycle = await tx.cycle.findFirst({
-      where: {id: cycleId, projectId},
-      select: {id: true},
-    });
-    if (!cycle) {
+    // FOR KEY SHARE blocks a concurrent deleteCycle until this transaction ends (no FK 500).
+    const cycle = await tx.$queryRaw<{id: string}[]>`
+      SELECT id FROM "Cycle" WHERE id = ${cycleId} AND "projectId" = ${projectId} FOR KEY SHARE
+    `;
+    if (cycle.length === 0) {
       throw new BadRequestException({code: 'invalid_cycle'} satisfies ApiErrorBody);
     }
   }
