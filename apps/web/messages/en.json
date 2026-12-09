@@ -577,7 +577,8 @@
       "label": "Project views",
       "list": "List",
       "board": "Board",
-      "cycles": "Cycles"
+      "cycles": "Cycles",
+      "timeline": "Timeline"
     }
   },
   "Cycles": {
@@ -938,6 +939,26 @@
       "allDescription": "New assignments, mentions, and agent updates will appear here.",
       "unreadTitle": "No unread notifications",
       "unreadDescription": "You've read everything in your inbox."
+    }
+  },
+  "Timeline": {
+    "title": "Timeline",
+    "range": "{from} – {to}",
+    "previous": "Previous",
+    "today": "Today",
+    "next": "Next",
+    "loading": "Loading timeline",
+    "loadFailed": "Could not load the timeline.",
+    "cyclesHeading": "Cycles",
+    "noCycles": "No cycles in this window.",
+    "scheduledHeading": "Scheduled tasks",
+    "noScheduled": "No tasks due in this window.",
+    "unscheduledHeading": "Unscheduled",
+    "noUnscheduled": "Every task has a due date.",
+    "status": {
+      "planned": "Planned",
+      "active": "Active",
+      "completed": "Completed"
     }
   }
 }

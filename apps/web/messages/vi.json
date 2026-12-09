@@ -577,7 +577,8 @@
       "label": "Chế độ xem dự án",
       "list": "Danh sách",
       "board": "Bảng",
-      "cycles": "Chu kỳ"
+      "cycles": "Chu kỳ",
+      "timeline": "Dòng thời gian"
     }
   },
   "Cycles": {
@@ -938,6 +939,26 @@
       "allDescription": "Các thông báo về công việc được giao, nhắc tên và cập nhật từ agent sẽ hiện ở đây.",
       "unreadTitle": "Không có thông báo chưa đọc",
       "unreadDescription": "Bạn đã đọc hết mọi thông báo trong hộp thư."
+    }
+  },
+  "Timeline": {
+    "title": "Dòng thời gian",
+    "range": "{from} – {to}",
+    "previous": "Trước",
+    "today": "Hôm nay",
+    "next": "Sau",
+    "loading": "Đang tải dòng thời gian",
+    "loadFailed": "Không thể tải dòng thời gian.",
+    "cyclesHeading": "Chu kỳ",
+    "noCycles": "Không có chu kỳ trong khoảng này.",
+    "scheduledHeading": "Công việc đã lên lịch",
+    "noScheduled": "Không có công việc đến hạn trong khoảng này.",
+    "unscheduledHeading": "Chưa lên lịch",
+    "noUnscheduled": "Mọi công việc đều có hạn.",
+    "status": {
+      "planned": "Đã lên kế hoạch",
+      "active": "Đang chạy",
+      "completed": "Hoàn thành"
     }
   }
 }

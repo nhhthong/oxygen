@@ -18,18 +18,19 @@ import {useInfiniteTasks} from '@/api/tasks';
 import {useMembers} from '@/api/members';
 import {ProjectHeader} from '@/components/projects/ProjectHeader';
 import {CyclesView} from '@/components/projects/CyclesView';
+import {TimelineView} from '@/components/projects/TimelineView';
 import {TasksTable} from '@/components/tasks/TasksTable';
 import {KanbanBoard} from '@/components/projects/KanbanBoard';
 
-/** A project and its tasks as a list, board (`?view=board`), or cycles (`?view=cycles`). */
+/** A project and its tasks as a list, board (`?view=board`), cycles (`?view=cycles`), or timeline (`?view=timeline`). */
 export default function ProjectPage({params}: {params: Promise<{ws: string; key: string}>}) {
   const {ws, key} = use(params);
   const t = useTranslations('Project');
   const tTasks = useTranslations('Tasks');
   const rawView = useSearchParams().get('view');
-  const view = rawView === 'board' ? 'board' : rawView === 'cycles' ? 'cycles' : 'list';
+  const view = rawView === 'board' ? 'board' : rawView === 'cycles' ? 'cycles' : rawView === 'timeline' ? 'timeline' : 'list';
   const project = useProject(ws, key);
-  const tasks = useInfiniteTasks(ws, view === 'board' ? {project: key} : {project: key, limit: 50});
+  const tasks = useInfiniteTasks(ws, view === 'board' || view === 'timeline' ? {project: key} : {project: key, limit: 50});
   const members = useMembers(ws);
   const router = useRouter();
   const allTasks = tasks.data?.pages.flatMap((page) => page.tasks);
@@ -81,7 +82,9 @@ export default function ProjectPage({params}: {params: Promise<{ws: string; key:
                     ? `/${ws}/projects/${key}?view=board`
                     : next === 'cycles'
                       ? `/${ws}/projects/${key}?view=cycles`
-                      : `/${ws}/projects/${key}`,
+                      : next === 'timeline'
+                        ? `/${ws}/projects/${key}?view=timeline`
+                        : `/${ws}/projects/${key}`,
                 )
               }
               role="tablist"
@@ -89,6 +92,7 @@ export default function ProjectPage({params}: {params: Promise<{ws: string; key:
               <Tab value="list" label={t('views.list')} />
               <Tab value="board" label={t('views.board')} />
               <Tab value="cycles" label={t('views.cycles')} />
+              <Tab value="timeline" label={t('views.timeline')} />
             </TabList>
           </VStack>
         </LayoutHeader>
@@ -99,6 +103,8 @@ export default function ProjectPage({params}: {params: Promise<{ws: string; key:
             <KanbanBoard ws={ws} tasks={allTasks} statuses={project.data.statuses} />
           ) : view === 'cycles' ? (
             <CyclesView ws={ws} projectKey={key} />
+          ) : view === 'timeline' ? (
+            <TimelineView ws={ws} projectKey={key} tasks={allTasks} />
           ) : (
             <VStack gap={0}>
               <TasksTable ws={ws} tasks={allTasks} members={members.data.members} />
